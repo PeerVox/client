@@ -1,0 +1,22 @@
+# Build artifacts
+/target
+**/*.rs.bk
+*.pdb
+
+# Graphify outputs (intermediate + caches)
+analysis/graphify/
+graphify-out/
+
+# Environment / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.idea/
+.vscode/
