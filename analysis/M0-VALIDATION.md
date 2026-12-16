@@ -44,6 +44,6 @@ L'audit `analysis/review-protocol.md` a vérifié par échantillonnage (fichier:
 
 - Attendre la fin de la conception Claude (M0-DESIGN : ADRs + `analysis/m0-design.md`).
 - Puis déléguer l'implémentation du squelette M0-dev à Codex (workspace 7 crates, protocol/transport/secrets/app, auth flux, tests).
-- Preuve requise avant validation M0-dev : `cargo build` + `cargo test` verts + connexion réelle à une instance Backspace de test (login → WS ready).
+- Preuve requise avant validation M0-dev : `cargo test` + connexion réelle à une instance de test (login → WS ready).
 
 VERDICT: COMPLETE — M0 validé, passage à M0-dev.
