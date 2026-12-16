@@ -4,7 +4,7 @@ Source analysée : https://github.com/TheZwiss/backspace @ commit `c3290e3c8c107
 
 Portée : `packages/server/src/routes/` (Fastify). Extraction **déterministe** (script) — 0 route inventée.
 
-**Total : 159 routes REST uniques** (méthode + chemin).
+**Total : 166 routes REST uniques** (méthode + chemin). _Lot B (parité) a ajouté 7 routes absentes de l'inventaire initial de 159 : `GET /api/directory`, `PATCH /api/settings/instance`, `PATCH /api/settings/streaming`, `PUT /api/users/@me/space-layout`, `PUT /api/users/@me/federation-registry`, `PATCH /api/spaces/:id/channel-layout`, `POST /api/csp-report` (hors périmètre client). Décompte indépendant à confirmer par la revue Codex (M0-8A)._
 
 Source machine : `analysis/_rest_routes.json`.
 
@@ -104,12 +104,14 @@ Légende preHandler : `authenticate`=JWT requis · `requireAdmin`=admin · `-`/a
 | POST | `/api/spaces/:id/categories` | public / auth implicite (à confirmer) | - |
 | GET | `/api/spaces/:id/channels` | public / auth implicite (à confirmer) | - |
 | POST | `/api/spaces/:id/channels` | public / auth implicite (à confirmer) | - |
+| PATCH | `/api/spaces/:id/channel-layout` | authenticate (réordonnancement channels — ajouté lot B) | - |
 
-### Annuaire — `directory.ts` (1)
+### Annuaire — `directory.ts` (2)
 
 | Méthode | Chemin | Auth | Schéma |
 |---|---|---|---|
 | GET | `/api/directory/spaces` | public / auth implicite (à confirmer) | - |
+| GET | `/api/directory` | authenticate (feed Outer Space — `routes/directory.ts:231`, ajouté lot B) | - |
 
 ### Messages directs (DM) — `dm.ts` (14)
 
@@ -206,12 +208,14 @@ Légende preHandler : `authenticate`=JWT requis · `requireAdmin`=admin · `-`/a
 | GET | `/api/dm/:id/messages/around` | public / auth implicite (à confirmer) | - |
 | GET | `/api/dm/:id/search` | public / auth implicite (à confirmer) | - |
 
-### Paramètres instance/streaming — `settings.ts` (2)
+### Paramètres instance/streaming — `settings.ts` (4)
 
 | Méthode | Chemin | Auth | Schéma |
 |---|---|---|---|
 | GET | `/api/settings/instance` | authenticate,requireAdmin | - |
 | GET | `/api/settings/streaming` | public / auth implicite (à confirmer) | - |
+| PATCH | `/api/settings/instance` | authenticate,requireAdmin (écriture admin — ajouté lot B) | - |
+| PATCH | `/api/settings/streaming` | authenticate,requireAdmin (écriture admin `discoveryEnabled` — ajouté lot B) | - |
 
 ### Social (amis) — `social.ts` (8)
 
@@ -274,7 +278,7 @@ Légende preHandler : `authenticate`=JWT requis · `requireAdmin`=admin · `-`/a
 |---|---|---|---|
 | GET | `/api/uploads/:filename` | public / auth implicite (à confirmer) | - |
 
-### Utilisateurs — `users.ts` (10)
+### Utilisateurs — `users.ts` (12)
 
 | Méthode | Chemin | Auth | Schéma |
 |---|---|---|---|
@@ -287,6 +291,8 @@ Légende preHandler : `authenticate`=JWT requis · `requireAdmin`=admin · `-`/a
 | POST | `/api/users/@me/federation-credential` | public / auth implicite (à confirmer) | - |
 | POST | `/api/users/@me/federation-identity/delete` | public / auth implicite (à confirmer) | - |
 | GET | `/api/users/@me/federation-registry` | public / auth implicite (à confirmer) | - |
+| PUT | `/api/users/@me/federation-registry` | authenticate (registre fédération client — ajouté lot B) | - |
+| PUT | `/api/users/@me/space-layout` | authenticate (layout dossiers sidebar — ajouté lot B) | - |
 | POST | `/api/users/@me/verify-password` | public / auth implicite (à confirmer) | - |
 
 ### Utilitaires — `utils.ts` (1)
@@ -294,6 +300,12 @@ Légende preHandler : `authenticate`=JWT requis · `requireAdmin`=admin · `-`/a
 | Méthode | Chemin | Auth | Schéma |
 |---|---|---|---|
 | GET | `/api/utils/metadata` | public / auth implicite (à confirmer) | - |
+
+### Rapports CSP — `cspReport.ts` (1)
+
+| Méthode | Chemin | Auth | Schéma |
+|---|---|---|---|
+| POST | `/api/csp-report` | public (`routes/cspReport.ts:65`, ajouté lot B) — puits rapports CSP navigateur, **non utilisé par le client RS** (hors périmètre) | - |
 
 ### Fédération — `federation/handlers/approvals.ts` (8)
 

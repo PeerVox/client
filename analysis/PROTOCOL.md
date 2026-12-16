@@ -1,7 +1,7 @@
 # PROTOCOL — Référence protocole Backspace (client RS)
 
 Source : https://github.com/TheZwiss/backspace @ commit `c3290e3c8c1077dbaefc71d215113406096eaafe` (v1.12.0).
-Ce document consolide les analyses détaillées : `analysis/protocol-rest.md` (159 routes), `analysis/protocol-ws.md`, `analysis/protocol-auth.md`. Il sert de référence unique pour le client Rust.
+Ce document consolide les analyses détaillées : `analysis/protocol-rest.md` (166 routes — 159 initiales + 7 ajoutées lot B), `analysis/protocol-ws.md`, `analysis/protocol-auth.md`. Il sert de référence unique pour le client Rust.
 
 ## 1. Vue d'ensemble
 
@@ -42,7 +42,7 @@ Ce document consolide les analyses détaillées : `analysis/protocol-rest.md` (1
 - Space : `space_access_changed`, `channel_layout_updated`, `space_layout_updated`, `notification_settings_updated`.
 - Activités : `activity_update` (ephemeral, jamais persisté).
 
-## 4. REST — domaines (159 routes, voir protocol-rest.md)
+## 4. REST — domaines (166 routes, voir protocol-rest.md)
 
 | Domaine | Fichier | Routes | Auth |
 |---|---|---|---|
