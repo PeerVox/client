@@ -67,10 +67,19 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - **Étape 2** (protocol) : ✅ commité `a3de469` — Secret, Snowflake, ErrorCode/ApiErrorBody, User, auth DTO, WS events — **19 tests PASS**.
 - **Étape 3** (secrets) : ✅ commité `90ffa53` — API keyring + store mock + tests — **6 tests PASS**.
 - **Étape 4** (transport/http) : ✅ commité `8894417` — HttpClient reqwest rustls, Bearer, mapping erreurs Api/RateLimited, wiremock — **5 tests PASS**.
-- **Étape 5** (transport/ws) : ✅ en cours de commit — superviseur WS tokio-tungstenite, handshake auth<10s, heartbeat, reconnexion exponentielle.
-- **Étapes 6-7** (core, app) : prompts préparés, à dispatcher séquentiellement.
+- **Étape 5** (transport/ws) : ✅ commité `9f08a8e` — superviseur WS tokio-tungstenite, handshake auth<10s, heartbeat, reconnexion exponentielle.
+- **Étape 6** (core) : ✅ commité `9d6f2c7` — Origin normalisation URL — **7 tests PASS**.
+- **Étape 7** (app) : ✅ en cours de commit — CLI clap, config, run (login/register/connect/logout), **7 tests PASS**.
 - **Stratégie** : micro-tâches par crate + persistance incrémentale + corrections mineures par Hermes pour débloquer (ex. Default pour Secret, Box<Ready> pour clippy).
-- **Corrections Hermes** : ajout `serde` dans transport/Cargo.toml, bearer_auth dans instance_info, `CloseCode::Library(4001)` pour tokio-tungstenite, `Box<Ready>` dans ServerEvent pour clippy large_enum_variant.
+- **Corrections Hermes** :
+  - Ajout `serde` dans transport/Cargo.toml, bearer_auth dans instance_info
+  - `CloseCode::Library(4001)` pour tokio-tungstenite (type ambiguë avec `.into()`)
+  - `Box<Ready>` dans `ServerEvent` pour clippy `large_enum_variant`
+  - Suppression des `Box::new` redondants dans ws.rs
+  - Import `CloseCode` depuis `tokio_tungstenite::tungstenite::protocol::frame::coding`
+  - `type TokenMap` alias dans secrets/store.rs pour clippy `type_complexity`
+  - Simplification `if` avec blocs identiques dans transport/http.rs (clippy `if_same_then_else`)
+  - Réécriture `config.rs` et `run.rs` (code minifié, délimiteurs non fermés)
 
 ## M0-dev — progression implémentation (suite)
 

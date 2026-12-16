@@ -21,30 +21,34 @@ Ces règles s'appliquent à toute la durée du projet et doivent être conservé
 ## Surveillance native Herdr (CORRIGÉ 2026-12-16)
 
 **Commandes natives à utiliser exclusivement :**
-- `herdr agent prompt <pane> <texte> --wait --timeout <ms>` : envoie un prompt et attend la fin.
-- `herdr agent wait <pane> --until idle --until done --until blocked --timeout <ms>` : attend qu'un agent atteigne un état terminal.
-- `herdr agent get <pane>` : récupère le statut courant d'un agent.
+- `herdr agent prompt <pane> <texte>` : envoie un prompt à un agent.
+- `herdr agent get <pane>` : récupère le statut courant d'un agent (agent_status, terminal_title, cwd, completion_seq).
 - `herdr agent list` : liste tous les agents avec leurs statuts.
 
 **Règles de surveillance :**
-1. **Détecter idle, done, blocked** : ces trois états sont terminaux. `working` est le seul état actif.
-2. **Timeout explicite** : toujours spécifier `--timeout` (défaut recommandé : 7200000ms = 2h pour tâches lourdes, 3600000ms = 1h pour tâches normales).
+1. **Détecter idle, done, blocked** : ces trois états sont terminaux. `working` est le seul état actif. `blocked` nécessite approbation.
+2. **Pas de polling manuel** : ne jamais utiliser de boucles `sleep` manuelles. Utiliser les scripts de surveillance qui vérifient l'état réel.
 3. **Vérification livrable** : dès qu'un agent termine (idle/done), vérifier les fichiers attendus avant de valider.
 4. **Enchaînement automatique** : si l'agent termine avec succès, enchaîner la tâche suivante sans intervention utilisateur.
 5. **Timeout → vérification état réel** : en cas de timeout, vérifier le statut réel avec `herdr agent get` avant toute relance. Ne pas relancer aveuglément.
-6. **Pas de polling manuel** : ne jamais utiliser de boucles `sleep` manuelles. Les commandes natives gèrent l'attente.
+6. **Gestion des états** :
+   - `idle` : agent terminé, prêt pour nouveau prompt
+   - `working` : agent en cours de traitement
+   - `blocked` : agent en attente d'approbation utilisateur
+   - `done` : agent a terminé avec succès (rare, idle est plus courant)
+   - `gone` : pane perdue, recréation requise
 
 **Scripts de référence :**
-- `/home/ai/.hermes/cache/scratch/herdr-wait.py` : surveillance native d'un agent.
-- `/home/ai/.hermes/cache/scratch/orchestrate.py` : orchestration avec prompt --wait et vérification livrable.
+- `/home/ai/.hermes/cache/scratch/herdr-surveillance.py` : surveillance native d'un agent avec détection idle/done/blocked.
+- `/home/ai/.hermes/cache/scratch/orchestrate.py` : orchestration avec envoi prompt et surveillance native.
 
 **Exemple d'utilisation :**
 ```bash
-# Attendre que Codex termine une tâche (timeout 2h)
-python3 /home/ai/.hermes/cache/scratch/herdr-wait.py w3:p4 7200000
+# Surveillance d'un agent (timeout 120 min par défaut)
+python3 /home/ai/.hermes/cache/scratch/herdr-surveillance.py w3:p4 120
 
-# Envoyer un prompt et attendre la fin
-python3 /home/ai/.hermes/cache/scratch/orchestrate.py w3:p4 prompt.txt 7200000
+# Orchestration d'une étape (prompt + surveillance)
+python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/cache/scratch/prompt-etape6-core.txt w3:p4 120
 ```
 
 ## Règles de développement

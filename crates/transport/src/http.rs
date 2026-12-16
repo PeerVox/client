@@ -27,9 +27,10 @@ impl HttpClient {
             .user_agent(user_agent)
             .redirect(Policy::custom(|attempt| {
                 let old = attempt.previous().last();
-                if old.is_some_and(|u| u.scheme() == "https") && attempt.url().scheme() != "https" {
-                    attempt.stop()
-                } else if attempt.previous().len() >= 3 {
+                let downgrade =
+                    old.is_some_and(|u| u.scheme() == "https") && attempt.url().scheme() != "https";
+                let too_many = attempt.previous().len() >= 3;
+                if downgrade || too_many {
                     attempt.stop()
                 } else {
                     attempt.follow()
