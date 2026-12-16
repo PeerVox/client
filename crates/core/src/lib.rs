@@ -1,1 +1,2 @@
-//! Crate core du client Backspace.
+pub mod origin;
+pub use origin::{Origin, OriginError};

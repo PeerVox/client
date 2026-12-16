@@ -65,6 +65,10 @@ version = "0.0.1"
 [[package]]
 name = "backspace-core"
 version = "0.0.1"
+dependencies = [
+ "thiserror",
+ "url",
+]
 
 [[package]]
 name = "backspace-media"

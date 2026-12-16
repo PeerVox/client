@@ -3,6 +3,10 @@ name = "backspace-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
 [lib]
 name = "bs_core"
+
 [dependencies]
+url.workspace = true
+thiserror.workspace = true
