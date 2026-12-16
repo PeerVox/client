@@ -195,12 +195,15 @@ Priorités : P0 cœur V1, P1 V1 importante, P2 V2+.
 - [ ] Auto-update maison — app
 - [ ] Mobile web (N/A natif)
 
-## Notes de dépendances
+## Notes de dépendances (alignées sur ADR-0002)
 
-- **transport** dépend de **protocol** (types) et **secrets** (token).
-- **core** dépend de **transport** (état applicatif).
-- **ui** dépend de **core** + **transport**.
-- **media** (LiveKit) indépendant du cœur chat, activable après M1.
+- **protocol** : sans dépendance interne (types sérialisés, serde, thiserror).
+- **transport** dépend de **protocol** (types) — **PAS de secrets** : c'est `app` qui lit le token du keyring et le passe à `transport` (le transport ignore le stockage).
+- **core** dépend de **protocol** — **PAS de transport** (inversion de dépendance via traits quand nécessaire ; `core` expose des ports pour `ui`).
+- **ui** dépend de **core** + **protocol** — **PAS de transport** : `ui` n'accède jamais à `transport`, il passe par des ports définis dans `core` (introduits en M1, pas avant — YAGNI).
+- **secrets** : indépendant (keyring), utilisé par `app` uniquement.
+- **media** (LiveKit) indépendant du cœur chat, activable après M1 (stub en M0).
+- **app** : câblage — dépend de core, transport, secrets, ui, media ; lit le token du keyring et l'injecte dans `transport`.
 - **fédération** (origin-aware) est la partie la plus complexe ; à introduire après le mono-instance stable.
 
 VERDICT: COMPLETE — backlog P0/P1/P2 dérivé de feature-parity.md, organisé par crate et dépendances.
