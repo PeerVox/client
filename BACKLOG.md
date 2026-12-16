@@ -14,7 +14,7 @@ Format : `ID | Jalon | Tâche | Responsable | Dépend | Critères d'acceptation 
 | M0-5 | Matrice de parité fonctionnelle | Hermes + Claude (LOT B) | M0-2..4 | `analysis/feature-parity.md` + `feature-parity-partB.md` | 🟡 LOT B en cours |
 | M0-6 | Étude stack Rust | agent analyse | — | `analysis/rust-stack.md` + sources citées | ✅ fait |
 | M0-7 | Consolidation docs (PROTOCOL/FEATURE_PARITY/ARCHITECTURE/BACKLOG/ROADMAP) | Hermes | M0-2..6 | docs complètes dans `analysis/` | ✅ fait |
-| M0-8 | Validation M0 (revue croisée Codex + Hermes) | Hermes + Codex | M0-5, M0-7 | `analysis/review-protocol.md`, aucune invention protocole | 🟡 revue en cours |
+| M0-8 | Validation M0 (revue croisée Codex + Hermes) | Hermes + Codex | M0-5, M0-7 | `analysis/review-protocol.md`, aucune invention protocole | ✅ fait (M0 VALIDÉ — `analysis/M0-VALIDATION.md`) |
 
 ## M1+ — à remplir après validation M0
 
