@@ -52,3 +52,11 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - 2026-12-16 (soir) : règles d'orchestration inscrites (ORCHESTRATION.md + mémoire) ; équipe Herdr configurée (backspace-clientrs-PO w3:p1, backspace-clientrs-claude w3:p3, backspace-clientrs-codex w3:p4) ; branche `feat/v1.0.0` créée et poussée sur Gitea (commit 0f71109) ; docs de consolidation produites ; LOT B parité déléguée à Claude (M0-5B) et revue croisée protocole déléguée à Codex (M0-8A), tous deux en cours.
 - 2026-12-16 (nuit) : **M0-5B TERMINÉ (Claude, VERDICT COMPLETE)** — 13/13 docs systems LOT B traités + ADR 0002 ; 7 routes REST manquantes détectées (total réel 166, pas 159) → corrigées dans `protocol-rest.md`/`PROTOCOL.md`. **M0-8A (Codex) relancé** : audit précédent incomplet (sans VERDICT, zones NON VÉRIFIABLE) → relance pour décompte routes, WS, JWT, versions. En attente du VERDICT Codex pour valider M0.
 - 2026-12-16 (nuit, suite) : **M0-8A TERMINÉ (Codex, VERDICT PROBLEMS)** — audit complet : WS/JWT/auth confirmés (handshake, HS256, Bearer, pas de refresh), 7 routes manquantes confirmées (déjà corrigées), `GET /api/health` correct. Réserves : décompte exhaustif routes (AST) + versions Rust non corrobored par réseau (limite honnête). **M0 VALIDÉ** (`analysis/M0-VALIDATION.md`) — aucune invention protocole. **M0-DESIGN délégué à Claude** (ADRs Phase 2 + `analysis/m0-design.md` conception squelette M0-dev). En attente conception Claude → implémentation Codex.
+
+## M0-dev en cours (implémentation Codex, étapes 2-8)
+
+- **Squelette workspace** (étape 1) : commité `16ec398` — 7 crates vides compilant, Cargo.toml workspace, rust-toolchain.toml, LICENSE.
+- **Conception M0-dev** : `analysis/m0-design.md` (405 lignes, Claude, VERDICT COMPLETE) + 6 ADRs (`docs/adr/`).
+- **Implémentation suite** (étapes 2-8) : déléguée à Codex, en cours (`working`). Périmètre : protocol (types DTO + tests), secrets (keyring), transport (HTTP + WS), core (Origin), app (CLI + câblage), stubs ui/media. Preuves exigées : build + tests + clippy + fmt.
+- **Surveillance** : boucle poll-codex-m0impl-suite.py (120 min max).
+- **Points de vigilance** : versions/feature rustls à confirmer (reqwest 0.13, tokio-tungstenite 0.30), ClientKind Desktop/Web à valider utilisateur, pas d'openssl, pas de log de secret.
