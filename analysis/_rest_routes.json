@@ -1,0 +1,1232 @@
+[
+ {
+  "file": "admin.ts",
+  "method": "GET",
+  "path": "/api/admin/storage/stats",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "GET",
+  "path": "/api/admin/storage/orphans",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "POST",
+  "path": "/api/admin/storage/cleanup",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "POST",
+  "path": "/api/admin/storage/cleanup-media",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "POST",
+  "path": "/api/admin/storage/cleanup-tus",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "GET",
+  "path": "/api/admin/users",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "GET",
+  "path": "/api/admin/users/instances",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "PATCH",
+  "path": "/api/admin/users/:id/role",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "POST",
+  "path": "/api/admin/users/:id/reset-password",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "DELETE",
+  "path": "/api/admin/users/:id",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "POST",
+  "path": "/api/admin/test/seed-peer",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "admin.ts",
+  "method": "POST",
+  "path": "/api/admin/test/federation/resync",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "adminTelemetry.ts",
+  "method": "GET",
+  "path": "/api/admin/telemetry",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "adminTelemetry.ts",
+  "method": "PUT",
+  "path": "/api/admin/telemetry",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "adminTelemetry.ts",
+  "method": "GET",
+  "path": "/api/admin/telemetry/preview",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "adminUpdates.ts",
+  "method": "GET",
+  "path": "/api/admin/instance/update-status",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "auth.ts",
+  "method": "POST",
+  "path": "/api/auth/register",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "auth.ts",
+  "method": "GET",
+  "path": "/api/auth/check-username",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "auth.ts",
+  "method": "GET",
+  "path": "/api/auth/check-invite",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "auth.ts",
+  "method": "POST",
+  "path": "/api/auth/login",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "auth.ts",
+  "method": "POST",
+  "path": "/api/auth/attach-proof",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "GET",
+  "path": "/api/spaces/:id/channels",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/channels",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "PATCH",
+  "path": "/api/channels/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "DELETE",
+  "path": "/api/channels/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "GET",
+  "path": "/api/channels/:id/overrides",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "PUT",
+  "path": "/api/channels/:id/overrides",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "DELETE",
+  "path": "/api/channels/:id/overrides/:targetType/:targetId",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "GET",
+  "path": "/api/categories/:id/overrides",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "PUT",
+  "path": "/api/categories/:id/overrides",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "DELETE",
+  "path": "/api/categories/:id/overrides/:targetType/:targetId",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/categories",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "PATCH",
+  "path": "/api/categories/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "channels.ts",
+  "method": "DELETE",
+  "path": "/api/categories/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "directory.ts",
+  "method": "GET",
+  "path": "/api/directory/spaces",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "GET",
+  "path": "/api/dm",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "POST",
+  "path": "/api/dm",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "POST",
+  "path": "/api/dm/group",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "PATCH",
+  "path": "/api/dm/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "DELETE",
+  "path": "/api/dm/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "POST",
+  "path": "/api/dm/:id/members",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "DELETE",
+  "path": "/api/dm/:id/members",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "DELETE",
+  "path": "/api/dm/:id/members/:targetUserId",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "POST",
+  "path": "/api/dm/:id/transfer",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "GET",
+  "path": "/api/dm/:id/messages",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "POST",
+  "path": "/api/dm/space-invite",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "POST",
+  "path": "/api/dm/:id/messages",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "PATCH",
+  "path": "/api/dm/messages/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "dm.ts",
+  "method": "DELETE",
+  "path": "/api/dm/messages/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "explore.ts",
+  "method": "GET",
+  "path": "/api/spaces/explore",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "explore.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/public-join",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "explore.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/request-join",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "explore.ts",
+  "method": "GET",
+  "path": "/api/spaces/:id/join-requests",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "explore.ts",
+  "method": "PATCH",
+  "path": "/api/spaces/:id/join-requests/:requestId",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "explore.ts",
+  "method": "GET",
+  "path": "/api/users/@me/join-requests",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "GET",
+  "path": "/api/federation/approval-requests",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "POST",
+  "path": "/api/federation/approval-requests/:id/approve",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "POST",
+  "path": "/api/federation/approval-requests/:id/deny",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "GET",
+  "path": "/api/federation/peering-subscriptions",
+  "preHandlers": [
+   "authenticate"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "DELETE",
+  "path": "/api/federation/peering-subscriptions/:id",
+  "preHandlers": [
+   "authenticate"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "GET",
+  "path": "/api/federation/peering-notifications",
+  "preHandlers": [
+   "authenticate"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "POST",
+  "path": "/api/federation/peering-notifications/:id/read",
+  "preHandlers": [
+   "authenticate"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/approvals.ts",
+  "method": "POST",
+  "path": "/api/federation/peering-notifications/read-all",
+  "preHandlers": [
+   "authenticate"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/attach.ts",
+  "method": "POST",
+  "path": "/api/federation/verify-attach-proof",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/attach.ts",
+  "method": "POST",
+  "path": "/api/users/@me/reattach",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/lookup.ts",
+  "method": "POST",
+  "path": "/api/federation/users/lookup",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/lookup.ts",
+  "method": "POST",
+  "path": "/api/federation/users/by-home-id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "GET",
+  "path": "/api/federation/peers",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "GET",
+  "path": "/api/federation/reset-events",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "POST",
+  "path": "/api/federation/reset-events/acknowledge",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "DELETE",
+  "path": "/api/federation/peers/:id",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "POST",
+  "path": "/api/federation/peers/:id/reset",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "POST",
+  "path": "/api/federation/peers/:id/recheck",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "PATCH",
+  "path": "/api/federation/peers/:id",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "DELETE",
+  "path": "/api/federation/peers/:id/permanent",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerAdmin.ts",
+  "method": "POST",
+  "path": "/api/federation/peers/:id/rotate",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerHandshake.ts",
+  "method": "POST",
+  "path": "/api/federation/peer/initiate",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerHandshake.ts",
+  "method": "POST",
+  "path": "/api/federation/peer/accept",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerHandshake.ts",
+  "method": "POST",
+  "path": "/api/federation/peer/ensure",
+  "preHandlers": [
+   "authenticate"
+  ],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerHandshake.ts",
+  "method": "POST",
+  "path": "/api/federation/peer/rotate",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/peerHandshake.ts",
+  "method": "POST",
+  "path": "/api/federation/peer/denied",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/relay.ts",
+  "method": "DELETE",
+  "path": "/api/federation/identity",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/relay.ts",
+  "method": "POST",
+  "path": "/api/federation/relay",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/relay.ts",
+  "method": "POST",
+  "path": "/api/federation/epoch",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "federation/handlers/relay.ts",
+  "method": "POST",
+  "path": "/api/federation/sync",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "files.ts",
+  "method": "ALL",
+  "path": "/api/files",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "files.ts",
+  "method": "ALL",
+  "path": "/api/files/*",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "gif.ts",
+  "method": "GET",
+  "path": "/api/gif/enabled",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "gif.ts",
+  "method": "GET",
+  "path": "/api/gif/trending",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "gif.ts",
+  "method": "GET",
+  "path": "/api/gif/search",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "instance.ts",
+  "method": "GET",
+  "path": "/api/instance/info",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "invites.ts",
+  "method": "POST",
+  "path": "/api/admin/invites",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "invites.ts",
+  "method": "GET",
+  "path": "/api/admin/invites",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "invites.ts",
+  "method": "PATCH",
+  "path": "/api/admin/invites/:id",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "invites.ts",
+  "method": "POST",
+  "path": "/api/admin/invites/:id/revoke",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "invites.ts",
+  "method": "POST",
+  "path": "/api/admin/invites/:id/reinstate",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "invites.ts",
+  "method": "DELETE",
+  "path": "/api/admin/invites/:id",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "invites.ts",
+  "method": "GET",
+  "path": "/api/admin/invites/:id/redemptions",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "livekit.ts",
+  "method": "POST",
+  "path": "/api/livekit/token",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "messages.ts",
+  "method": "GET",
+  "path": "/api/channels/:id/messages",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "messages.ts",
+  "method": "POST",
+  "path": "/api/channels/:id/messages",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "messages.ts",
+  "method": "PATCH",
+  "path": "/api/messages/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "messages.ts",
+  "method": "DELETE",
+  "path": "/api/messages/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "notificationSettings.ts",
+  "method": "GET",
+  "path": "/api/users/@me/notification-settings",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "notificationSettings.ts",
+  "method": "PATCH",
+  "path": "/api/spaces/:spaceId/notification-settings",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "notificationSettings.ts",
+  "method": "PATCH",
+  "path": "/api/channels/:channelId/notification-settings",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "search.ts",
+  "method": "GET",
+  "path": "/api/channels/:id/search",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "search.ts",
+  "method": "GET",
+  "path": "/api/dm/:id/search",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "search.ts",
+  "method": "GET",
+  "path": "/api/channels/:id/messages/around",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "search.ts",
+  "method": "GET",
+  "path": "/api/dm/:id/messages/around",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "settings.ts",
+  "method": "GET",
+  "path": "/api/settings/streaming",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "settings.ts",
+  "method": "GET",
+  "path": "/api/settings/instance",
+  "preHandlers": [
+   "authenticate",
+   "requireAdmin"
+  ],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "GET",
+  "path": "/api/social/friends",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "GET",
+  "path": "/api/social/requests",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "POST",
+  "path": "/api/social/requests",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "PATCH",
+  "path": "/api/social/requests/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "DELETE",
+  "path": "/api/social/requests/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "DELETE",
+  "path": "/api/social/friends/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "GET",
+  "path": "/api/social/discover",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "social.ts",
+  "method": "GET",
+  "path": "/api/social/search",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaceMemberUpdate.ts",
+  "method": "PATCH",
+  "path": "/api/spaces/:id/members/:uid",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "POST",
+  "path": "/api/spaces",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "GET",
+  "path": "/api/spaces",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "GET",
+  "path": "/api/spaces/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "PATCH",
+  "path": "/api/spaces/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "DELETE",
+  "path": "/api/spaces/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/invite",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/join",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "POST",
+  "path": "/api/spaces/join",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "GET",
+  "path": "/api/spaces/:id/members",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "DELETE",
+  "path": "/api/spaces/:id/members/:uid",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/roles",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "PATCH",
+  "path": "/api/spaces/:id/roles/:roleId",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "DELETE",
+  "path": "/api/spaces/:id/roles/:roleId",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/members/:uid/roles",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "DELETE",
+  "path": "/api/spaces/:id/members/:uid/roles/:roleId",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "PATCH",
+  "path": "/api/spaces/:id/transfer-ownership",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "GET",
+  "path": "/api/spaces/invite/:code/preview",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "GET",
+  "path": "/api/spaces/:id/bans",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "POST",
+  "path": "/api/spaces/:id/bans",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "spaces.ts",
+  "method": "DELETE",
+  "path": "/api/spaces/:id/bans/:uid",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "stickers.ts",
+  "method": "GET",
+  "path": "/api/stickers",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "stickers.ts",
+  "method": "POST",
+  "path": "/api/stickers",
+  "preHandlers": [],
+  "schema": true
+ },
+ {
+  "file": "stickers.ts",
+  "method": "POST",
+  "path": "/api/stickers/:id/collect",
+  "preHandlers": [],
+  "schema": true
+ },
+ {
+  "file": "stickers.ts",
+  "method": "DELETE",
+  "path": "/api/stickers/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "stickers.ts",
+  "method": "PATCH",
+  "path": "/api/stickers/:id",
+  "preHandlers": [],
+  "schema": true
+ },
+ {
+  "file": "stickers.ts",
+  "method": "GET",
+  "path": "/api/stickers/assets/:filename",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "uploads.ts",
+  "method": "GET",
+  "path": "/api/uploads/:filename",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "GET",
+  "path": "/api/users/@me",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "POST",
+  "path": "/api/users/@me/verify-password",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "POST",
+  "path": "/api/users/@me/change-password",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "DELETE",
+  "path": "/api/users/@me",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "PATCH",
+  "path": "/api/users/@me",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "GET",
+  "path": "/api/users/@me/federation-registry",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "POST",
+  "path": "/api/users/@me/federation-credential",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "POST",
+  "path": "/api/users/@me/federation-identity/delete",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "GET",
+  "path": "/api/users/:id",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "users.ts",
+  "method": "GET",
+  "path": "/api/users/:id/mutuals",
+  "preHandlers": [],
+  "schema": false
+ },
+ {
+  "file": "utils.ts",
+  "method": "GET",
+  "path": "/api/utils/metadata",
+  "preHandlers": [],
+  "schema": false
+ }
+]
