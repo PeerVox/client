@@ -60,3 +60,20 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - **Implémentation suite** (étapes 2-8) : déléguée à Codex, en cours (`working`). Périmètre : protocol (types DTO + tests), secrets (keyring), transport (HTTP + WS), core (Origin), app (CLI + câblage), stubs ui/media. Preuves exigées : build + tests + clippy + fmt.
 - **Surveillance** : boucle poll-codex-m0impl-suite.py (120 min max).
 - **Points de vigilance** : versions/feature rustls à confirmer (reqwest 0.13, tokio-tungstenite 0.30), ClientKind Desktop/Web à valider utilisateur, pas d'openssl, pas de log de secret.
+
+## M0-dev — progression implémentation
+
+- **Étape 1** (squelette workspace) : ✅ commité `16ec398` — 7 crates vides compilant.
+- **Étape 2** (protocol) : ✅ commité `a3de469` — Secret, Snowflake, ErrorCode/ApiErrorBody, User, auth DTO, WS events — **19 tests PASS**.
+- **Étape 3** (secrets) : ✅ commité `90ffa53` — API keyring + store mock + tests — **6 tests PASS**.
+- **Étape 4** (transport/http) : ✅ commité `8894417` — HttpClient reqwest rustls, Bearer, mapping erreurs Api/RateLimited, wiremock — **5 tests PASS**.
+- **Étape 5** (transport/ws) : ✅ en cours de commit — superviseur WS tokio-tungstenite, handshake auth<10s, heartbeat, reconnexion exponentielle.
+- **Étapes 6-7** (core, app) : prompts préparés, à dispatcher séquentiellement.
+- **Stratégie** : micro-tâches par crate + persistance incrémentale + corrections mineures par Hermes pour débloquer (ex. Default pour Secret, Box<Ready> pour clippy).
+- **Corrections Hermes** : ajout `serde` dans transport/Cargo.toml, bearer_auth dans instance_info, `CloseCode::Library(4001)` pour tokio-tungstenite, `Box<Ready>` dans ServerEvent pour clippy large_enum_variant.
+
+## M0-dev — progression implémentation (suite)
+
+- **Étape 4** (transport/http) : ✅ commité `8894417` — HttpClient reqwest rustls, Bearer, mapping erreurs Api/RateLimited, wiremock — **5 tests PASS**.
+- **Étape 5** (transport/ws) : 🟡 en cours (Codex working) — superviseur WS tokio-tungstenite, handshake auth<10s, heartbeat, reconnexion exponentielle.
+- **Corrections mineures par Hermes** : ajout `serde` dans transport/Cargo.toml, bearer_auth dans instance_info (déblocage rapide).
