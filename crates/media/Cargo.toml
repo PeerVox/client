@@ -1,0 +1,8 @@
+[package]
+name = "backspace-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+[lib]
+name = "bs_media"
+[dependencies]
