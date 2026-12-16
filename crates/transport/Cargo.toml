@@ -6,3 +6,14 @@ license.workspace = true
 [lib]
 name = "bs_transport"
 [dependencies]
+bs-protocol = { path = "../protocol", package = "backspace-protocol" }
+tokio.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true
+futures-util.workspace = true
+[dev-dependencies]
+wiremock = "0.6"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
