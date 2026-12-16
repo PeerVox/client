@@ -34,7 +34,10 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 ## Consolidation M0 (après retours agents)
 
-- `PROTOCOL.md`, `FEATURE_PARITY.md`, `ARCHITECTURE.md`, `BACKLOG.md`, `ROADMAP.md` — à produire.
+- Docs de consolidation produites dans `analysis/` : `PROTOCOL.md`, `ARCHITECTURE.md`, `BACKLOG.md`, `ROADMAP.md` (+ `FEATURE_PARITY.md` à la racine).
+- Revue croisée indépendante du protocole : Codex (M0-8A) → `analysis/review-protocol.md`.
+- LOT B parité (13 docs systems + décisions) : Claude (M0-5B) → `analysis/feature-parity-partB.md`.
+- Validation M0 (M0-8) après retours des deux agents.
 
 ## Blocages / risques
 
@@ -46,3 +49,4 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 - 2026-12-15 : initialisation dépôt, clone upstream, installation Rust, lancement Phase 1.
 - 2026-12-16 : Graphify terminé ; desktop basculé en direct et TERMINÉ (desktop-native.md, desktop-packaging.md) ; protocole découpé en 3 lots, parité en 3 lots (A1/A2/B) relancés ; stack Rust et web en cours.
+- 2026-12-16 (soir) : règles d'orchestration inscrites (ORCHESTRATION.md + mémoire) ; équipe Herdr configurée (backspace-clientrs-PO w3:p1, backspace-clientrs-claude w3:p3, backspace-clientrs-codex w3:p4) ; branche `feat/v1.0.0` créée et poussée sur Gitea (commit 0f71109) ; docs de consolidation produites ; LOT B parité déléguée à Claude (M0-5B) et revue croisée protocole déléguée à Codex (M0-8A), tous deux en cours.

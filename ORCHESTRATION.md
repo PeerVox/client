@@ -40,9 +40,9 @@ Ces règles s'appliquent à toute la durée du projet et doivent être conservé
 
 | Agent | Rôle | Statut |
 |---|---|---|
-| Hermes | PO / coordination | actif |
-| Claude Code | architecture / revue | à configurer |
-| Codex | implémentation | à configurer |
-| OpenCode | docs (si nécessaire) | en veille |
+| Hermes | PO / coordination | actif (backspace-clientrs-PO, w3:p1) |
+| Claude Code | architecture / revue | actif (backspace-clientrs-claude, w3:p3) |
+| Codex | implémentation | actif (backspace-clientrs-codex, w3:p4) |
+| OpenCode | docs (si nécessaire) | en veille (P100 partagée avec Hermes) |
 
 VERDICT: COMPLETE — règles d'orchestration inscrites (fichier projet + mémoire persistante).
