@@ -93,8 +93,34 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 **Validation M0-dev** : ✅ workspace complet (7 crates), 51 tests PASS, clippy sans nouveaux warnings critiques.
 
-## M0-dev — progression implémentation (suite)
+## M1 — progression implémentation
 
-- **Étape 4** (transport/http) : ✅ commité `8894417` — HttpClient reqwest rustls, Bearer, mapping erreurs Api/RateLimited, wiremock — **5 tests PASS**.
-- **Étape 5** (transport/ws) : 🟡 en cours (Codex working) — superviseur WS tokio-tungstenite, handshake auth<10s, heartbeat, reconnexion exponentielle.
-- **Corrections mineures par Hermes** : ajout `serde` dans transport/Cargo.toml, bearer_auth dans instance_info (déblocage rapide).
+- **Sous-etape 1.1** (core stores) : ✅ commité `f0ee4db` — stores Space/Channel/Message/Auth (mono-instance), **16 tests core PASS, 60 tests workspace PASS**.
+- **Sous-etape 1.2** (transport routes) : 🚧 à démarrer — routes spaces/channels/messages (CRUD + liste + pagination).
+- **Sous-etape 1.3** (UI minimal) : 🚧 à démarrer — UI Iced minimale (sidebar, messages, composer).
+- **Sous-etape 1.4** (messages) : 🚧 à démarrer — envoi/réception messages (REST + WS), pagination, mark-read.
+- **Sous-etape 1.5** (permissions) : 🚧 à démarrer — bits + computePermissions (gating UI de base).
+
+**Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
+
+**Agents Herdr** :
+- Claude (w3:p3) : idle — prêt pour sous-etape 1.3 (UI minimal)
+- Codex (w3:p4) : blocked — besoin déblocage interactif
+
+**Prochaines étapes** :
+1. Assigner sous-etape 1.3 (UI minimal) à Claude
+2. Débloquer Codex ou assigner sous-etape 1.2 (transport routes) à Claude
+3. Paralléliser tâches indépendantes
+4. Attendre fins avec surveillance native Herdr
+5. Vérifier livrables (cargo test, cargo clippy)
+6. Committer et pousser
+7. Continuer jusqu'à fin M1
+
+**Validation M1** :
+- Tous les tests workspace PASS
+- Clippy sans nouveaux warnings
+- UI fonctionnelle (sidebar, messages, composer)
+- Envoi/réception messages en temps réel
+- Permissions gating UI de base
+- Revue indépendante (Claude ou Codex)
+- Commit final M1-VALIDATION + push origin
