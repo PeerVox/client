@@ -63,6 +63,20 @@ pub struct CreateMessageRequest {
     pub content: String,
 }
 
+/// `Reaction` (types.ts:501-508).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReactionWire {
+    pub id: String,
+    pub message_id: String,
+    pub user_id: String,
+    pub emoji: String,
+    #[serde(default)]
+    pub created_at: i64,
+    #[serde(default)]
+    pub user: Option<User>,
+}
+
 /// `UpdateMessageRequest` (types.ts:928-930).
 #[derive(Clone, Debug, Serialize)]
 pub struct UpdateMessageRequest {

@@ -1,7 +1,8 @@
 use crate::error::TransportError;
 use bs_protocol::{
-    ApiErrorBody, AuthResponse, ChannelWire, CreateMessageRequest, LoginRequest, MessageWithUser,
-    RegisterRequest, Secret, SpaceWire, UpdateMessageRequest,
+    ApiErrorBody, AuthResponse, ChannelWire, CreateDmMessageRequest, CreateDmRequest,
+    CreateGroupDmRequest, CreateMessageRequest, DmChannelWire, DmMessageWire, LoginRequest,
+    MessageWithUser, RegisterRequest, Secret, SpaceWire, UpdateMessageRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -139,6 +140,14 @@ impl HttpClient {
         path: &str,
         body: Option<&T>,
     ) -> Result<Value, TransportError> {
+        self.send_status(method, path, body).await.map(|(_, v)| v)
+    }
+    async fn send_status<T: Serialize>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<&T>,
+    ) -> Result<(u16, Value), TransportError> {
         let u = self
             .base
             .join(path)
@@ -151,7 +160,7 @@ impl HttpClient {
             q = q.bearer_auth(t.expose())
         }
         let r = q.send().await.map_err(map_reqwest)?;
-        read_response(r).await
+        read_response_status(r).await
     }
     fn url(&self, path: &str) -> Result<Url, TransportError> {
         self.base
@@ -214,10 +223,20 @@ impl HttpClient {
         before: Option<&str>,
         limit: Option<u32>,
     ) -> Result<Vec<MessageWithUser>, TransportError> {
-        let mut u = self
-            .base
-            .join(&format!("api/channels/{channel_id}/messages"))
-            .map_err(|e| TransportError::Decode(e.to_string()))?;
+        let u = self.history_url(
+            &format!("api/channels/{channel_id}/messages"),
+            before,
+            limit,
+        )?;
+        decode(self.get_value(u).await?)
+    }
+    fn history_url(
+        &self,
+        path: &str,
+        before: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<Url, TransportError> {
+        let mut u = self.url(path)?;
         if before.is_some() || limit.is_some() {
             let mut q = u.query_pairs_mut();
             if let Some(b) = before {
@@ -227,7 +246,87 @@ impl HttpClient {
                 q.append_pair("limit", &l.to_string());
             }
         }
+        Ok(u)
+    }
+    /// `GET /api/dm` → DM ouverts, activité la plus récente d'abord.
+    pub async fn list_dms(&self) -> Result<Vec<DmChannelWire>, TransportError> {
+        decode(self.get_value(self.url("api/dm")?).await?)
+    }
+    /// `POST /api/dm` → DM 1-to-1 ; `true` si créé (201), `false` s'il existait (200).
+    pub async fn create_dm(
+        &self,
+        req: &CreateDmRequest,
+    ) -> Result<(DmChannelWire, bool), TransportError> {
+        let (status, v) = self
+            .send_status(reqwest::Method::POST, "api/dm", Some(req))
+            .await?;
+        Ok((decode(v)?, status == 201))
+    }
+    /// `POST /api/dm/group` → 201 DM de groupe (2 à 9 utilisateurs + l'appelant).
+    pub async fn create_group_dm(
+        &self,
+        req: &CreateGroupDmRequest,
+    ) -> Result<DmChannelWire, TransportError> {
+        decode(
+            self.send_value(reqwest::Method::POST, "api/dm/group", Some(req))
+                .await?,
+        )
+    }
+    /// `GET /api/dm/:id/messages?before=&limit=` (même pagination que les canaux).
+    pub async fn list_dm_messages(
+        &self,
+        dm_id: &str,
+        before: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<Vec<DmMessageWire>, TransportError> {
+        let u = self.history_url(&format!("api/dm/{dm_id}/messages"), before, limit)?;
         decode(self.get_value(u).await?)
+    }
+    /// `POST /api/dm/:id/messages` `{content}` → 201. Jamais rejoué (pas d'idempotence).
+    pub async fn send_dm_message(
+        &self,
+        dm_id: &str,
+        content: &str,
+    ) -> Result<DmMessageWire, TransportError> {
+        let body = CreateDmMessageRequest {
+            content: content.to_owned(),
+        };
+        decode(
+            self.send_value(
+                reqwest::Method::POST,
+                &format!("api/dm/{dm_id}/messages"),
+                Some(&body),
+            )
+            .await?,
+        )
+    }
+    /// `PATCH /api/dm/messages/:id` `{content}` → 200 (auteur seul).
+    pub async fn edit_dm_message(
+        &self,
+        message_id: &str,
+        content: &str,
+    ) -> Result<DmMessageWire, TransportError> {
+        let body = UpdateMessageRequest {
+            content: content.to_owned(),
+        };
+        decode(
+            self.send_value(
+                reqwest::Method::PATCH,
+                &format!("api/dm/messages/{message_id}"),
+                Some(&body),
+            )
+            .await?,
+        )
+    }
+    /// `DELETE /api/dm/messages/:id` → 200 `{success:true}` (auteur seul).
+    pub async fn delete_dm_message(&self, message_id: &str) -> Result<(), TransportError> {
+        self.send_value::<()>(
+            reqwest::Method::DELETE,
+            &format!("api/dm/messages/{message_id}"),
+            None,
+        )
+        .await
+        .map(|_| ())
     }
     /// `POST /api/channels/:id/messages` `{content}` → 201 `MessageWithUser`.
     /// Pas de nouvelle tentative automatique : le serveur n'offre pas de clé
@@ -270,6 +369,10 @@ fn map_reqwest(e: reqwest::Error) -> TransportError {
     }
 }
 async fn read_response(r: Response) -> Result<Value, TransportError> {
+    read_response_status(r).await.map(|(_, v)| v)
+}
+/// Comme `read_response`, en rendant aussi le code HTTP (200 vs 201 pour `POST /api/dm`).
+async fn read_response_status(r: Response) -> Result<(u16, Value), TransportError> {
     let status = r.status();
     let retry_header = r
         .headers()
@@ -304,7 +407,9 @@ async fn read_response(r: Response) -> Result<Value, TransportError> {
             details: None,
         });
     }
-    serde_json::from_slice(&bytes).map_err(|e| TransportError::Decode(e.to_string()))
+    serde_json::from_slice(&bytes)
+        .map(|v| (status.as_u16(), v))
+        .map_err(|e| TransportError::Decode(e.to_string()))
 }
 #[cfg(test)]
 mod tests {
@@ -660,6 +765,195 @@ mod tests {
         assert!(matches!(
             c.list_spaces().await,
             Err(TransportError::Network(_))
+        ));
+    }
+    fn dm(id: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"federatedId":"f","ownerId":null,"createdAt":1,
+            "members":[{"id":"7","username":"u","status":"online"},{"id":"8","username":"v","status":"offline"}],
+            "lastMessage":null,"name":null,"icon":null,"metadataUpdatedAt":1})
+    }
+    fn dmmsg(id: &str, content: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"dmChannelId":"1","userId":"7","content":content,"createdAt":1,
+            "user":{"id":"7","username":"u","status":"online"},"attachments":[],"embeds":[],"reactions":[]})
+    }
+    #[tokio::test]
+    async fn list_dms_route() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/dm"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!([dm("1"), dm("2")])),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let v = client(&s).list_dms().await.unwrap();
+        assert_eq!((v.len(), v[0].members.len()), (2, 2));
+    }
+    #[tokio::test]
+    async fn create_dm_distinguishes_created_from_existing() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"userId":"8"})))
+            .respond_with(ResponseTemplate::new(201).set_body_json(dm("1")))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(dm("1")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let req = CreateDmRequest {
+            user_id: Some("8".into()),
+            ..Default::default()
+        };
+        assert!(c.create_dm(&req).await.unwrap().1);
+        assert!(!c.create_dm(&req).await.unwrap().1);
+    }
+    #[tokio::test]
+    async fn create_dm_maps_api_error() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm"))
+            .respond_with(
+                ResponseTemplate::new(403)
+                    .set_body_json(serde_json::json!({"error":"x","code":"forbidden"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let req = CreateDmRequest {
+            user_id: Some("8".into()),
+            ..Default::default()
+        };
+        assert!(matches!(
+            client(&s).create_dm(&req).await,
+            Err(TransportError::Api { status: 403, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn create_group_dm_route() {
+        use bs_protocol::GroupDmUserIdentity;
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/group"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(
+                serde_json::json!({"users":[{"id":"8"},{"id":"9"}]}),
+            ))
+            .respond_with(ResponseTemplate::new(201).set_body_json(dm("3")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let id = |i: &str| GroupDmUserIdentity {
+            id: i.into(),
+            home_user_id: None,
+            home_instance: None,
+        };
+        let req = CreateGroupDmRequest {
+            users: vec![id("8"), id("9")],
+            from_dm_channel_id: None,
+        };
+        assert_eq!(client(&s).create_group_dm(&req).await.unwrap().id, "3");
+    }
+    #[tokio::test]
+    async fn list_dm_messages_uses_cursor() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/dm/1/messages"))
+            .and(query_param("before", "50"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!([dmmsg("4", "a"), dmmsg("5", "b")])),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let v = client(&s)
+            .list_dm_messages("1", Some("50"), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            v.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            ["4", "5"]
+        );
+    }
+    #[tokio::test]
+    async fn send_edit_delete_dm_message_routes() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/1/messages"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"content":"salut"})))
+            .respond_with(ResponseTemplate::new(201).set_body_json(dmmsg("6", "salut")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/dm/messages/6"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"content":"edit"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(dmmsg("6", "edit")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/dm/messages/6"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(c.send_dm_message("1", "salut").await.unwrap().id, "6");
+        assert_eq!(
+            c.edit_dm_message("6", "edit")
+                .await
+                .unwrap()
+                .content
+                .as_deref(),
+            Some("edit")
+        );
+        c.delete_dm_message("6").await.unwrap();
+    }
+    #[tokio::test]
+    async fn dm_writes_are_not_retried_and_429_is_mapped() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/1/messages"))
+            .respond_with(ResponseTemplate::new(503))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/1/messages"))
+            .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "5"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert!(matches!(
+            c.send_dm_message("1", "a").await,
+            Err(TransportError::Api { status: 503, .. })
+        ));
+        assert!(matches!(
+            c.send_dm_message("1", "a").await,
+            Err(TransportError::RateLimited { retry_after: 5 })
         ));
     }
 }

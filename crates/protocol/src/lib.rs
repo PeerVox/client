@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod chat;
+pub mod dm;
 pub mod error;
 pub mod permissions;
 pub mod secret;
@@ -8,7 +9,12 @@ pub mod user;
 pub mod ws;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
 pub use chat::{
-    ChannelWire, CreateMessageRequest, MessageWithUser, ReadState, SpaceWire, UpdateMessageRequest,
+    ChannelWire, CreateMessageRequest, MessageWithUser, ReactionWire, ReadState, SpaceWire,
+    UpdateMessageRequest,
+};
+pub use dm::{
+    CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, DmChannelWire, DmMessageWire,
+    GroupDmUserIdentity,
 };
 pub use error::{ApiErrorBody, ErrorCode};
 pub use permissions::PermissionBits;

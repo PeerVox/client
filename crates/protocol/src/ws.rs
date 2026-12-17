@@ -1,4 +1,9 @@
-use crate::{chat::MessageWithUser, error::ErrorCode, secret::Secret, user::User};
+use crate::{
+    chat::{MessageWithUser, ReactionWire},
+    error::ErrorCode,
+    secret::Secret,
+    user::User,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -18,6 +23,18 @@ pub enum ClientEvent {
         client: Option<ClientKind>,
     },
     Ping,
+    /// `reaction_add` (types.ts:708), messages d'espace et de DM.
+    #[serde(rename_all = "camelCase")]
+    ReactionAdd {
+        message_id: String,
+        emoji: String,
+    },
+    /// `reaction_remove` (types.ts:709) : ses propres réactions seulement.
+    #[serde(rename_all = "camelCase")]
+    ReactionRemove {
+        message_id: String,
+        emoji: String,
+    },
     /// `channel_ack` (types.ts:710) : lu jusqu'à `message_id` (snowflake numérique).
     #[serde(rename_all = "camelCase")]
     ChannelAck {
@@ -68,6 +85,17 @@ pub enum ServerEvent {
     },
     /// `channel_unread_count` (types.ts:740) : compteurs par canal.
     ChannelUnreadCount(BTreeMap<String, u32>),
+    /// `reaction_added` (types.ts:755) : `reaction` = `Reaction` (types.ts:501, avec `user`).
+    ReactionAdded {
+        message_id: String,
+        reaction: Box<ReactionWire>,
+    },
+    /// `reaction_removed` (types.ts:756).
+    ReactionRemoved {
+        message_id: String,
+        user_id: String,
+        emoji: String,
+    },
     /// `channel_ack` reçu (sync multi-sessions, types.ts:757).
     ChannelAck {
         channel_id: String,
@@ -100,6 +128,15 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 channel_id: field(&v, "channelId")?,
             }),
             "channel_unread_count" => Ok(Self::ChannelUnreadCount(field(&v, "counts")?)),
+            "reaction_added" => Ok(Self::ReactionAdded {
+                message_id: field(&v, "messageId")?,
+                reaction: Box::new(field(&v, "reaction")?),
+            }),
+            "reaction_removed" => Ok(Self::ReactionRemoved {
+                message_id: field(&v, "messageId")?,
+                user_id: field(&v, "userId")?,
+                emoji: field(&v, "emoji")?,
+            }),
             "channel_ack" => Ok(Self::ChannelAck {
                 channel_id: field(&v, "channelId")?,
                 message_id: field(&v, "messageId")?,
@@ -216,5 +253,34 @@ mod tests {
     #[test]
     fn malformed_known_event_is_an_error() {
         assert!(serde_json::from_str::<ServerEvent>(r#"{"type":"message_created"}"#).is_err());
+    }
+    #[test]
+    fn reaction_events_roundtrip_shapes() {
+        let add = serde_json::to_string(&ClientEvent::ReactionAdd {
+            message_id: "5".into(),
+            emoji: "👍".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            add,
+            r#"{"type":"reaction_add","messageId":"5","emoji":"👍"}"#
+        );
+        let rm = serde_json::to_string(&ClientEvent::ReactionRemove {
+            message_id: "5".into(),
+            emoji: "👍".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            rm,
+            r#"{"type":"reaction_remove","messageId":"5","emoji":"👍"}"#
+        );
+        assert!(matches!(
+            ev(r#"{"type":"reaction_added","messageId":"5","reaction":{"id":"r","messageId":"5","userId":"7","emoji":"👍","createdAt":1}}"#),
+            ServerEvent::ReactionAdded { reaction, .. } if reaction.user_id == "7"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"reaction_removed","messageId":"5","userId":"7","emoji":"👍"}"#),
+            ServerEvent::ReactionRemoved { emoji, .. } if emoji == "👍"
+        ));
     }
 }
