@@ -4,9 +4,9 @@ use bs_protocol::{
     CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, CreateMessageRequest,
     CreateRoleRequest, DmChannelWire, DmMessageWire, InviteCodeResponse, InvitePreview,
     JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest,
-    LoginRequest, MessageWithUser, OverridePutBody, OverridePutResponse, OverrideTarget,
-    OverrideWire, RegisterRequest, RequestJoinBody, RoleWire, Secret, SpaceWire,
-    UpdateMessageRequest, UpdateRoleRequest,
+    LiveKitTarget, LiveKitTokenResponse, LoginRequest, MessageWithUser, OverridePutBody,
+    OverridePutResponse, OverrideTarget, OverrideWire, RegisterRequest, RequestJoinBody, RoleWire,
+    Secret, SpaceWire, UpdateMessageRequest, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -286,6 +286,17 @@ impl HttpClient {
             .pop_if_empty()
             .extend(segments);
         Ok(u)
+    }
+    /// `POST /api/livekit/token` → jeton + URL LiveKit (émis par le serveur ; permission `CONNECT`
+    /// pour un salon, appartenance pour un DM). Écriture : jamais rejouée.
+    pub async fn livekit_token(
+        &self,
+        target: &LiveKitTarget,
+    ) -> Result<LiveKitTokenResponse, TransportError> {
+        decode(
+            self.send_value(reqwest::Method::POST, "api/livekit/token", Some(target))
+                .await?,
+        )
     }
     /// `POST /api/spaces/:id/invite` → code d'invitation (existant ou nouveau ; `CREATE_INVITE`).
     pub async fn create_invite(&self, space_id: &str) -> Result<String, TransportError> {
@@ -1919,5 +1930,77 @@ mod tests {
                 .id,
             "6"
         );
+    }
+
+    #[tokio::test]
+    async fn livekit_token_channel_and_dm() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/livekit/token"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"channelId":"5"})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"token":"a.b.c","url":"wss://lk"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/livekit/token"))
+            .and(body_json(serde_json::json!({"dmChannelId":"6"})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"token":"d.e.f","url":"wss://lk"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let r = c
+            .livekit_token(&LiveKitTarget::ChannelId("5".into()))
+            .await
+            .unwrap();
+        assert_eq!((r.token.as_str(), r.url.as_str()), ("a.b.c", "wss://lk"));
+        let r = c
+            .livekit_token(&LiveKitTarget::DmChannelId("6".into()))
+            .await
+            .unwrap();
+        assert_eq!(r.token, "d.e.f");
+    }
+    #[tokio::test]
+    async fn livekit_token_errors_are_mapped_and_not_retried() {
+        for (status, code) in [
+            (403, "voice_connect_forbidden"),
+            (403, "not_dm_member"),
+            (404, "channel_not_found"),
+            (503, "voice_disabled"),
+            (400, "validation_failed"),
+        ] {
+            let s = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path("/api/livekit/token"))
+                .respond_with(
+                    ResponseTemplate::new(status)
+                        .set_body_json(serde_json::json!({"error":"x","code":code})),
+                )
+                .expect(1)
+                .mount(&s)
+                .await;
+            match client(&s)
+                .livekit_token(&LiveKitTarget::ChannelId("5".into()))
+                .await
+            {
+                Err(TransportError::Api {
+                    status: st,
+                    code: Some(c),
+                    ..
+                }) => {
+                    assert_eq!((st, c.as_str()), (status, code));
+                }
+                other => panic!("{status} {code}: {other:?}"),
+            }
+        }
     }
 }

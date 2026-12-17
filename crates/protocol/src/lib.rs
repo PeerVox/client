@@ -4,6 +4,7 @@ pub mod chat;
 pub mod dm;
 pub mod error;
 pub mod invite;
+pub mod livekit;
 pub mod membership;
 pub mod permissions;
 pub mod role;
@@ -26,6 +27,7 @@ pub use invite::{
     InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
     JoinRequestsResponse, JoinSpaceRequest, RequestJoinBody,
 };
+pub use livekit::{LiveKitTarget, LiveKitTokenResponse};
 pub use membership::{BanRequest, BanWire};
 pub use permissions::PermissionBits;
 pub use role::{

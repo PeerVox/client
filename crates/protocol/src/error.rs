@@ -29,6 +29,10 @@ impl ErrorCode {
     pub const SPACE_OWNER_CANNOT_LEAVE: &'static str = "space_owner_cannot_leave";
     pub const MEMBER_NOT_FOUND: &'static str = "member_not_found";
     pub const USER_ID_REQUIRED: &'static str = "user_id_required";
+    pub const VOICE_DISABLED: &'static str = "voice_disabled";
+    pub const VOICE_CONNECT_FORBIDDEN: &'static str = "voice_connect_forbidden";
+    pub const NOT_DM_MEMBER: &'static str = "not_dm_member";
+    pub const CHANNEL_NOT_FOUND: &'static str = "channel_not_found";
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -58,6 +62,10 @@ impl ErrorCode {
             Self::SPACE_OWNER_CANNOT_LEAVE,
             Self::MEMBER_NOT_FOUND,
             Self::USER_ID_REQUIRED,
+            Self::VOICE_DISABLED,
+            Self::VOICE_CONNECT_FORBIDDEN,
+            Self::NOT_DM_MEMBER,
+            Self::CHANNEL_NOT_FOUND,
         ]
         .contains(&self.0.as_str())
     }
@@ -114,6 +122,10 @@ mod tests {
             "ban_not_found",
             "space_owner_cannot_leave",
             "missing_permission",
+            "voice_disabled",
+            "voice_connect_forbidden",
+            "not_dm_member",
+            "channel_not_found",
         ] {
             assert!(ErrorCode(c.into()).is_known(), "{c}");
         }
