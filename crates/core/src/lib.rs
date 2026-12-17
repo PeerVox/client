@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod backend;
 pub mod channel;
+pub mod dm;
 pub mod dm_call;
 pub mod embed;
 pub mod gate;
@@ -24,8 +25,11 @@ pub mod unread;
 pub mod update;
 pub mod voice;
 pub use auth::{Auth, AuthStore};
-pub use backend::{Backend, BoxFut, PAGE_SIZE};
+pub use backend::{Backend, BoxFut, Connector, Credentials, Session, PAGE_SIZE};
 pub use channel::{Channel, ChannelKind, ChannelStore};
+pub use dm::{
+    dm_channel_from_value, dm_channel_from_wire, dm_message_from_wire, DmChannel, DmMember, DmStore,
+};
 pub use dm_call::{
     accept_event, end_event, reject_event, start_event, CallError, CallState, DmCall, DmCallStore,
 };

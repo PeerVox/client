@@ -1,7 +1,104 @@
 //! État de l'UI (modèle Elm) : pur, sans rendu, testable.
-use bs_core::{Auth, ChannelGate, JumpToMessage, Stores, PAGE_SIZE};
+use bs_core::{Auth, ChannelGate, DmChannel, JumpToMessage, Session, Stores, PAGE_SIZE};
 use bs_protocol::Snowflake;
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
+
+/// Texte secret saisi (mot de passe) : jamais affiché par `Debug`, donc absent des journaux.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Masked(pub String);
+
+impl std::fmt::Debug for Masked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Masked(***)")
+    }
+}
+
+/// Session fraîchement ouverte, transportée par un message (`Msg` doit être `Clone`) :
+/// consommée une seule fois par `app::update`. `Debug` n'expose rien (jeton).
+#[derive(Clone)]
+pub struct SessionSlot(Arc<Mutex<Option<Session>>>);
+
+impl SessionSlot {
+    pub fn new(s: Session) -> Self {
+        Self(Arc::new(Mutex::new(Some(s))))
+    }
+    pub fn take(&self) -> Option<Session> {
+        self.0.lock().unwrap().take()
+    }
+}
+
+impl PartialEq for SessionSlot {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for SessionSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SessionSlot(..)")
+    }
+}
+
+/// Écran affiché.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    /// Connexion / inscription : aucune session.
+    SignedOut,
+    Chat,
+}
+
+/// Champ du formulaire de connexion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthField {
+    Instance,
+    Username,
+    Password,
+    Confirm,
+    Invite,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AuthForm {
+    pub instance: String,
+    pub username: String,
+    pub password: Masked,
+    /// Confirmation du mot de passe (inscription seulement).
+    pub confirm: Masked,
+    pub invite: String,
+    /// `true` : inscription ; `false` : connexion.
+    pub register: bool,
+    /// Requête en cours : le formulaire est verrouillé.
+    pub busy: bool,
+}
+
+/// Demande d'authentification poussée vers `app::update`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuthRequest {
+    pub instance: String,
+    pub username: String,
+    pub password: Masked,
+    pub invite: Option<String>,
+    pub register: bool,
+}
+
+/// Conversation ouverte : canal d'espace ou message privé.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conversation {
+    Channel(Snowflake),
+    Dm(Snowflake),
+}
+
+impl Conversation {
+    /// Identifiant sous lequel `MessageStore` range ses messages.
+    pub fn id(self) -> Snowflake {
+        match self {
+            Self::Channel(i) | Self::Dm(i) => i,
+        }
+    }
+}
 
 /// État de chargement de la zone messages.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,8 +113,26 @@ pub enum Load {
 /// Événements de l'UI.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
+    /// Saisie dans le formulaire de connexion.
+    AuthInput(AuthField, String),
+    /// Bascule connexion ↔ inscription.
+    AuthToggleMode,
+    AuthSubmit,
+    AuthFailed(String),
+    /// Session ouverte (consommée par `app::update`, qui installe stores et port réseau).
+    LoggedIn(SessionSlot),
+    Logout,
     SelectSpace(Snowflake),
     SelectChannel(Snowflake),
+    /// Affiche la liste des messages privés.
+    ShowDms,
+    SelectDm(Snowflake),
+    /// Ouvre (ou crée) le DM 1-to-1 avec un utilisateur.
+    OpenDmWith(Snowflake),
+    /// DM ouvert par le serveur et inséré dans le store : le sélectionne.
+    DmOpened(DmChannel),
+    /// Bouton « messages plus anciens » (même effet que d'atteindre le haut de la liste).
+    LoadMore,
     DraftChanged(String),
     Send,
     /// Défilement de la liste ; `at_top` = haut atteint (pagination arrière).
@@ -52,8 +167,22 @@ pub enum Msg {
 /// Actions réseau demandées par l'UI ; exécutées par `app::update`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    /// Connexion ou inscription (`Connector`).
+    Authenticate(AuthRequest),
+    /// `POST /api/dm/:id/messages`
+    SendDm {
+        dm: Snowflake,
+        content: String,
+    },
+    LoadDmLatest(Snowflake),
+    LoadDmOlder(Snowflake),
+    /// `POST /api/dm {userId}`
+    OpenDm(Snowflake),
     /// `POST /api/channels/:id/messages`
-    SendMessage { channel: Snowflake, content: String },
+    SendMessage {
+        channel: Snowflake,
+        content: String,
+    },
     /// `channel_ack` jusqu'au dernier message du canal.
     MarkRead(Snowflake),
     /// Messages les plus récents (canal jamais chargé).
@@ -68,6 +197,13 @@ pub enum Effect {
 }
 
 pub struct State {
+    pub screen: Screen,
+    pub auth: AuthForm,
+    /// La barre latérale montre les messages privés plutôt que les canaux d'un espace.
+    pub dm_mode: bool,
+    pub selected_dm: Option<Snowflake>,
+    /// Le prochain rendu fait défiler la liste jusqu'au dernier message.
+    pub scroll_to_end: bool,
     pub stores: Stores,
     pub me: Option<Auth>,
     pub selected_space: Option<Snowflake>,
@@ -90,6 +226,11 @@ pub struct State {
 impl State {
     pub fn new(stores: Stores, me: Option<Auth>) -> Self {
         Self {
+            screen: Screen::Chat,
+            auth: AuthForm::default(),
+            dm_mode: false,
+            selected_dm: None,
+            scroll_to_end: false,
             stores,
             me,
             selected_space: None,
@@ -105,9 +246,144 @@ impl State {
         }
     }
 
+    /// État sans session : écran de connexion, instance préremplie.
+    pub fn signed_out(instance: &str) -> Self {
+        let mut s = Self::new(Stores::new(), None);
+        s.screen = Screen::SignedOut;
+        s.auth.instance = instance.to_owned();
+        s
+    }
+
+    /// Conversation ouverte (un DM prime quand la barre latérale est en mode DM).
+    pub fn conversation(&self) -> Option<Conversation> {
+        if self.dm_mode {
+            self.selected_dm.map(Conversation::Dm)
+        } else {
+            self.selected_channel.map(Conversation::Channel)
+        }
+    }
+
+    /// Première ouverture après connexion : premier espace et son premier canal.
+    pub fn open_first(&mut self) {
+        let Some(space) = self.stores.spaces.list().first().map(|s| s.id) else {
+            return;
+        };
+        self.update(Msg::SelectSpace(space));
+        if let Some(ch) = self.stores.channels.list_by_space(space).first() {
+            self.update(Msg::SelectChannel(ch.id));
+        }
+    }
+
+    fn submit_auth(&mut self) {
+        let f = &mut self.auth;
+        if f.busy {
+            return;
+        }
+        if f.instance.trim().is_empty() || f.username.trim().is_empty() || f.password.0.is_empty() {
+            self.error =
+                Some("Renseignez l'instance, le nom d'utilisateur et le mot de passe".into());
+            return;
+        }
+        if f.register && f.password != f.confirm {
+            self.error = Some("Les mots de passe ne correspondent pas".into());
+            return;
+        }
+        let invite = f.invite.trim();
+        let req = AuthRequest {
+            instance: f.instance.trim().to_owned(),
+            username: f.username.trim().to_owned(),
+            password: f.password.clone(),
+            invite: (f.register && !invite.is_empty()).then(|| invite.to_owned()),
+            register: f.register,
+        };
+        f.busy = true;
+        self.error = None;
+        self.effects.push(Effect::Authenticate(req));
+    }
+
+    fn select_dm(&mut self, id: Snowflake) {
+        if !self.stores.dms.contains(id) {
+            return;
+        }
+        self.dm_mode = true;
+        if self.selected_dm == Some(id) {
+            return;
+        }
+        self.selected_dm = Some(id);
+        self.draft.clear();
+        self.enter_conversation(id, Effect::LoadDmLatest(id));
+    }
+
+    /// Affiche les messages déjà connus ou demande la première page (`load`).
+    fn enter_conversation(&mut self, id: Snowflake, load: Effect) {
+        if self.stores.messages.latest_id(id).is_some() {
+            self.load = Load::Idle;
+            self.scroll_to_end = true;
+            self.mark_read(id);
+        } else if self.exhausted.contains(&id) {
+            self.load = Load::Idle; // conversation vide déjà chargée
+        } else {
+            self.load = Load::Loading;
+            self.effects.push(load);
+        }
+    }
+
     pub fn update(&mut self, msg: Msg) {
         match msg {
+            Msg::AuthInput(field, v) => {
+                if !self.auth.busy {
+                    match field {
+                        AuthField::Instance => self.auth.instance = v,
+                        AuthField::Username => self.auth.username = v,
+                        AuthField::Password => self.auth.password = Masked(v),
+                        AuthField::Confirm => self.auth.confirm = Masked(v),
+                        AuthField::Invite => self.auth.invite = v,
+                    }
+                }
+            }
+            Msg::AuthToggleMode => {
+                if !self.auth.busy {
+                    self.auth.register = !self.auth.register;
+                    self.auth.confirm = Masked::default();
+                    self.error = None;
+                }
+            }
+            Msg::AuthSubmit => self.submit_auth(),
+            Msg::AuthFailed(e) => {
+                self.auth.busy = false;
+                self.error = Some(e);
+            }
+            // Installée par `app::update` (qui remplace tout l'état) ; sans effet ici.
+            Msg::LoggedIn(_) => {}
+            Msg::Logout => {
+                let instance = std::mem::take(&mut self.auth.instance);
+                let username = std::mem::take(&mut self.auth.username);
+                *self = Self::signed_out(&instance);
+                self.auth.username = username;
+            }
+            Msg::ShowDms => {
+                self.dm_mode = true;
+                self.error = None;
+            }
+            Msg::SelectDm(id) => self.select_dm(id),
+            Msg::OpenDmWith(user) => {
+                if Some(user) == self.my_id() {
+                    return;
+                }
+                match self.stores.dms.one_on_one_with(user) {
+                    Some(d) => self.select_dm(d.id),
+                    None => self.effects.push(Effect::OpenDm(user)),
+                }
+            }
+            Msg::DmOpened(d) => {
+                self.error = None;
+                self.select_dm(d.id);
+            }
+            Msg::LoadMore => self.update(Msg::Scrolled { at_top: true }),
             Msg::SelectSpace(id) => {
+                if self.stores.spaces.contains(id) {
+                    self.dm_mode = false;
+                }
                 if self.stores.spaces.contains(id) && self.selected_space != Some(id) {
                     self.selected_space = Some(id);
                     self.selected_channel = None;
@@ -122,6 +398,9 @@ impl State {
                     .channels
                     .get(id)
                     .is_some_and(|c| Some(c.space_id) == self.selected_space);
+                if ok {
+                    self.dm_mode = false;
+                }
                 if ok && self.selected_channel != Some(id) {
                     self.selected_channel = Some(id);
                     self.highlight = None;
@@ -130,46 +409,43 @@ impl State {
                         self.stores.messages.replace_channel(id, []);
                         self.exhausted.remove(&id);
                     }
-                    if self.stores.messages.latest_id(id).is_some() {
-                        self.load = Load::Idle;
-                        self.mark_read(id);
-                    } else if self.exhausted.contains(&id) {
-                        self.load = Load::Idle; // canal vide déjà chargé
-                    } else {
-                        self.load = Load::Loading;
-                        self.effects.push(Effect::LoadLatest(id));
-                    }
+                    self.enter_conversation(id, Effect::LoadLatest(id));
                 }
             }
             Msg::DraftChanged(s) => self.draft = s,
             Msg::Send => {
                 let content = self.draft.trim();
-                if let (Some(channel), false, true) =
-                    (self.selected_channel, content.is_empty(), self.can_send())
+                if let (Some(conv), false, true) =
+                    (self.conversation(), content.is_empty(), self.can_send())
                 {
-                    self.effects.push(Effect::SendMessage {
-                        channel,
-                        content: content.to_owned(),
+                    let content = content.to_owned();
+                    self.effects.push(match conv {
+                        Conversation::Channel(channel) => Effect::SendMessage { channel, content },
+                        Conversation::Dm(dm) => Effect::SendDm { dm, content },
                     });
                     self.draft.clear();
                 }
             }
             Msg::Scrolled { at_top } => {
-                if let (true, Some(c), Load::Idle) = (at_top, self.selected_channel, &self.load) {
+                if let (true, Some(conv), Load::Idle) = (at_top, self.conversation(), &self.load) {
+                    let c = conv.id();
                     if !self.exhausted.contains(&c) {
                         self.load = Load::LoadingOlder;
-                        self.effects.push(Effect::LoadOlder(c));
+                        self.effects.push(match conv {
+                            Conversation::Channel(c) => Effect::LoadOlder(c),
+                            Conversation::Dm(c) => Effect::LoadDmOlder(c),
+                        });
                     }
                 }
             }
             Msg::Tick => {
-                if let Some(c) = self.selected_channel {
+                if let Some(c) = self.conversation().map(Conversation::id) {
                     if self.stores.unread.is_unread(c) {
                         self.mark_read(c);
                     }
                 }
             }
-            Msg::Sent => {}
+            Msg::Sent => self.scroll_to_end = true,
             Msg::SendFailed { content, error } => {
                 // Rend le texte à l'utilisateur pour qu'il puisse renvoyer.
                 if self.draft.is_empty() {
@@ -181,7 +457,9 @@ impl State {
                 if count < PAGE_SIZE as usize {
                     self.exhausted.insert(channel);
                 }
-                if self.selected_channel == Some(channel) {
+                if self.conversation().map(Conversation::id) == Some(channel) {
+                    // Première page : la liste s'ouvre sur le dernier message.
+                    self.scroll_to_end |= self.load == Load::Loading;
                     self.load = Load::Idle;
                     self.error = None;
                     self.mark_read(channel);
@@ -262,7 +540,13 @@ impl State {
 
     /// Le composer est utilisable : canal ouvert et `SEND_MESSAGES` (ou permissions inconnues).
     pub fn can_send(&self) -> bool {
-        self.gate().is_some_and(|g| g.can_send())
+        match self.conversation() {
+            // Un DM n'a pas d'override de permissions ; le serveur refuse (ex. destinataire
+            // supprimé) et l'erreur est affichée.
+            Some(Conversation::Dm(_)) => true,
+            Some(Conversation::Channel(_)) => self.gate().is_some_and(|g| g.can_send()),
+            None => false,
+        }
     }
 
     /// Identifiant de l'utilisateur connecté.
@@ -297,12 +581,34 @@ impl State {
     /// Nom affiché pour l'auteur : le serveur n'envoie que `userId` dans
     /// `Message` ; seul l'utilisateur connecté est résolu pour l'instant.
     pub fn author_label(&self, user_id: Snowflake) -> String {
-        match &self.me {
-            Some(a) if a.user.id.parse::<Snowflake>().ok() == Some(user_id) => {
-                a.user.username.clone()
+        if let Some(a) = &self.me {
+            if a.user.id.parse::<Snowflake>().ok() == Some(user_id) {
+                return a.user.username.clone();
             }
-            _ => format!("#{user_id}"),
         }
+        // Les DM et la liste d'amis portent les noms ; un canal d'espace n'en connaît pas d'autre.
+        let from_dm = self
+            .stores
+            .dms
+            .list()
+            .iter()
+            .flat_map(|d| d.members.clone())
+            .find(|m| m.id == user_id)
+            .map(|m| m.label().to_owned());
+        from_dm
+            .or_else(|| {
+                self.stores
+                    .social
+                    .friends()
+                    .into_iter()
+                    .find(|f| f.id == user_id)
+                    .map(|f| {
+                        f.display_name
+                            .filter(|n| !n.is_empty())
+                            .unwrap_or(f.username)
+                    })
+            })
+            .unwrap_or_else(|| format!("#{user_id}"))
     }
 }
 
@@ -683,5 +989,271 @@ mod tests {
         assert_eq!(s.effects, [Effect::LoadLatest(sf(11))]);
         assert!(s.stores.messages.list_by_channel(sf(11)).is_empty());
         assert!(!s.detached.contains(&sf(11)));
+    }
+
+    // ---- Connexion ----
+
+    fn signed_out() -> State {
+        State::signed_out("chat.exemple.fr")
+    }
+    fn fill(s: &mut State, user: &str, pw: &str) {
+        s.update(Msg::AuthInput(AuthField::Username, user.into()));
+        s.update(Msg::AuthInput(AuthField::Password, pw.into()));
+    }
+
+    #[test]
+    fn signed_out_starts_on_the_login_form_with_the_instance() {
+        let s = signed_out();
+        assert_eq!(s.screen, Screen::SignedOut);
+        assert_eq!(s.auth.instance, "chat.exemple.fr");
+        assert!(s.me.is_none() && s.conversation().is_none());
+    }
+
+    #[test]
+    fn submit_requires_all_fields_and_queues_one_authentication() {
+        let mut s = signed_out();
+        s.update(Msg::AuthSubmit);
+        assert!(s.error.is_some() && s.effects.is_empty() && !s.auth.busy);
+        fill(&mut s, " alice ", "secret");
+        s.update(Msg::AuthSubmit);
+        assert!(s.auth.busy && s.error.is_none());
+        assert_eq!(
+            s.effects,
+            [Effect::Authenticate(AuthRequest {
+                instance: "chat.exemple.fr".into(),
+                username: "alice".into(), // espaces de bord retirés
+                password: Masked("secret".into()),
+                invite: None,
+                register: false,
+            })]
+        );
+        // Verrouillé pendant la requête : ni double envoi, ni saisie.
+        s.update(Msg::AuthSubmit);
+        s.update(Msg::AuthInput(AuthField::Username, "bob".into()));
+        assert_eq!((s.effects.len(), s.auth.username.as_str()), (1, " alice "));
+    }
+
+    #[test]
+    fn password_is_never_printed_by_debug() {
+        let mut s = signed_out();
+        fill(&mut s, "alice", "hunter2");
+        s.update(Msg::AuthSubmit);
+        let dump = format!(
+            "{:?} {:?} {:?}",
+            s.auth,
+            s.effects,
+            Msg::AuthInput(AuthField::Password, "x".into())
+        );
+        assert!(!dump.contains("hunter2"), "{dump}");
+        assert!(dump.contains("***"));
+    }
+
+    #[test]
+    fn failure_unlocks_the_form_and_keeps_the_input() {
+        let mut s = signed_out();
+        fill(&mut s, "alice", "secret");
+        s.update(Msg::AuthSubmit);
+        s.update(Msg::AuthFailed("identifiants invalides".into()));
+        assert!(!s.auth.busy);
+        assert_eq!(s.error.as_deref(), Some("identifiants invalides"));
+        assert_eq!(s.auth.password, Masked("secret".into()));
+    }
+
+    #[test]
+    fn register_checks_confirmation_and_sends_invite() {
+        let mut s = signed_out();
+        s.update(Msg::AuthToggleMode);
+        fill(&mut s, "alice", "secret");
+        s.update(Msg::AuthInput(AuthField::Confirm, "autre".into()));
+        s.update(Msg::AuthSubmit);
+        assert!(s.effects.is_empty() && s.error.is_some());
+        s.update(Msg::AuthInput(AuthField::Confirm, "secret".into()));
+        s.update(Msg::AuthInput(AuthField::Invite, " code ".into()));
+        s.update(Msg::AuthSubmit);
+        assert!(matches!(
+            s.effects.as_slice(),
+            [Effect::Authenticate(r)] if r.register && r.invite.as_deref() == Some("code")
+        ));
+        // Une invitation saisie puis mode connexion : jamais envoyée.
+        let mut s = signed_out();
+        s.update(Msg::AuthToggleMode);
+        s.update(Msg::AuthInput(AuthField::Invite, "code".into()));
+        s.update(Msg::AuthToggleMode);
+        fill(&mut s, "alice", "secret");
+        s.update(Msg::AuthSubmit);
+        assert!(matches!(s.effects.as_slice(), [Effect::Authenticate(r)] if r.invite.is_none()));
+    }
+
+    #[test]
+    fn logout_forgets_the_session_but_keeps_instance_and_username() {
+        let mut s = state();
+        s.auth.instance = "chat.exemple.fr".into();
+        s.auth.username = "moi".into();
+        s.auth.password = Masked("secret".into());
+        open(&mut s, 1, 10);
+        s.update(Msg::Logout);
+        assert_eq!(s.screen, Screen::SignedOut);
+        assert!(s.me.is_none() && s.selected_channel.is_none());
+        assert!(s.stores.spaces.list().is_empty());
+        assert_eq!(
+            (s.auth.instance.as_str(), s.auth.username.as_str()),
+            ("chat.exemple.fr", "moi")
+        );
+        assert!(s.auth.password.0.is_empty());
+    }
+
+    #[test]
+    fn open_first_selects_the_first_space_and_channel() {
+        let mut s = state();
+        s.open_first();
+        assert_eq!(s.selected_space, Some(sf(1)));
+        assert_eq!(s.selected_channel, Some(sf(10)));
+        assert_eq!(State::new(Stores::new(), None).conversation(), None);
+        let mut empty = State::new(Stores::new(), None);
+        empty.open_first(); // sans espace : ne plante pas
+        assert!(empty.selected_space.is_none());
+    }
+
+    // ---- Messages privés ----
+
+    fn dm(id: u64, other: u64, name: &str) -> DmChannel {
+        DmChannel {
+            id: sf(id),
+            name: None,
+            is_group: false,
+            members: vec![
+                bs_core::DmMember {
+                    id: sf(7),
+                    username: "moi".into(),
+                    display_name: None,
+                },
+                bs_core::DmMember {
+                    id: sf(other),
+                    username: name.into(),
+                    display_name: None,
+                },
+            ],
+            last_activity: 0,
+        }
+    }
+    fn dm_state() -> State {
+        let s = state();
+        s.stores.dms.upsert(dm(30, 8, "alice"));
+        s.stores.dms.upsert(dm(31, 9, "bob"));
+        s.stores.messages.upsert(msg(500, 31));
+        s
+    }
+
+    #[test]
+    fn selecting_a_dm_loads_latest_or_marks_read_like_a_channel() {
+        let mut s = dm_state();
+        s.update(Msg::SelectDm(sf(30)));
+        assert!(s.dm_mode);
+        assert_eq!(s.conversation(), Some(Conversation::Dm(sf(30))));
+        assert_eq!(
+            (&s.load, s.effects.clone()),
+            (&Load::Loading, vec![Effect::LoadDmLatest(sf(30))])
+        );
+        s.effects.clear();
+        s.update(Msg::SelectDm(sf(31))); // déjà chargé
+        assert_eq!(
+            (&s.load, s.effects.clone()),
+            (&Load::Idle, vec![Effect::MarkRead(sf(31))])
+        );
+        assert!(s.scroll_to_end);
+        s.effects.clear();
+        s.update(Msg::SelectDm(sf(99))); // inconnu : ignoré
+        assert_eq!(s.selected_dm, Some(sf(31)));
+    }
+
+    #[test]
+    fn first_page_of_a_dm_scrolls_to_the_end() {
+        let mut s = dm_state();
+        s.update(Msg::SelectDm(sf(30)));
+        s.stores.messages.upsert(msg(600, 30));
+        s.update(Msg::PageLoaded {
+            channel: sf(30),
+            count: 1,
+        });
+        assert!(s.scroll_to_end && s.load == Load::Idle);
+        assert!(s.exhausted.contains(&sf(30)));
+    }
+
+    #[test]
+    fn send_in_a_dm_queues_a_dm_effect_and_needs_no_channel_permission() {
+        let mut s = dm_state();
+        s.update(Msg::SelectDm(sf(31)));
+        s.effects.clear();
+        assert!(s.can_send());
+        s.update(Msg::DraftChanged("  salut ".into()));
+        s.update(Msg::Send);
+        assert_eq!(
+            s.effects,
+            [Effect::SendDm {
+                dm: sf(31),
+                content: "salut".into()
+            }]
+        );
+        assert!(s.draft.is_empty());
+    }
+
+    #[test]
+    fn scrolling_to_the_top_of_a_dm_pages_backwards_and_the_button_does_the_same() {
+        let mut s = dm_state();
+        s.update(Msg::SelectDm(sf(31)));
+        s.effects.clear();
+        s.update(Msg::Scrolled { at_top: true });
+        assert_eq!(
+            (&s.load, s.effects.clone()),
+            (&Load::LoadingOlder, vec![Effect::LoadDmOlder(sf(31))])
+        );
+        s.effects.clear();
+        s.update(Msg::PageLoaded {
+            channel: sf(31),
+            count: PAGE_SIZE as usize,
+        });
+        assert!(!s.exhausted.contains(&sf(31)));
+        s.update(Msg::LoadMore);
+        assert_eq!(
+            s.effects,
+            [Effect::MarkRead(sf(31)), Effect::LoadDmOlder(sf(31))]
+        );
+    }
+
+    #[test]
+    fn leaving_dm_mode_restores_the_channel_conversation() {
+        let mut s = dm_state();
+        open(&mut s, 1, 10);
+        s.update(Msg::SelectDm(sf(31)));
+        assert_eq!(s.conversation(), Some(Conversation::Dm(sf(31))));
+        s.update(Msg::SelectSpace(sf(1)));
+        assert_eq!(s.conversation(), Some(Conversation::Channel(sf(10))));
+        s.update(Msg::ShowDms);
+        assert_eq!(s.conversation(), Some(Conversation::Dm(sf(31))));
+    }
+
+    #[test]
+    fn open_dm_with_reuses_an_existing_conversation_or_asks_the_server() {
+        let mut s = dm_state();
+        s.update(Msg::OpenDmWith(sf(9))); // bob : DM 31 déjà ouvert
+        assert_eq!(s.selected_dm, Some(sf(31)));
+        s.effects.clear();
+        s.update(Msg::OpenDmWith(sf(42)));
+        assert_eq!(s.effects, [Effect::OpenDm(sf(42))]);
+        s.effects.clear();
+        s.update(Msg::OpenDmWith(sf(7))); // soi-même : refusé
+        assert!(s.effects.is_empty());
+        let created = dm(40, 42, "carol");
+        s.stores.dms.upsert(created.clone());
+        s.update(Msg::DmOpened(created));
+        assert_eq!(s.selected_dm, Some(sf(40)));
+    }
+
+    #[test]
+    fn author_label_resolves_dm_members_and_falls_back_to_the_id() {
+        let s = dm_state();
+        assert_eq!(s.author_label(sf(7)), "moi");
+        assert_eq!(s.author_label(sf(8)), "alice");
+        assert_eq!(s.author_label(sf(1234)), "#1234");
     }
 }

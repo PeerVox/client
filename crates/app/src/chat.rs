@@ -1,11 +1,15 @@
 //! Commande `chat` : connexion WS, alimentation des stores, fenêtre Iced.
-use anyhow::{bail, Context, Result};
-use bs_core::{message_from_wire, Auth, Backend, BoxFut, Message, Origin, Stores, PAGE_SIZE};
-use bs_protocol::{ClientEvent, Secret, ServerEvent, Snowflake};
+use anyhow::{bail, Result};
+use bs_core::{
+    dm_message_from_wire, message_from_wire, Auth, Backend, BoxFut, Connector, Credentials,
+    DmChannel, Message, Origin, Session, Stores, PAGE_SIZE,
+};
+use bs_protocol::{
+    ClientEvent, CreateDmRequest, LoginRequest, RegisterRequest, Secret, ServerEvent, Snowflake,
+};
 use bs_transport::{spawn_ws, ConnState, HttpClient, WsConfig, WsMessage};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 
 /// Adaptateur `Backend` (port de `core`) au-dessus de `transport`.
 pub struct TransportBackend {
@@ -19,8 +23,12 @@ impl TransportBackend {
     }
 }
 
+fn invalid_message() -> String {
+    "message invalide (identifiant non numérique)".to_string()
+}
+
 fn to_message(m: &bs_protocol::MessageWithUser) -> Result<Message, String> {
-    message_from_wire(m).ok_or_else(|| "message invalide (identifiant non numérique)".to_string())
+    message_from_wire(m).ok_or_else(invalid_message)
 }
 
 impl Backend for TransportBackend {
@@ -67,6 +75,48 @@ impl Backend for TransportBackend {
         })
     }
 
+    fn send_dm_message(&self, dm: Snowflake, content: String) -> BoxFut<Result<Message, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            let m = http
+                .send_dm_message(&dm.to_string(), &content)
+                .await
+                .map_err(|e| crate::i18n::describe(&e))?;
+            dm_message_from_wire(&m).ok_or_else(invalid_message)
+        })
+    }
+
+    fn load_dm_messages(
+        &self,
+        dm: Snowflake,
+        before: Option<Snowflake>,
+    ) -> BoxFut<Result<Vec<Message>, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            let before = before.map(|b| b.to_string());
+            let page = http
+                .list_dm_messages(&dm.to_string(), before.as_deref(), Some(PAGE_SIZE))
+                .await
+                .map_err(|e| crate::i18n::describe(&e))?;
+            Ok(page.iter().filter_map(dm_message_from_wire).collect())
+        })
+    }
+
+    fn open_dm(&self, user: Snowflake) -> BoxFut<Result<DmChannel, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            let (w, _created) = http
+                .create_dm(&CreateDmRequest {
+                    user_id: Some(user.to_string()),
+                    ..Default::default()
+                })
+                .await
+                .map_err(|e| crate::i18n::describe(&e))?;
+            bs_core::dm_channel_from_wire(&w)
+                .ok_or_else(|| "conversation invalide (identifiant non numérique)".to_string())
+        })
+    }
+
     fn ack(&self, channel: Snowflake, message: Snowflake) {
         let _ = self.out.try_send(ClientEvent::ChannelAck {
             channel_id: channel.to_string(),
@@ -75,23 +125,12 @@ impl Backend for TransportBackend {
     }
 }
 
-/// Connexion + premier `ready` ; retourne l'application prête à être lancée
-/// et un jeton d'annulation de la tâche WS.
-pub async fn prepare(
-    origin: Origin,
-    token: String,
-) -> Result<(bs_ui::app::App, CancellationToken)> {
-    let mut url = url::Url::parse(origin.as_str())?;
-    url.set_scheme(if url.scheme() == "https" { "wss" } else { "ws" })
-        .map_err(|_| anyhow::anyhow!("Schéma WS invalide"))?;
-    url.set_path("/ws");
-
-    let mut ws = spawn_ws(WsConfig::new(url), Secret::new(token.clone()));
-    let stores = Stores::new();
-    let ready = loop {
+/// Attend le premier `ready` (échec : fermeture, délai de 20 s).
+async fn wait_ready(ws: &mut bs_transport::WsHandle) -> Result<Box<bs_protocol::Ready>> {
+    loop {
         tokio::select! {
             msg = ws.events.recv() => match msg {
-                Some(WsMessage::Ready(r)) => break r,
+                Some(WsMessage::Ready(r)) => return Ok(r),
                 Some(WsMessage::Event(_)) => {}
                 None => bail!("Connexion WS fermée avant ready"),
             },
@@ -101,6 +140,25 @@ pub async fn prepare(
                 }
             }
             _ = tokio::time::sleep(Duration::from_secs(20)) => bail!("Délai dépassé en attendant ready"),
+        }
+    }
+}
+
+/// Connexion WS + premier `ready` : retourne la session (stores alimentés en continu,
+/// port réseau authentifié, fermeture de la connexion). Le jeton reste en mémoire.
+pub async fn establish(origin: Origin, token: String) -> Result<Session> {
+    let mut url = url::Url::parse(origin.as_str())?;
+    url.set_scheme(if url.scheme() == "https" { "wss" } else { "ws" })
+        .map_err(|_| anyhow::anyhow!("Schéma WS invalide"))?;
+    url.set_path("/ws");
+
+    let mut ws = spawn_ws(WsConfig::new(url), Secret::new(token.clone()));
+    let stores = Stores::new();
+    let ready = match wait_ready(&mut ws).await {
+        Ok(r) => r,
+        Err(e) => {
+            ws.cancel.cancel(); // sinon la tâche WS retenterait indéfiniment
+            return Err(e);
         }
     };
     let skipped = stores.ingest_ready(&ready);
@@ -127,34 +185,76 @@ pub async fn prepare(
         }
     });
 
-    let http = HttpClient::new(origin.as_str(), "backspace-client/0.0.1")?
-        .with_token(Secret::new(token.clone()));
-    let me = Auth {
-        token: Secret::new(token),
-        user: ready.user.clone(),
-        instance: origin,
-    };
-    let app = bs_ui::app::App {
-        state: bs_ui::State::new(stores, Some(me)),
+    let http = HttpClient::new(origin.as_str(), USER_AGENT)?.with_token(Secret::new(token.clone()));
+    // Le `ready` ne contient pas les amis : utiles pour démarrer un DM. Au mieux.
+    match http.list_friends().await {
+        Ok(f) => {
+            stores.social.replace_friends(&f);
+        }
+        Err(e) => tracing::warn!(error = %e, "liste d'amis indisponible"),
+    }
+    let cancel = ws.cancel;
+    Ok(Session {
+        auth: Auth {
+            token: Secret::new(token),
+            user: ready.user.clone(),
+            instance: origin,
+        },
+        stores,
         backend: Arc::new(TransportBackend::new(http, ws.outbound)),
-    };
-    Ok((app, ws.cancel))
+        shutdown: Arc::new(move || cancel.cancel()),
+    })
 }
 
-/// Point d'entrée synchrone : prépare dans le runtime, puis lance Iced sur le
-/// thread appelant, hors `block_on` (Iced crée son propre runtime).
+const USER_AGENT: &str = "backspace-client/0.0.1";
+
+/// Adaptateur `Connector` (port de `core`) : authentification REST puis `establish`.
+pub struct TransportConnector;
+
+impl TransportConnector {
+    async fn open(c: Credentials, register: bool) -> Result<Session, String> {
+        let origin = crate::config::Config::from_instance(&c.instance)
+            .map_err(|e| format!("{e:#}"))?
+            .origin;
+        let http = HttpClient::new(origin.as_str(), USER_AGENT).map_err(|e| e.to_string())?;
+        let auth = if register {
+            http.register(&RegisterRequest {
+                username: c.username,
+                password: c.password,
+                invite_token: c.invite,
+                ..Default::default()
+            })
+            .await
+        } else {
+            http.login(&LoginRequest {
+                username: c.username,
+                password: c.password,
+            })
+            .await
+        }
+        .map_err(|e| crate::i18n::describe(&e))?;
+        establish(origin, auth.token.expose().clone())
+            .await
+            .map_err(|e| format!("{e:#}"))
+    }
+}
+
+impl Connector for TransportConnector {
+    fn login(&self, creds: Credentials) -> BoxFut<Result<Session, String>> {
+        Box::pin(Self::open(creds, false))
+    }
+    fn register(&self, creds: Credentials) -> BoxFut<Result<Session, String>> {
+        Box::pin(Self::open(creds, true))
+    }
+}
+
+/// Point d'entrée synchrone : ouvre la fenêtre sur l'écran de connexion (Iced crée son propre
+/// runtime pour les tâches ; on est hors `block_on`). Le jeton n'est jamais écrit sur disque ni
+/// dans le trousseau : la session disparaît avec la fenêtre.
 pub fn run_chat(rt: &tokio::runtime::Runtime, instance: &str) -> Result<()> {
-    crate::run::require_secure_store()?;
-    bs_secrets::init_default_store().context("Keyring indisponible")?;
-    let origin = crate::config::Config::from_instance(instance)?.origin;
-    let token = bs_secrets::get_token("home")
-        .context("Erreur keyring")?
-        .ok_or_else(|| anyhow::anyhow!("Aucun token : exécutez backspace login"))?;
-    let (app, cancel) = rt.block_on(prepare(origin, token))?;
     let _enter = rt.enter();
-    let res = bs_ui::app::run(app);
-    cancel.cancel();
-    res.map_err(|e| anyhow::anyhow!("Erreur UI : {e}"))
+    let app = bs_ui::app::App::signed_out(Arc::new(TransportConnector), instance);
+    bs_ui::app::run(app).map_err(|e| anyhow::anyhow!("Erreur UI : {e}"))
 }
 
 #[cfg(test)]
@@ -224,5 +324,118 @@ mod tests {
             serde_json::to_string(&ev).unwrap(),
             r#"{"type":"channel_ack","channelId":"10","messageId":"99"}"#
         );
+    }
+
+    fn dm_wire(id: &str, dm: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"dmChannelId":dm,"userId":"7","content":"c","createdAt":1})
+    }
+
+    #[tokio::test]
+    async fn backend_dm_methods_use_the_dm_endpoints_and_convert() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/30/messages"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(dm_wire("8", "30")))
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/dm/30/messages"))
+            .and(query_param("before", "50"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                dm_wire("5", "30"),
+                dm_wire("pas-un-id", "30"),
+                dm_wire("6", "30")
+            ])))
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+                "id":"70","createdAt":1,
+                "members":[{"id":"8","username":"alice","status":"online"}]
+            })))
+            .mount(&s)
+            .await;
+        let (tx, _rx) = mpsc::channel(4);
+        let b = TransportBackend::new(HttpClient::new(&s.uri(), "t").unwrap(), tx);
+        let sent = b.send_dm_message(sf(30), "c".into()).await.unwrap();
+        assert_eq!((sent.id, sent.channel_id), (sf(8), sf(30)));
+        let page = b.load_dm_messages(sf(30), Some(sf(50))).await.unwrap();
+        assert_eq!(
+            page.iter().map(|m| m.id.as_u64()).collect::<Vec<_>>(),
+            [5, 6]
+        );
+        let dm = b.open_dm(sf(8)).await.unwrap();
+        assert_eq!((dm.id, dm.title(Some(sf(7))).as_str()), (sf(70), "alice"));
+        let body = &s.received_requests().await.unwrap();
+        let open = body.iter().find(|r| r.url.path() == "/api/dm").unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&open.body).unwrap(),
+            serde_json::json!({"userId":"8"})
+        );
+    }
+
+    fn creds(instance: &str) -> Credentials {
+        Credentials {
+            instance: instance.into(),
+            username: "alice".into(),
+            password: Secret::new("motdepasse-secret".into()),
+            invite: Some("inv".into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn connector_rejects_a_bad_instance_without_any_request() {
+        let e = TransportConnector
+            .login(creds("pas une url"))
+            .await
+            .err()
+            .unwrap();
+        assert!(!e.is_empty() && !e.contains("motdepasse-secret"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn connector_reports_a_refused_login_readably_and_sends_the_credentials_once() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/auth/login"))
+            .respond_with(
+                ResponseTemplate::new(401)
+                    .set_body_json(serde_json::json!({"error":"Invalid credentials"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let e = TransportConnector
+            .login(creds(&s.uri()))
+            .await
+            .err()
+            .unwrap();
+        assert!(!e.is_empty() && !e.contains("motdepasse-secret"), "{e}");
+        let reqs = s.received_requests().await.unwrap();
+        assert_eq!(reqs.len(), 1);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&reqs[0].body).unwrap(),
+            serde_json::json!({"username":"alice","password":"motdepasse-secret"}),
+            "la connexion n'envoie pas l'invitation"
+        );
+    }
+
+    #[tokio::test]
+    async fn connector_register_sends_the_invite_token() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/auth/register"))
+            .respond_with(
+                ResponseTemplate::new(403)
+                    .set_body_json(serde_json::json!({"error":"Registration closed"})),
+            )
+            .mount(&s)
+            .await;
+        assert!(TransportConnector.register(creds(&s.uri())).await.is_err());
+        let reqs = s.received_requests().await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
+        assert_eq!(body["inviteToken"], "inv");
+        assert_eq!(body["username"], "alice");
     }
 }

@@ -341,6 +341,21 @@ pub enum ServerEvent {
         channel_id: String,
         embeds: Vec<EmbedWire>,
     },
+    /// `dm_message_created` (types.ts:750).
+    DmMessageCreated(Box<crate::dm::DmMessageWire>),
+    /// `dm_message_updated` (types.ts:751).
+    DmMessageUpdated(Box<crate::dm::DmMessageWire>),
+    /// `dm_message_deleted` (types.ts:752).
+    DmMessageDeleted {
+        message_id: String,
+        dm_channel_id: String,
+    },
+    /// `dm_channel_created` (types.ts:772) : DM ouvert (ou rouvert) ; `dmChannel` = `DmChannel`.
+    DmChannelCreated(Box<crate::dm::DmChannelWire>),
+    /// `dm_channel_closed` (types.ts:773) : DM refermé (soft-close) pour cet utilisateur.
+    DmChannelClosed {
+        dm_channel_id: String,
+    },
     /// `dm_embeds_resolved` (types.ts:807).
     DmEmbedsResolved {
         message_id: String,
@@ -539,6 +554,22 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 channel_id: field(&v, "channelId")?,
                 embeds: field(&v, "embeds")?,
             }),
+            "dm_message_created" | "dm_message_updated" => {
+                let m = Box::new(field(&v, "message")?);
+                Ok(if kind == "dm_message_created" {
+                    Self::DmMessageCreated(m)
+                } else {
+                    Self::DmMessageUpdated(m)
+                })
+            }
+            "dm_message_deleted" => Ok(Self::DmMessageDeleted {
+                message_id: field(&v, "messageId")?,
+                dm_channel_id: field(&v, "dmChannelId")?,
+            }),
+            "dm_channel_created" => Ok(Self::DmChannelCreated(Box::new(field(&v, "dmChannel")?))),
+            "dm_channel_closed" => Ok(Self::DmChannelClosed {
+                dm_channel_id: field(&v, "dmChannelId")?,
+            }),
             "dm_embeds_resolved" => Ok(Self::DmEmbedsResolved {
                 message_id: field(&v, "messageId")?,
                 dm_channel_id: field(&v, "dmChannelId")?,
@@ -622,6 +653,37 @@ mod tests {
             serde_json::to_string(&ClientEvent::Ping).unwrap(),
             r#"{"type":"ping"}"#
         )
+    }
+    #[test]
+    fn dm_events_are_typed() {
+        let m = r#"{"id":"9","dmChannelId":"3","userId":"7","content":"salut","createdAt":5}"#;
+        let created: ServerEvent =
+            serde_json::from_str(&format!(r#"{{"type":"dm_message_created","message":{m}}}"#))
+                .unwrap();
+        assert!(
+            matches!(&created, ServerEvent::DmMessageCreated(w) if w.id == "9" && w.dm_channel_id == "3")
+        );
+        let updated: ServerEvent =
+            serde_json::from_str(&format!(r#"{{"type":"dm_message_updated","message":{m}}}"#))
+                .unwrap();
+        assert!(matches!(updated, ServerEvent::DmMessageUpdated(_)));
+        let deleted: ServerEvent = serde_json::from_str(
+            r#"{"type":"dm_message_deleted","messageId":"9","dmChannelId":"3"}"#,
+        )
+        .unwrap();
+        assert!(
+            matches!(deleted, ServerEvent::DmMessageDeleted { message_id, dm_channel_id } if message_id == "9" && dm_channel_id == "3")
+        );
+        let ch: ServerEvent = serde_json::from_str(
+            r#"{"type":"dm_channel_created","dmChannel":{"id":"3","createdAt":1,"members":[]}}"#,
+        )
+        .unwrap();
+        assert!(matches!(ch, ServerEvent::DmChannelCreated(c) if c.id == "3"));
+        let closed: ServerEvent =
+            serde_json::from_str(r#"{"type":"dm_channel_closed","dmChannelId":"3"}"#).unwrap();
+        assert!(
+            matches!(closed, ServerEvent::DmChannelClosed { dm_channel_id } if dm_channel_id == "3")
+        );
     }
     #[test]
     fn unknown_event_tolerated() {

@@ -22,6 +22,7 @@ pub struct Stores {
     pub unread: UnreadStore,
     pub voice: VoiceStore,
     pub dm_calls: DmCallStore,
+    pub dms: crate::dm::DmStore,
     pub social: SocialStore,
     pub presence: PresenceStore,
     pub notifications: NotificationStore,
@@ -116,6 +117,12 @@ impl Stores {
         if let (Some(me), Some(st)) = (sf(&ready.user.id), UserStatus::parse(&ready.user.status)) {
             self.presence.set(me, st);
         }
+        self.dms.replace_all(
+            ready
+                .dm_channels
+                .iter()
+                .filter_map(crate::dm::dm_channel_from_value),
+        );
         self.ingest_ready_voice(ready);
         let _ = self.ingest_ready_layout(ready);
         self.ingest_ready_calls(ready);
@@ -203,6 +210,37 @@ impl Stores {
                     }
                     _ => false,
                 }
+            }
+            ServerEvent::DmMessageCreated(w) | ServerEvent::DmMessageUpdated(w) => {
+                match crate::dm::dm_message_from_wire(w) {
+                    Some(msg) => {
+                        if matches!(ev, ServerEvent::DmMessageCreated(_)) {
+                            self.dms.touch(msg.channel_id, msg.created_at);
+                        }
+                        self.messages.upsert(msg);
+                        true
+                    }
+                    None => false,
+                }
+            }
+            ServerEvent::DmMessageDeleted {
+                message_id,
+                dm_channel_id,
+            } => match (sf(message_id), sf(dm_channel_id)) {
+                (Some(m), Some(c)) if self.messages.get(m).is_some_and(|x| x.channel_id == c) => {
+                    self.messages.remove(m).is_some()
+                }
+                _ => false,
+            },
+            ServerEvent::DmChannelCreated(w) => match crate::dm::dm_channel_from_wire(w) {
+                Some(d) => {
+                    self.dms.upsert(d);
+                    true
+                }
+                None => false,
+            },
+            ServerEvent::DmChannelClosed { dm_channel_id } => {
+                sf(dm_channel_id).is_some_and(|d| self.dms.remove(d))
             }
             ServerEvent::ChannelUnreadCount(c) => {
                 self.unread.merge(counts(c));
@@ -903,5 +941,46 @@ mod tests {
         assert!(!st.federation.approvals_stale());
         assert!(st.apply_event(&ev(json!({"type":"federation_peers_changed"}))));
         assert!(st.federation.approvals_stale());
+    }
+
+    #[test]
+    fn dm_ready_and_events_feed_the_dm_store_and_messages() {
+        let st = Stores::new();
+        let ready: Ready = serde_json::from_value(json!({
+            "user":{"id":"1","username":"moi","status":"online"},
+            "dmChannels":[
+                {"id":"3","createdAt":1,"members":[{"id":"2","username":"alice","status":"online"}]},
+                {"id":"oops","members":[]}
+            ]
+        }))
+        .unwrap();
+        st.ingest_ready(&ready);
+        assert_eq!(st.dms.list().len(), 1);
+        assert!(
+            st.apply_event(&ev(json!({"type":"dm_message_created","message":
+            {"id":"9","dmChannelId":"3","userId":"2","content":"coucou","createdAt":500}})))
+        );
+        assert_eq!(st.messages.list_by_channel(sfn(3)).len(), 1);
+        assert_eq!(st.dms.get(sfn(3)).unwrap().last_activity, 500);
+        assert!(st.apply_event(&ev(json!({"type":"dm_message_updated","message":
+            {"id":"9","dmChannelId":"3","userId":"2","content":"modifié","createdAt":500,"editedAt":600}}))));
+        assert_eq!(
+            st.messages.get(sfn(9)).unwrap().content.as_deref(),
+            Some("modifié")
+        );
+        // Suppression : refusée si le DM annoncé n'est pas celui du message.
+        assert!(!st.apply_event(&ev(
+            json!({"type":"dm_message_deleted","messageId":"9","dmChannelId":"4"})
+        )));
+        assert!(st.apply_event(&ev(
+            json!({"type":"dm_message_deleted","messageId":"9","dmChannelId":"3"})
+        )));
+        assert!(
+            st.apply_event(&ev(json!({"type":"dm_channel_created","dmChannel":
+            {"id":"5","createdAt":2,"members":[]}})))
+        );
+        assert!(st.dms.contains(sfn(5)));
+        assert!(st.apply_event(&ev(json!({"type":"dm_channel_closed","dmChannelId":"5"}))));
+        assert!(!st.dms.contains(sfn(5)));
     }
 }

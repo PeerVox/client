@@ -1,10 +1,10 @@
-//! Vue Iced : sidebar (espaces + canaux), liste de messages, composer.
+//! Vue Iced : connexion, barre latérale (espaces, canaux, DM), liste de messages, composer.
 use crate::{
-    state::{Effect, Load, Msg, State},
+    state::{AuthField, Conversation, Effect, Load, Msg, Screen, SessionSlot, State},
     time::format_ms,
 };
-use bs_core::{Backend, Stores};
-use bs_protocol::Snowflake;
+use bs_core::{Backend, Connector, Credentials, Session, Stores};
+use bs_protocol::{Secret, Snowflake};
 use iced::{
     widget::{button, column, container, row, scrollable, text, text_input, Column},
     Element, Length, Task,
@@ -14,10 +14,68 @@ use std::{sync::Arc, time::Duration};
 /// Fréquence de rafraîchissement (les stores sont alimentés hors UI par le WS).
 const TICK: Duration = Duration::from_millis(250);
 
-/// État Iced : état pur + port réseau.
+/// État Iced : état pur + ports réseau.
 pub struct App {
     pub state: State,
-    pub backend: Arc<dyn Backend>,
+    /// Port réseau de la session ouverte (`None` : écran de connexion).
+    pub backend: Option<Arc<dyn Backend>>,
+    /// Port d'authentification (`None` : l'écran de connexion ne peut pas aboutir).
+    pub connector: Option<Arc<dyn Connector>>,
+    /// Ferme la connexion WS de la session ouverte.
+    shutdown: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl App {
+    /// Démarre sur une session déjà ouverte.
+    pub fn signed_in(state: State, backend: Arc<dyn Backend>) -> Self {
+        Self {
+            state,
+            backend: Some(backend),
+            connector: None,
+            shutdown: None,
+        }
+    }
+
+    /// Démarre sur l'écran de connexion ; `instance` préremplit le champ.
+    pub fn signed_out(connector: Arc<dyn Connector>, instance: &str) -> Self {
+        Self {
+            state: State::signed_out(instance),
+            backend: None,
+            connector: Some(connector),
+            shutdown: None,
+        }
+    }
+
+    /// Ferme la connexion WS en cours, le cas échéant.
+    fn close_session(&mut self) {
+        self.backend = None;
+        if let Some(f) = self.shutdown.take() {
+            f();
+        }
+    }
+
+    /// Remplace l'état par celui de la nouvelle session.
+    fn install(&mut self, s: Session) {
+        self.close_session();
+        // Instance et nom survivent à la session (préremplissent l'écran après déconnexion) ;
+        // le mot de passe, lui, disparaît avec l'ancien état.
+        let (instance, username) = (
+            std::mem::take(&mut self.state.auth.instance),
+            std::mem::take(&mut self.state.auth.username),
+        );
+        self.state = State::new(s.stores, Some(s.auth));
+        self.state.auth.instance = instance;
+        self.state.auth.username = username;
+        self.backend = Some(s.backend);
+        self.shutdown = Some(s.shutdown);
+        self.state.open_first();
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        self.close_session();
+    }
 }
 
 /// Lance la fenêtre. Bloque jusqu'à sa fermeture. Doit être appelé depuis un
@@ -40,28 +98,63 @@ fn app_view(app: &App) -> Element<'_, Msg> {
 }
 
 pub fn update(app: &mut App, msg: Msg) -> Task<Msg> {
-    app.state.update(msg);
+    match msg {
+        Msg::LoggedIn(slot) => {
+            if let Some(s) = slot.take() {
+                app.install(s);
+            }
+        }
+        Msg::Logout => {
+            app.close_session();
+            app.state.update(Msg::Logout);
+        }
+        m => app.state.update(m),
+    }
     let mut tasks = Vec::new();
     if std::mem::take(&mut app.state.scroll_to_highlight) {
         if let Some(y) = highlight_position(&app.state) {
-            tasks.push(iced::widget::operation::snap_to(
-                messages_id(),
-                iced::widget::operation::RelativeOffset {
-                    x: None,
-                    y: Some(y),
-                },
-            ));
+            tasks.push(snap_messages(y));
         }
+    } else if std::mem::take(&mut app.state.scroll_to_end) {
+        tasks.push(snap_messages(1.0));
     }
     for effect in std::mem::take(&mut app.state.effects) {
+        if let Effect::Authenticate(req) = effect {
+            match &app.connector {
+                Some(c) => {
+                    let creds = Credentials {
+                        instance: req.instance,
+                        username: req.username,
+                        password: Secret::new(req.password.0),
+                        invite: req.invite,
+                    };
+                    let fut = if req.register {
+                        c.register(creds)
+                    } else {
+                        c.login(creds)
+                    };
+                    tasks.push(Task::perform(fut, |r| match r {
+                        Ok(s) => Msg::LoggedIn(SessionSlot::new(s)),
+                        Err(e) => Msg::AuthFailed(e),
+                    }));
+                }
+                None => app.state.update(Msg::AuthFailed(
+                    "connexion indisponible dans cette configuration".into(),
+                )),
+            }
+            continue;
+        }
+        let Some(backend) = app.backend.clone() else {
+            continue;
+        };
         match effect {
             Effect::MarkRead(c) => {
                 if let Some(m) = app.state.stores.messages.latest_id(c) {
-                    app.backend.ack(c, m);
+                    backend.ack(c, m);
                 }
             }
             e => tasks.push(Task::perform(
-                execute(e, app.state.stores.clone(), app.backend.clone()),
+                execute(e, app.state.stores.clone(), backend),
                 |m| m,
             )),
         }
@@ -69,16 +162,32 @@ pub fn update(app: &mut App, msg: Msg) -> Task<Msg> {
     Task::batch(tasks)
 }
 
+fn snap_messages(y: f32) -> Task<Msg> {
+    iced::widget::operation::snap_to(
+        messages_id(),
+        iced::widget::operation::RelativeOffset {
+            x: None,
+            y: Some(y),
+        },
+    )
+}
+
 /// Exécute une action réseau et met à jour les stores ; renvoie le message de résultat.
-/// (`MarkRead` est traité de façon synchrone dans `update`.)
+/// (`MarkRead` et `Authenticate` sont traités de façon synchrone dans `update`.)
 pub async fn execute(effect: Effect, stores: Stores, backend: Arc<dyn Backend>) -> Msg {
     async fn page(
         channel: Snowflake,
         before: Option<Snowflake>,
+        dm: bool,
         stores: &Stores,
         backend: &Arc<dyn Backend>,
     ) -> Msg {
-        match backend.load_messages(channel, before).await {
+        let r = if dm {
+            backend.load_dm_messages(channel, before).await
+        } else {
+            backend.load_messages(channel, before).await
+        };
+        match r {
             Ok(v) => {
                 let count = v.len();
                 for m in v {
@@ -99,11 +208,33 @@ pub async fn execute(effect: Effect, stores: Stores, backend: Arc<dyn Backend>) 
                 Err(error) => Msg::SendFailed { content, error },
             }
         }
-        Effect::LoadLatest(c) => page(c, None, &stores, &backend).await,
+        Effect::SendDm { dm, content } => {
+            match backend.send_dm_message(dm, content.clone()).await {
+                Ok(m) => {
+                    stores.dms.touch(dm, m.created_at);
+                    stores.messages.upsert(m);
+                    Msg::Sent
+                }
+                Err(error) => Msg::SendFailed { content, error },
+            }
+        }
+        Effect::LoadLatest(c) => page(c, None, false, &stores, &backend).await,
         Effect::LoadOlder(c) => {
             let before = stores.messages.oldest_id(c);
-            page(c, before, &stores, &backend).await
+            page(c, before, false, &stores, &backend).await
         }
+        Effect::LoadDmLatest(c) => page(c, None, true, &stores, &backend).await,
+        Effect::LoadDmOlder(c) => {
+            let before = stores.messages.oldest_id(c);
+            page(c, before, true, &stores, &backend).await
+        }
+        Effect::OpenDm(user) => match backend.open_dm(user).await {
+            Ok(d) => {
+                stores.dms.upsert(d.clone());
+                Msg::DmOpened(d)
+            }
+            Err(e) => Msg::Failed(e),
+        },
         Effect::LoadAround { channel, message } => {
             match backend.load_around(channel, message).await {
                 Ok(v) => {
@@ -119,6 +250,7 @@ pub async fn execute(effect: Effect, stores: Stores, backend: Arc<dyn Backend>) 
             }
             Msg::Sent
         }
+        Effect::Authenticate(_) => Msg::Failed("authentification non exécutable ici".into()),
     }
 }
 
@@ -135,14 +267,145 @@ fn highlight_position(state: &State) -> Option<f32> {
 }
 
 pub fn view(state: &State) -> Element<'_, Msg> {
+    match state.screen {
+        Screen::SignedOut => login_view(state),
+        Screen::Chat => chat_view(state),
+    }
+}
+
+fn login_view<'a>(state: &'a State) -> Element<'a, Msg> {
+    let f = &state.auth;
+    let input = |label: &'static str, value: &'a str, field: AuthField| {
+        auth_input(label, value, field, f.busy)
+    };
+    let mut form = Column::new().spacing(10).width(360);
+    form = form
+        .push(text("Backspace").size(28))
+        .push(text(if f.register {
+            "Créer un compte"
+        } else {
+            "Se connecter"
+        }))
+        .push(input(
+            "Instance (ex. chat.exemple.fr)",
+            &f.instance,
+            AuthField::Instance,
+        ))
+        .push(input("Nom d'utilisateur", &f.username, AuthField::Username));
+    let mut pw = input("Mot de passe", &f.password.0, AuthField::Password).secure(true);
+    if !f.register {
+        pw = on_enter(pw, f.busy);
+    }
+    form = form.push(pw);
+    if f.register {
+        form = form
+            .push(on_enter(
+                input(
+                    "Confirmer le mot de passe",
+                    &f.confirm.0,
+                    AuthField::Confirm,
+                )
+                .secure(true),
+                f.busy,
+            ))
+            .push(input(
+                "Code d'invitation (facultatif)",
+                &f.invite,
+                AuthField::Invite,
+            ));
+    }
+    if let Some(err) = &state.error {
+        form = form.push(text(err.clone()).style(text::danger));
+    }
+    let label = match (f.busy, f.register) {
+        (true, _) => "Connexion…",
+        (false, true) => "Créer le compte",
+        (false, false) => "Se connecter",
+    };
+    form = form
+        .push(button(label).width(Length::Fill).on_press_maybe((!f.busy).then_some(Msg::AuthSubmit)))
+        .push(
+            button(text(if f.register {
+                "J'ai déjà un compte"
+            } else {
+                "Créer un compte"
+            }))
+            .style(button::text)
+            .on_press_maybe((!f.busy).then_some(Msg::AuthToggleMode)),
+        )
+        .push(
+            text("La session n'est pas conservée : le jeton reste en mémoire et disparaît à la fermeture.")
+                .size(12),
+        );
+    container(form)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .into()
+}
+
+/// Champ du formulaire ; verrouillé (sans `on_input`) pendant une requête.
+fn auth_input<'a>(
+    label: &'static str,
+    value: &'a str,
+    field: AuthField,
+    busy: bool,
+) -> text_input::TextInput<'a, Msg> {
+    let t = text_input(label, value);
+    if busy {
+        t
+    } else {
+        t.on_input(move |v| Msg::AuthInput(field, v))
+    }
+}
+
+fn on_enter(t: text_input::TextInput<'_, Msg>, busy: bool) -> text_input::TextInput<'_, Msg> {
+    if busy {
+        t
+    } else {
+        t.on_submit(Msg::AuthSubmit)
+    }
+}
+
+fn unread_suffix(state: &State, id: Snowflake) -> String {
+    match state.stores.unread.count(id) {
+        0 => String::new(),
+        n if n >= 100 => " (99+)".into(), // plafond serveur
+        n => format!(" ({n})"),
+    }
+}
+
+fn sidebar(state: &State) -> Element<'_, Msg> {
     let mut sidebar = Column::new().spacing(4).padding(8).width(220);
+    if let Some(a) = &state.me {
+        sidebar = sidebar.push(
+            row![
+                text(a.user.username.clone()).width(Length::Fill),
+                button("Déconnexion").on_press(Msg::Logout)
+            ]
+            .spacing(4),
+        );
+    }
+    let dm_unread = state
+        .stores
+        .dms
+        .list()
+        .iter()
+        .any(|d| state.stores.unread.is_unread(d.id));
+    sidebar = sidebar.push(
+        button(text(format!(
+            "{}✉ Messages privés{}",
+            if state.dm_mode { "▸ " } else { "" },
+            if dm_unread { " •" } else { "" }
+        )))
+        .width(Length::Fill)
+        .on_press(Msg::ShowDms),
+    );
     sidebar = sidebar.push(text("Espaces").size(14));
     for sp in state.stores.spaces.list() {
-        let mark = if state.selected_space == Some(sp.id) {
-            "▸ "
-        } else {
-            ""
-        };
+        let selected = !state.dm_mode && state.selected_space == Some(sp.id);
+        let mark = if selected { "▸ " } else { "" };
         let dot = if space_unread(state, sp.id) {
             " •"
         } else {
@@ -154,7 +417,51 @@ pub fn view(state: &State) -> Element<'_, Msg> {
                 .on_press(Msg::SelectSpace(sp.id)),
         );
     }
-    if let Some(space) = state.selected_space {
+    if state.dm_mode {
+        sidebar = sidebar.push(text("Conversations").size(14));
+        let me = state.my_id();
+        let dms = state.stores.dms.list();
+        if dms.is_empty() {
+            sidebar = sidebar.push(text("Aucune conversation").size(12));
+        }
+        for d in dms {
+            let mark = if state.selected_dm == Some(d.id) {
+                "▸ "
+            } else {
+                ""
+            };
+            sidebar = sidebar.push(
+                button(text(format!(
+                    "{mark}{}{}",
+                    d.title(me),
+                    unread_suffix(state, d.id)
+                )))
+                .width(Length::Fill)
+                .on_press(Msg::SelectDm(d.id)),
+            );
+        }
+        let friends: Vec<_> = state
+            .stores
+            .social
+            .friends()
+            .into_iter()
+            .filter(|f| state.stores.dms.one_on_one_with(f.id).is_none())
+            .collect();
+        if !friends.is_empty() {
+            sidebar = sidebar.push(text("Nouveau message à…").size(14));
+            for f in friends {
+                let name = f
+                    .display_name
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(f.username);
+                sidebar = sidebar.push(
+                    button(text(name))
+                        .width(Length::Fill)
+                        .on_press(Msg::OpenDmWith(f.id)),
+                );
+            }
+        }
+    } else if let Some(space) = state.selected_space {
         sidebar = sidebar.push(text("Canaux").size(14));
         for ch in state.stores.channels.list_by_space(space) {
             let mark = if state.selected_channel == Some(ch.id) {
@@ -162,20 +469,21 @@ pub fn view(state: &State) -> Element<'_, Msg> {
             } else {
                 ""
             };
-            let unread = match state.stores.unread.count(ch.id) {
-                0 => String::new(),
-                n if n >= 100 => " (99+)".into(), // plafond serveur
-                n => format!(" ({n})"),
-            };
             sidebar = sidebar.push(
-                button(text(format!("{mark}# {}{unread}", ch.name)))
-                    .width(Length::Fill)
-                    .on_press(Msg::SelectChannel(ch.id)),
+                button(text(format!(
+                    "{mark}# {}{}",
+                    ch.name,
+                    unread_suffix(state, ch.id)
+                )))
+                .width(Length::Fill)
+                .on_press(Msg::SelectChannel(ch.id)),
             );
         }
     }
-    let sidebar = scrollable(sidebar).height(Length::Fill);
+    scrollable(sidebar).height(Length::Fill).into()
+}
 
+fn chat_view(state: &State) -> Element<'_, Msg> {
     let mut main = Column::new()
         .spacing(8)
         .padding(8)
@@ -190,8 +498,13 @@ pub fn view(state: &State) -> Element<'_, Msg> {
             .spacing(8),
         );
     }
+    if let Some(title) = conversation_title(state) {
+        main = main.push(text(title).size(18));
+    }
     main = main.push(messages(state));
-    let composer: Element<'_, Msg> = if state.selected_channel.is_some() && !state.can_send() {
+    let composer: Element<'_, Msg> = if state.conversation().is_none() {
+        text("").into()
+    } else if !state.can_send() {
         // SEND_MESSAGES absent (override ou rôle) : composer masqué.
         text("Vous n'avez pas la permission d'écrire dans ce canal").into()
     } else {
@@ -208,7 +521,14 @@ pub fn view(state: &State) -> Element<'_, Msg> {
         .into()
     };
     main = main.push(composer);
-    row![sidebar, container(main).width(Length::Fill)].into()
+    row![sidebar(state), container(main).width(Length::Fill)].into()
+}
+
+fn conversation_title(state: &State) -> Option<String> {
+    match state.conversation()? {
+        Conversation::Channel(c) => Some(format!("# {}", state.stores.channels.get(c)?.name)),
+        Conversation::Dm(d) => Some(state.stores.dms.get(d)?.title(state.my_id())),
+    }
 }
 
 fn space_unread(state: &State, space: Snowflake) -> bool {
@@ -221,28 +541,33 @@ fn space_unread(state: &State, space: Snowflake) -> bool {
 }
 
 fn messages(state: &State) -> Element<'_, Msg> {
-    let Some(channel) = state.selected_channel else {
-        return text("Sélectionnez un canal").into();
+    let Some(conv) = state.conversation() else {
+        return text(if state.dm_mode {
+            "Sélectionnez une conversation"
+        } else {
+            "Sélectionnez un canal"
+        })
+        .into();
     };
+    let channel = conv.id();
     if state.load == Load::Loading {
         return text("Chargement…").into();
     }
-    let older = (state.load == Load::LoadingOlder)
-        .then(|| text("Chargement des messages plus anciens…").size(12));
     let list = state.stores.messages.list_by_channel(channel);
     if list.is_empty() {
         return text("Aucun message").into();
     }
     let mut col = Column::new().spacing(6).width(Length::Fill);
-    if let Some(t) = older {
-        col = col.push(t);
+    if state.load == Load::LoadingOlder {
+        col = col.push(text("Chargement des messages plus anciens…").size(12));
+    } else if !state.exhausted.contains(&channel) {
+        col = col.push(
+            button(text("Charger les messages plus anciens").size(12))
+                .style(button::text)
+                .on_press(Msg::LoadMore),
+        );
     }
     for m in list {
-        let author = if m.is_system {
-            "Système".to_string()
-        } else {
-            state.author_label(m.user_id)
-        };
         let edited = if m.edited_at.is_some() {
             " (modifié)"
         } else {
@@ -253,15 +578,28 @@ fn messages(state: &State) -> Element<'_, Msg> {
         } else {
             ""
         };
-        col = col.push(column![
-            text(format!(
-                "{mark}{} — {}{edited}",
-                author,
-                format_ms(m.created_at)
-            ))
-            .size(12),
-            text(m.content.unwrap_or_default()),
-        ]);
+        let when = format!(" — {}{edited}", format_ms(m.created_at));
+        let header: Element<'_, Msg> = if m.is_system {
+            text(format!("{mark}Système{when}")).size(12).into()
+        } else {
+            let author = text(format!("{mark}{}", state.author_label(m.user_id))).size(12);
+            // Cliquer sur un auteur ouvre un DM (pas déjà dans un DM, ni avec soi-même).
+            if matches!(conv, Conversation::Channel(_)) && Some(m.user_id) != state.my_id() {
+                row![
+                    button(author)
+                        .style(button::text)
+                        .padding(0)
+                        .on_press(Msg::OpenDmWith(m.user_id)),
+                    text(when).size(12)
+                ]
+                .into()
+            } else {
+                text(format!("{mark}{}{when}", state.author_label(m.user_id)))
+                    .size(12)
+                    .into()
+            }
+        };
+        col = col.push(column![header, text(m.content.unwrap_or_default())]);
     }
     scrollable(col)
         .id(messages_id())
@@ -275,7 +613,10 @@ fn messages(state: &State) -> Element<'_, Msg> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bs_core::{BoxFut, Message};
+    use crate::state::{AuthField, Screen};
+    use bs_core::{BoxFut, DmChannel, DmMember, Message};
+    use bs_core::{Credentials, Session};
+    use bs_protocol::Secret;
     use std::sync::Mutex;
 
     fn sf(n: u64) -> Snowflake {
@@ -335,6 +676,60 @@ mod tests {
                 Err("boom".to_string())
             } else {
                 Ok(self.page.clone())
+            };
+            Box::pin(async move { r })
+        }
+        fn send_dm_message(
+            &self,
+            d: Snowflake,
+            content: String,
+        ) -> BoxFut<Result<Message, String>> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("dm-send {d} {content}"));
+            let r = if self.fail {
+                Err("refusé".to_string())
+            } else {
+                Ok(Message {
+                    created_at: 900,
+                    ..msg(51, d.as_u64())
+                })
+            };
+            Box::pin(async move { r })
+        }
+        fn load_dm_messages(
+            &self,
+            d: Snowflake,
+            before: Option<Snowflake>,
+        ) -> BoxFut<Result<Vec<Message>, String>> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("dm-load {d} {before:?}"));
+            let r = if self.fail {
+                Err("réseau".to_string())
+            } else {
+                Ok(self.page.clone())
+            };
+            Box::pin(async move { r })
+        }
+        fn open_dm(&self, user: Snowflake) -> BoxFut<Result<DmChannel, String>> {
+            self.calls.lock().unwrap().push(format!("open-dm {user}"));
+            let r = if self.fail {
+                Err("introuvable".to_string())
+            } else {
+                Ok(DmChannel {
+                    id: sf(70),
+                    name: None,
+                    is_group: false,
+                    members: vec![DmMember {
+                        id: user,
+                        username: "alice".into(),
+                        display_name: None,
+                    }],
+                    last_activity: 0,
+                })
             };
             Box::pin(async move { r })
         }
@@ -434,10 +829,7 @@ mod tests {
         st.messages.upsert(msg(100, 10));
         st.messages.upsert(msg(120, 10));
         let fake = Arc::new(Fake::default());
-        let mut app = App {
-            state: State::new(st, None),
-            backend: fake.clone(),
-        };
+        let mut app = App::signed_in(State::new(st, None), fake.clone());
         app.state.effects.push(Effect::MarkRead(sf(10)));
         let _ = update(&mut app, Msg::DismissError);
         assert_eq!(fake.calls.lock().unwrap().as_slice(), ["ack 10 120"]);
@@ -508,5 +900,282 @@ mod tests {
         assert_eq!(highlight_position(&s), Some(0.5));
         s.highlight = Some(sf(99));
         assert_eq!(highlight_position(&s), None);
+    }
+
+    // ---- DM ----
+
+    #[tokio::test]
+    async fn send_dm_inserts_the_message_and_bumps_the_conversation() {
+        let st = Stores::new();
+        st.dms.upsert(DmChannel {
+            id: sf(30),
+            name: None,
+            is_group: false,
+            members: vec![],
+            last_activity: 1,
+        });
+        let b: Arc<dyn Backend> = Arc::new(Fake::default());
+        let m = execute(
+            Effect::SendDm {
+                dm: sf(30),
+                content: "a".into(),
+            },
+            st.clone(),
+            b,
+        )
+        .await;
+        assert_eq!(m, Msg::Sent);
+        assert!(st.messages.contains(sf(51)));
+        assert_eq!(st.dms.get(sf(30)).unwrap().last_activity, 900);
+        let ko: Arc<dyn Backend> = Arc::new(Fake {
+            fail: true,
+            ..Default::default()
+        });
+        let m = execute(
+            Effect::SendDm {
+                dm: sf(30),
+                content: "b".into(),
+            },
+            st,
+            ko,
+        )
+        .await;
+        assert_eq!(
+            m,
+            Msg::SendFailed {
+                content: "b".into(),
+                error: "refusé".into()
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn dm_history_uses_the_dm_endpoints_and_the_oldest_id_as_cursor() {
+        let st = Stores::new();
+        st.messages.upsert(msg(100, 30));
+        let fake = Arc::new(Fake {
+            page: vec![msg(70, 30)],
+            ..Default::default()
+        });
+        let b: Arc<dyn Backend> = fake.clone();
+        let m = execute(Effect::LoadDmOlder(sf(30)), st.clone(), b.clone()).await;
+        assert_eq!(
+            m,
+            Msg::PageLoaded {
+                channel: sf(30),
+                count: 1
+            }
+        );
+        execute(Effect::LoadDmLatest(sf(30)), st.clone(), b).await;
+        assert_eq!(
+            fake.calls.lock().unwrap().as_slice(),
+            [
+                format!("dm-load 30 Some({:?})", sf(100)),
+                "dm-load 30 None".to_string()
+            ]
+        );
+        assert_eq!(st.messages.list_by_channel(sf(30)).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn open_dm_stores_the_conversation_or_reports_the_failure() {
+        let st = Stores::new();
+        let b: Arc<dyn Backend> = Arc::new(Fake::default());
+        let m = execute(Effect::OpenDm(sf(8)), st.clone(), b).await;
+        assert!(matches!(&m, Msg::DmOpened(d) if d.id == sf(70)));
+        assert!(st.dms.contains(sf(70)));
+        let ko: Arc<dyn Backend> = Arc::new(Fake {
+            fail: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            execute(Effect::OpenDm(sf(8)), st, ko).await,
+            Msg::Failed("introuvable".into())
+        );
+    }
+
+    // ---- Connexion ----
+
+    struct FakeConnector {
+        stores: Stores,
+        closed: Arc<Mutex<u32>>,
+    }
+    impl Connector for FakeConnector {
+        fn login(&self, c: Credentials) -> BoxFut<Result<Session, String>> {
+            self.register(c)
+        }
+        fn register(&self, c: Credentials) -> BoxFut<Result<Session, String>> {
+            let (stores, closed) = (self.stores.clone(), self.closed.clone());
+            Box::pin(async move {
+                if c.password.expose() != "ok" {
+                    return Err("identifiants invalides".to_string());
+                }
+                let user: bs_protocol::User =
+                    serde_json::from_str(r#"{"id":"7","username":"moi","status":"online"}"#)
+                        .unwrap();
+                Ok(Session {
+                    auth: bs_core::Auth {
+                        token: Secret::new("jeton-secret".into()),
+                        user,
+                        instance: bs_core::Origin::new("https://x.org").unwrap(),
+                    },
+                    stores,
+                    backend: Arc::new(Fake::default()),
+                    shutdown: Arc::new(move || *closed.lock().unwrap() += 1),
+                })
+            })
+        }
+    }
+
+    fn seeded_stores() -> Stores {
+        let st = Stores::new();
+        st.spaces.upsert(bs_core::Space {
+            id: sf(1),
+            name: "s1".into(),
+            owner_id: sf(9),
+            created_at: 0,
+        });
+        st.channels.upsert(bs_core::Channel {
+            id: sf(10),
+            space_id: sf(1),
+            name: "general".into(),
+            kind: bs_core::ChannelKind::Text,
+            position: 0,
+            permissions: None,
+        });
+        st
+    }
+
+    fn creds(pw: &str) -> Credentials {
+        Credentials {
+            instance: "x.org".into(),
+            username: "moi".into(),
+            password: Secret::new(pw.into()),
+            invite: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn connector_failure_becomes_an_auth_error_and_success_a_session_slot() {
+        let c = FakeConnector {
+            stores: seeded_stores(),
+            closed: Default::default(),
+        };
+        assert_eq!(
+            c.login(creds("non")).await.err().as_deref(),
+            Some("identifiants invalides")
+        );
+        let s = c.login(creds("ok")).await.unwrap();
+        let slot = SessionSlot::new(s);
+        assert!(slot.take().is_some());
+        assert!(
+            slot.take().is_none(),
+            "une session ne s'installe qu'une fois"
+        );
+        assert!(!format!("{slot:?}").contains("jeton"));
+    }
+
+    #[tokio::test]
+    async fn logged_in_installs_the_session_opens_the_first_channel_and_logout_closes_it() {
+        let closed = Arc::new(Mutex::new(0));
+        let c = Arc::new(FakeConnector {
+            stores: seeded_stores(),
+            closed: closed.clone(),
+        });
+        let mut app = App::signed_out(c.clone(), "x.org");
+        assert!(app.backend.is_none());
+        let session = c.login(creds("ok")).await.unwrap();
+        let _ = update(&mut app, Msg::LoggedIn(SessionSlot::new(session)));
+        assert_eq!(app.state.screen, Screen::Chat);
+        assert_eq!(app.state.selected_channel, Some(sf(10)));
+        assert!(app.backend.is_some());
+        assert_eq!(app.state.me.as_ref().unwrap().user.username, "moi");
+        assert!(
+            app.state.effects.is_empty(),
+            "les effets sont consommés par update"
+        );
+
+        let _ = update(&mut app, Msg::Logout);
+        assert_eq!(*closed.lock().unwrap(), 1, "connexion WS fermée");
+        assert!(app.backend.is_none());
+        assert_eq!(app.state.screen, Screen::SignedOut);
+        assert_eq!(app.state.auth.instance, "x.org");
+        drop(app);
+        assert_eq!(*closed.lock().unwrap(), 1, "pas de double fermeture");
+    }
+
+    #[test]
+    fn replacing_a_session_closes_the_previous_connection() {
+        let closed = Arc::new(Mutex::new(0));
+        let c = FakeConnector {
+            stores: seeded_stores(),
+            closed: closed.clone(),
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let mut app = App::signed_out(
+            Arc::new(FakeConnector {
+                stores: seeded_stores(),
+                closed: closed.clone(),
+            }),
+            "x",
+        );
+        for _ in 0..2 {
+            let s = rt.block_on(c.login(creds("ok"))).unwrap();
+            let _ = update(&mut app, Msg::LoggedIn(SessionSlot::new(s)));
+        }
+        assert_eq!(*closed.lock().unwrap(), 1);
+        drop(app);
+        assert_eq!(*closed.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn authentication_without_a_connector_fails_cleanly() {
+        let st = State::signed_out("x.org");
+        let mut app = App::signed_in(st, Arc::new(Fake::default()));
+        app.backend = None;
+        app.state
+            .update(Msg::AuthInput(AuthField::Username, "a".into()));
+        app.state
+            .update(Msg::AuthInput(AuthField::Password, "b".into()));
+        let _ = update(&mut app, Msg::AuthSubmit);
+        assert!(!app.state.auth.busy);
+        assert!(app.state.error.is_some());
+    }
+
+    // ---- Vues (construction de l'arbre de widgets, sans rendu) ----
+
+    #[test]
+    fn every_screen_builds() {
+        let mut s = State::signed_out("x.org");
+        let _ = view(&s);
+        s.update(Msg::AuthToggleMode);
+        s.error = Some("oups".into());
+        let _ = view(&s);
+        s.auth.busy = true;
+        let _ = view(&s);
+
+        let mut s = State::new(seeded_stores(), None);
+        s.stores.dms.upsert(DmChannel {
+            id: sf(30),
+            name: Some("Équipe".into()),
+            is_group: true,
+            members: vec![DmMember {
+                id: sf(8),
+                username: "alice".into(),
+                display_name: None,
+            }],
+            last_activity: 0,
+        });
+        s.stores.messages.upsert(msg(100, 10));
+        s.stores.messages.upsert(msg(101, 30));
+        s.open_first();
+        let _ = view(&s); // canal avec historique non épuisé
+        s.update(Msg::SelectDm(sf(30)));
+        let _ = view(&s);
+        s.update(Msg::ShowDms);
+        s.selected_dm = None;
+        let _ = view(&s); // aucune conversation choisie
     }
 }
