@@ -1,5 +1,5 @@
 //! État de l'UI (modèle Elm) : pur, sans rendu, testable.
-use bs_core::{Auth, ChannelGate, Stores, PAGE_SIZE};
+use bs_core::{Auth, ChannelGate, JumpToMessage, Stores, PAGE_SIZE};
 use bs_protocol::Snowflake;
 use std::collections::HashSet;
 
@@ -40,6 +40,13 @@ pub enum Msg {
     },
     Failed(String),
     DismissError,
+    /// Saut vers un message (ex. depuis un résultat de recherche).
+    JumpTo(JumpToMessage),
+    /// Fenêtre `around` reçue et insérée dans les stores.
+    JumpLoaded {
+        channel: Snowflake,
+        message: Snowflake,
+    },
 }
 
 /// Actions réseau demandées par l'UI ; exécutées par `app::update`.
@@ -53,6 +60,11 @@ pub enum Effect {
     LoadLatest(Snowflake),
     /// Page plus ancienne que le plus vieux message connu.
     LoadOlder(Snowflake),
+    /// Fenêtre centrée sur `message` (remplace les messages chargés du canal).
+    LoadAround {
+        channel: Snowflake,
+        message: Snowflake,
+    },
 }
 
 pub struct State {
@@ -66,6 +78,13 @@ pub struct State {
     pub effects: Vec<Effect>,
     /// Canaux dont tout l'historique est chargé (page plus courte que `PAGE_SIZE`).
     pub exhausted: HashSet<Snowflake>,
+    /// Message cible d'un saut, à mettre en évidence.
+    pub highlight: Option<Snowflake>,
+    /// Le prochain rendu doit faire défiler jusqu'à `highlight` (consommé par `app::update`).
+    pub scroll_to_highlight: bool,
+    /// Canaux dont les messages chargés sont une fenêtre `around` non contiguë avec les plus
+    /// récents : pas d'accusé de lecture, et rechargés depuis le début à la prochaine sélection.
+    pub detached: HashSet<Snowflake>,
 }
 
 impl State {
@@ -80,6 +99,9 @@ impl State {
             error: None,
             effects: Vec::new(),
             exhausted: HashSet::new(),
+            highlight: None,
+            scroll_to_highlight: false,
+            detached: HashSet::new(),
         }
     }
 
@@ -89,6 +111,7 @@ impl State {
                 if self.stores.spaces.contains(id) && self.selected_space != Some(id) {
                     self.selected_space = Some(id);
                     self.selected_channel = None;
+                    self.highlight = None;
                     self.draft.clear();
                 }
             }
@@ -101,6 +124,12 @@ impl State {
                     .is_some_and(|c| Some(c.space_id) == self.selected_space);
                 if ok && self.selected_channel != Some(id) {
                     self.selected_channel = Some(id);
+                    self.highlight = None;
+                    if self.detached.remove(&id) {
+                        // Fenêtre `around` : repartir des messages les plus récents.
+                        self.stores.messages.replace_channel(id, []);
+                        self.exhausted.remove(&id);
+                    }
                     if self.stores.messages.latest_id(id).is_some() {
                         self.load = Load::Idle;
                         self.mark_read(id);
@@ -163,6 +192,65 @@ impl State {
                 self.error = Some(e);
             }
             Msg::DismissError => self.error = None,
+            Msg::JumpTo(j) => self.jump(j),
+            Msg::JumpLoaded { channel, message } => {
+                self.detached.insert(channel);
+                self.exhausted.remove(&channel);
+                if self.selected_channel == Some(channel) {
+                    self.load = Load::Idle;
+                    if self
+                        .stores
+                        .messages
+                        .get(message)
+                        .is_some_and(|m| m.channel_id == channel)
+                    {
+                        self.error = None;
+                        self.highlight = Some(message);
+                        self.scroll_to_highlight = true;
+                    } else {
+                        self.error = Some("message introuvable".into());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Ouvre le canal de `j` (en changeant d'espace si besoin) puis met le message en évidence,
+    /// en chargeant la fenêtre autour de lui s'il n'est pas déjà en mémoire.
+    fn jump(&mut self, j: JumpToMessage) {
+        let Some(ch) = self.stores.channels.get(j.channel_id) else {
+            self.error = Some("canal inconnu".into());
+            return;
+        };
+        if !ChannelGate::for_channel(&ch).can_read_history() {
+            self.error = Some("historique de ce canal inaccessible".into());
+            return;
+        }
+        if self.selected_space != Some(ch.space_id) {
+            self.selected_space = Some(ch.space_id);
+            self.draft.clear();
+        }
+        if self.selected_channel != Some(ch.id) {
+            self.selected_channel = Some(ch.id);
+            self.draft.clear();
+        }
+        self.error = None;
+        if self
+            .stores
+            .messages
+            .get(j.message_id)
+            .is_some_and(|m| m.channel_id == ch.id)
+        {
+            self.load = Load::Idle;
+            self.highlight = Some(j.message_id);
+            self.scroll_to_highlight = true;
+        } else {
+            self.highlight = None;
+            self.load = Load::Loading;
+            self.effects.push(Effect::LoadAround {
+                channel: ch.id,
+                message: j.message_id,
+            });
         }
     }
 
@@ -196,6 +284,10 @@ impl State {
     /// File un accusé de lecture et efface le compteur localement (optimiste ;
     /// le serveur confirme par `channel_ack`/`channel_unread_count`).
     fn mark_read(&mut self, channel: Snowflake) {
+        // Une fenêtre `around` n'inclut pas forcément les derniers messages : ne rien accuser.
+        if self.detached.contains(&channel) {
+            return;
+        }
         if self.stores.messages.latest_id(channel).is_some() {
             self.stores.unread.clear_channel(channel);
             self.effects.push(Effect::MarkRead(channel));
@@ -492,5 +584,103 @@ mod tests {
         c.permissions = Some(bit::MANAGE_MESSAGES);
         s.stores.channels.upsert(c);
         assert!(s.can_delete(&theirs) && !s.can_edit(&theirs));
+    }
+
+    fn jump(m: u64, c: u64) -> Msg {
+        Msg::JumpTo(bs_core::jump_to_message(sf(m), sf(c)))
+    }
+
+    #[test]
+    fn jump_to_loaded_message_highlights_and_scrolls_without_network() {
+        let mut s = state();
+        s.update(jump(100, 10)); // espace/canal non sélectionnés : le saut les ouvre
+        assert_eq!(
+            (s.selected_space, s.selected_channel),
+            (Some(sf(1)), Some(sf(10)))
+        );
+        assert_eq!((s.highlight, s.scroll_to_highlight), (Some(sf(100)), true));
+        assert!(s.effects.is_empty());
+        assert_eq!(s.load, Load::Idle);
+    }
+    #[test]
+    fn jump_to_unloaded_message_requests_window_then_highlights() {
+        let mut s = state();
+        s.update(jump(55, 11));
+        assert_eq!(s.load, Load::Loading);
+        assert_eq!(
+            s.effects,
+            [Effect::LoadAround {
+                channel: sf(11),
+                message: sf(55)
+            }]
+        );
+        assert_eq!(s.highlight, None);
+        s.effects.clear();
+        s.stores
+            .messages
+            .replace_channel(sf(11), [msg(54, 11), msg(55, 11), msg(56, 11)]);
+        s.update(Msg::JumpLoaded {
+            channel: sf(11),
+            message: sf(55),
+        });
+        assert_eq!(
+            (s.load.clone(), s.highlight, s.scroll_to_highlight),
+            (Load::Idle, Some(sf(55)), true)
+        );
+        assert!(s.detached.contains(&sf(11)));
+        assert!(
+            s.effects.is_empty(),
+            "fenêtre non contiguë : aucun accusé de lecture"
+        );
+    }
+    #[test]
+    fn jump_target_missing_from_window_reports_error() {
+        let mut s = state();
+        s.update(jump(55, 11));
+        s.effects.clear();
+        s.update(Msg::JumpLoaded {
+            channel: sf(11),
+            message: sf(55),
+        });
+        assert_eq!(
+            (s.highlight, s.error.as_deref()),
+            (None, Some("message introuvable"))
+        );
+    }
+    #[test]
+    fn jump_to_unknown_channel_is_refused() {
+        let mut s = state();
+        s.update(jump(1, 999));
+        assert_eq!(
+            (s.selected_channel, s.error.as_deref()),
+            (None, Some("canal inconnu"))
+        );
+    }
+    #[test]
+    fn jump_requires_read_history() {
+        let mut s = state();
+        let mut c = chan(12, 1);
+        c.permissions = Some(bs_protocol::permissions::bit::VIEW_CHANNEL);
+        s.stores.channels.upsert(c);
+        s.update(jump(5, 12));
+        assert!(s.selected_channel.is_none() && s.effects.is_empty() && s.error.is_some());
+    }
+    #[test]
+    fn detached_channel_reloads_latest_when_reselected() {
+        let mut s = state();
+        s.update(jump(55, 11));
+        s.effects.clear();
+        s.stores.messages.replace_channel(sf(11), [msg(55, 11)]);
+        s.update(Msg::JumpLoaded {
+            channel: sf(11),
+            message: sf(55),
+        });
+        s.update(Msg::SelectChannel(sf(10)));
+        assert_eq!(s.highlight, None);
+        s.effects.clear();
+        s.update(Msg::SelectChannel(sf(11)));
+        assert_eq!(s.effects, [Effect::LoadLatest(sf(11))]);
+        assert!(s.stores.messages.list_by_channel(sf(11)).is_empty());
+        assert!(!s.detached.contains(&sf(11)));
     }
 }

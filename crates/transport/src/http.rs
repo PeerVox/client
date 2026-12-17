@@ -1,14 +1,14 @@
 use crate::error::TransportError;
 use bs_protocol::{
-    ApiErrorBody, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelWire,
-    CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, CreateMessageRequest,
-    CreateRoleRequest, DiscoverResponse, DmChannelWire, DmMessageWire, FriendDecision,
-    FriendDecisionBody, FriendRequestWire, FriendWire, InviteCodeResponse, InvitePreview,
-    JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest,
-    LiveKitTarget, LiveKitTokenResponse, LoginRequest, MessageWithUser, MutualsResponse,
-    OverridePutBody, OverridePutResponse, OverrideTarget, OverrideWire, RegisterRequest,
-    RequestJoinBody, RoleWire, Secret, SendFriendRequest, SendFriendResponse, SpaceWire,
-    UpdateMessageRequest, UpdateRoleRequest,
+    ApiErrorBody, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelSearchResponse,
+    ChannelWire, CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest,
+    CreateMessageRequest, CreateRoleRequest, DiscoverResponse, DmChannelWire, DmMessageWire,
+    DmSearchResponse, FriendDecision, FriendDecisionBody, FriendRequestWire, FriendWire,
+    InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
+    JoinRequestsResponse, JoinSpaceRequest, LiveKitTarget, LiveKitTokenResponse, LoginRequest,
+    MessageWithUser, MutualsResponse, OverridePutBody, OverridePutResponse, OverrideTarget,
+    OverrideWire, RegisterRequest, RequestJoinBody, RoleWire, SearchFilters, Secret,
+    SendFriendRequest, SendFriendResponse, SpaceWire, UpdateMessageRequest, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -288,6 +288,51 @@ impl HttpClient {
             .pop_if_empty()
             .extend(segments);
         Ok(u)
+    }
+    /// `GET /api/channels/:id/search` (`VIEW_CHANNEL` + `READ_MESSAGE_HISTORY`).
+    pub async fn search_channel(
+        &self,
+        channel_id: &str,
+        f: &SearchFilters,
+    ) -> Result<ChannelSearchResponse, TransportError> {
+        let u = self.url_segments(&["api", "channels", channel_id, "search"])?;
+        decode(self.get_value(with_pairs(u, f.pairs())).await?)
+    }
+    /// `GET /api/dm/:id/search` (membre du DM).
+    pub async fn search_dm(
+        &self,
+        dm_id: &str,
+        f: &SearchFilters,
+    ) -> Result<DmSearchResponse, TransportError> {
+        let u = self.url_segments(&["api", "dm", dm_id, "search"])?;
+        decode(self.get_value(with_pairs(u, f.pairs())).await?)
+    }
+    /// `GET /api/channels/:id/messages/around?messageId&limit` : fenêtre centrée sur le message
+    /// (limite serveur 1–100, défaut 50), du plus ancien au plus récent.
+    pub async fn messages_around(
+        &self,
+        channel_id: &str,
+        message_id: &str,
+        limit: Option<u32>,
+    ) -> Result<Vec<MessageWithUser>, TransportError> {
+        let u = self.url_segments(&["api", "channels", channel_id, "messages", "around"])?;
+        decode(
+            self.get_value(with_pairs(u, around_pairs(message_id, limit)))
+                .await?,
+        )
+    }
+    /// `GET /api/dm/:id/messages/around?messageId&limit`.
+    pub async fn dm_messages_around(
+        &self,
+        dm_id: &str,
+        message_id: &str,
+        limit: Option<u32>,
+    ) -> Result<Vec<DmMessageWire>, TransportError> {
+        let u = self.url_segments(&["api", "dm", dm_id, "messages", "around"])?;
+        decode(
+            self.get_value(with_pairs(u, around_pairs(message_id, limit)))
+                .await?,
+        )
     }
     /// `GET /api/social/friends`.
     pub async fn list_friends(&self) -> Result<Vec<FriendWire>, TransportError> {
@@ -736,6 +781,22 @@ impl HttpClient {
         let r = q.send().await.map_err(map_reqwest)?;
         read_response(r).await
     }
+}
+fn around_pairs(message_id: &str, limit: Option<u32>) -> Vec<(&'static str, String)> {
+    let mut v = vec![("messageId", message_id.to_owned())];
+    if let Some(l) = limit {
+        v.push(("limit", l.to_string()));
+    }
+    v
+}
+fn with_pairs(mut u: Url, pairs: Vec<(&'static str, String)>) -> Url {
+    if !pairs.is_empty() {
+        let mut q = u.query_pairs_mut();
+        for (k, v) in pairs {
+            q.append_pair(k, &v);
+        }
+    }
+    u
 }
 fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, TransportError> {
     serde_json::from_value(v).map_err(|e| TransportError::Decode(e.to_string()))
@@ -2265,5 +2326,124 @@ mod tests {
             (m.mutual_friends.len(), m.mutual_spaces[0].id.as_str()),
             (1, "1")
         );
+    }
+
+    #[tokio::test]
+    async fn search_channel_sends_filters_and_parses() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/channels/10/search"))
+            .and(header("authorization", "Bearer tok"))
+            .and(query_param("q", "à voir"))
+            .and(query_param("has", "image"))
+            .and(query_param("offset", "25"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "results":[msg("5","à voir")],"totalCount":60})))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let f = SearchFilters {
+            q: Some("à voir".into()),
+            has: Some(bs_protocol::HasFilter::Image),
+            offset: Some(25),
+            ..Default::default()
+        };
+        let r = client(&s).search_channel("10", &f).await.unwrap();
+        assert_eq!((r.results[0].id.as_str(), r.total_count), ("5", 60));
+    }
+    #[tokio::test]
+    async fn search_dm_route_and_forbidden() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/dm/1/search"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"results":[dmmsg("6","x")],"totalCount":1})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/dm/2/search"))
+            .respond_with(
+                ResponseTemplate::new(403)
+                    .set_body_json(serde_json::json!({"error":"x","code":"not_dm_member"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(
+            c.search_dm("1", &SearchFilters::text("x"))
+                .await
+                .unwrap()
+                .results[0]
+                .id,
+            "6"
+        );
+        assert!(matches!(
+            c.search_dm("2", &SearchFilters::default()).await,
+            Err(TransportError::Api { status: 403, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn around_routes() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/channels/10/messages/around"))
+            .and(query_param("messageId", "5"))
+            .and(query_param("limit", "20"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!([msg("4", "a"), msg("5", "b")])),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/dm/1/messages/around"))
+            .and(query_param("messageId", "6"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!([dmmsg("6", "x")])),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/channels/10/messages/around"))
+            .and(query_param("messageId", "999"))
+            .respond_with(
+                ResponseTemplate::new(404)
+                    .set_body_json(serde_json::json!({"error":"x","code":"message_not_found"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(
+            c.messages_around("10", "5", Some(20)).await.unwrap().len(),
+            2
+        );
+        assert_eq!(c.dm_messages_around("1", "6", None).await.unwrap().len(), 1);
+        match c.messages_around("10", "999", None).await {
+            Err(TransportError::Api {
+                status: 404,
+                code: Some(code),
+                ..
+            }) => assert_eq!(code.as_str(), "message_not_found"),
+            other => panic!("{other:?}"),
+        }
+    }
+    #[tokio::test]
+    async fn search_ids_cannot_hijack_the_path() {
+        let s = MockServer::start().await;
+        assert!(client(&s)
+            .search_channel("..", &SearchFilters::default())
+            .await
+            .is_err());
+        assert!(client(&s).messages_around("", "5", None).await.is_err());
+        assert!(s.received_requests().await.unwrap().is_empty());
     }
 }

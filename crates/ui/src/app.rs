@@ -42,6 +42,17 @@ fn app_view(app: &App) -> Element<'_, Msg> {
 pub fn update(app: &mut App, msg: Msg) -> Task<Msg> {
     app.state.update(msg);
     let mut tasks = Vec::new();
+    if std::mem::take(&mut app.state.scroll_to_highlight) {
+        if let Some(y) = highlight_position(&app.state) {
+            tasks.push(iced::widget::operation::snap_to(
+                messages_id(),
+                iced::widget::operation::RelativeOffset {
+                    x: None,
+                    y: Some(y),
+                },
+            ));
+        }
+    }
     for effect in std::mem::take(&mut app.state.effects) {
         match effect {
             Effect::MarkRead(c) => {
@@ -93,6 +104,15 @@ pub async fn execute(effect: Effect, stores: Stores, backend: Arc<dyn Backend>) 
             let before = stores.messages.oldest_id(c);
             page(c, before, &stores, &backend).await
         }
+        Effect::LoadAround { channel, message } => {
+            match backend.load_around(channel, message).await {
+                Ok(v) => {
+                    stores.messages.replace_channel(channel, v);
+                    Msg::JumpLoaded { channel, message }
+                }
+                Err(e) => Msg::Failed(e),
+            }
+        }
         Effect::MarkRead(c) => {
             if let Some(m) = stores.messages.latest_id(c) {
                 backend.ack(c, m);
@@ -100,6 +120,18 @@ pub async fn execute(effect: Effect, stores: Stores, backend: Arc<dyn Backend>) 
             Msg::Sent
         }
     }
+}
+
+fn messages_id() -> iced::widget::Id {
+    iced::widget::Id::new("messages")
+}
+
+/// Position relative du message mis en évidence dans la liste affichée.
+fn highlight_position(state: &State) -> Option<f32> {
+    let (channel, target) = (state.selected_channel?, state.highlight?);
+    let list = state.stores.messages.list_by_channel(channel);
+    let i = list.iter().position(|m| m.id == target)?;
+    Some(bs_core::relative_position(i, list.len()))
 }
 
 pub fn view(state: &State) -> Element<'_, Msg> {
@@ -216,12 +248,23 @@ fn messages(state: &State) -> Element<'_, Msg> {
         } else {
             ""
         };
+        let mark = if state.highlight == Some(m.id) {
+            "▶ "
+        } else {
+            ""
+        };
         col = col.push(column![
-            text(format!("{} — {}{edited}", author, format_ms(m.created_at))).size(12),
+            text(format!(
+                "{mark}{} — {}{edited}",
+                author,
+                format_ms(m.created_at)
+            ))
+            .size(12),
             text(m.content.unwrap_or_default()),
         ]);
     }
     scrollable(col)
+        .id(messages_id())
         .height(Length::Fill)
         .on_scroll(|v| Msg::Scrolled {
             at_top: v.absolute_offset().y <= 0.0,
@@ -280,6 +323,15 @@ mod tests {
                 .push(format!("load {c} {before:?}"));
             let r = if self.fail {
                 Err("réseau".to_string())
+            } else {
+                Ok(self.page.clone())
+            };
+            Box::pin(async move { r })
+        }
+        fn load_around(&self, c: Snowflake, m: Snowflake) -> BoxFut<Result<Vec<Message>, String>> {
+            self.calls.lock().unwrap().push(format!("around {c} {m}"));
+            let r = if self.fail {
+                Err("boom".to_string())
             } else {
                 Ok(self.page.clone())
             };
@@ -389,5 +441,71 @@ mod tests {
         let _ = update(&mut app, Msg::DismissError);
         assert_eq!(fake.calls.lock().unwrap().as_slice(), ["ack 10 120"]);
         assert!(app.state.effects.is_empty());
+    }
+
+    #[tokio::test]
+    async fn load_around_replaces_channel_window() {
+        let st = Stores::new();
+        st.messages.upsert(msg(1, 10)); // ancien historique, non contigu
+        let fake = Fake {
+            page: vec![msg(50, 10), msg(51, 10)],
+            ..Default::default()
+        };
+        let b: Arc<dyn Backend> = Arc::new(fake);
+        let m = execute(
+            Effect::LoadAround {
+                channel: sf(10),
+                message: sf(51),
+            },
+            st.clone(),
+            b,
+        )
+        .await;
+        assert_eq!(
+            m,
+            Msg::JumpLoaded {
+                channel: sf(10),
+                message: sf(51)
+            }
+        );
+        let ids: Vec<_> = st
+            .messages
+            .list_by_channel(sf(10))
+            .iter()
+            .map(|x| x.id)
+            .collect();
+        assert_eq!(ids, [sf(50), sf(51)]);
+    }
+    #[tokio::test]
+    async fn load_around_failure_keeps_store_and_reports() {
+        let st = Stores::new();
+        st.messages.upsert(msg(1, 10));
+        let b: Arc<dyn Backend> = Arc::new(Fake {
+            fail: true,
+            ..Default::default()
+        });
+        let m = execute(
+            Effect::LoadAround {
+                channel: sf(10),
+                message: sf(5),
+            },
+            st.clone(),
+            b,
+        )
+        .await;
+        assert_eq!(m, Msg::Failed("boom".into()));
+        assert!(st.messages.contains(sf(1)));
+    }
+    #[test]
+    fn highlight_position_is_relative_to_the_displayed_list() {
+        let mut s = State::new(Stores::new(), None);
+        s.selected_channel = Some(sf(10));
+        for id in [1, 2, 3] {
+            s.stores.messages.upsert(msg(id, 10));
+        }
+        s.highlight = Some(sf(2));
+        assert_eq!(highlight_position(&s), Some(0.5));
+        s.highlight = Some(sf(99));
+        assert_eq!(highlight_position(&s), None);
     }
 }

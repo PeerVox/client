@@ -47,6 +47,7 @@ impl ErrorCode {
     pub const INCOMING_REQUEST_EXISTS: &'static str = "incoming_request_exists";
     pub const PEER_REJECTED: &'static str = "peer_rejected";
     pub const PEER_UNREACHABLE: &'static str = "peer_unreachable";
+    pub const MESSAGE_NOT_FOUND: &'static str = "message_not_found";
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -82,6 +83,7 @@ impl ErrorCode {
             Self::CHANNEL_NOT_FOUND,
             Self::DM_CALL_IN_PROGRESS,
             Self::DM_CALL_NOT_FOUND,
+            Self::MESSAGE_NOT_FOUND,
             Self::CANNOT_FRIEND_SELF,
             Self::USER_NOT_FOUND,
             Self::ALREADY_FRIENDS,
@@ -160,6 +162,7 @@ mod tests {
             "friend_request_pending",
             "incoming_request_exists",
             "not_friends",
+            "message_not_found",
         ] {
             assert!(ErrorCode(c.into()).is_known(), "{c}");
         }

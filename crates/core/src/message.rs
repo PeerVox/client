@@ -50,6 +50,22 @@ impl MessageStore {
         Some(old)
     }
 
+    /// Remplace tous les messages d'un canal (fenêtre `around` : l'historique chargé jusque-là
+    /// n'est plus contigu avec elle).
+    pub fn replace_channel(&self, channel: Snowflake, msgs: impl IntoIterator<Item = Message>) {
+        let old: Vec<_> = self
+            .list_by_channel(channel)
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        for id in old {
+            self.remove(id);
+        }
+        for m in msgs {
+            self.upsert(m);
+        }
+    }
+
     pub fn get(&self, id: Snowflake) -> Option<Message> {
         self.0.read().unwrap().by_id.get(&id).cloned()
     }

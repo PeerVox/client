@@ -18,6 +18,13 @@ pub trait Backend: Send + Sync + 'static {
         channel: Snowflake,
         before: Option<Snowflake>,
     ) -> BoxFut<Result<Vec<Message>, String>>;
+    /// `GET /api/channels/:id/messages/around?messageId=` : fenêtre centrée sur `message`,
+    /// du plus ancien au plus récent (saut vers un message, ex. depuis un résultat de recherche).
+    fn load_around(
+        &self,
+        channel: Snowflake,
+        message: Snowflake,
+    ) -> BoxFut<Result<Vec<Message>, String>>;
     /// `channel_ack` WS, au mieux (non bloquant, perdu si hors ligne).
     fn ack(&self, channel: Snowflake, message: Snowflake);
 }

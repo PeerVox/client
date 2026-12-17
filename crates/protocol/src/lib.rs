@@ -8,6 +8,7 @@ pub mod livekit;
 pub mod membership;
 pub mod permissions;
 pub mod role;
+pub mod search;
 pub mod secret;
 pub mod snowflake;
 pub mod social;
@@ -34,6 +35,9 @@ pub use permissions::PermissionBits;
 pub use role::{
     AssignRoleRequest, CreateRoleRequest, OverridePutBody, OverridePutResponse, OverrideTarget,
     OverrideWire, RoleWire, UpdateRoleRequest,
+};
+pub use search::{
+    ChannelSearchResponse, DmSearchResponse, HasFilter, SearchFilters, SearchResponse,
 };
 pub use secret::Secret;
 pub use snowflake::Snowflake;

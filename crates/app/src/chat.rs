@@ -52,6 +52,21 @@ impl Backend for TransportBackend {
         })
     }
 
+    fn load_around(
+        &self,
+        channel: Snowflake,
+        message: Snowflake,
+    ) -> BoxFut<Result<Vec<Message>, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            let win = http
+                .messages_around(&channel.to_string(), &message.to_string(), Some(PAGE_SIZE))
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(win.iter().filter_map(|m| to_message(m).ok()).collect())
+        })
+    }
+
     fn ack(&self, channel: Snowflake, message: Snowflake) {
         let _ = self.out.try_send(ClientEvent::ChannelAck {
             channel_id: channel.to_string(),
