@@ -17,6 +17,7 @@ pub mod search;
 pub mod secret;
 pub mod snowflake;
 pub mod social;
+pub mod space_invite;
 pub mod user;
 pub mod ws;
 pub use attachment::AttachmentWire;
@@ -63,6 +64,10 @@ pub use snowflake::Snowflake;
 pub use social::{
     DiscoverResponse, DiscoverUserWire, FriendDecision, FriendDecisionBody, FriendRequestWire,
     FriendWire, MutualSpace, MutualsResponse, Relationship, SendFriendRequest, SendFriendResponse,
+};
+pub use space_invite::{
+    SpaceInviteCard, SpaceInviteRequest, SpaceInviteResponse, SpaceInviteSnapshot,
+    SpaceInviteTarget,
 };
 pub use user::{ReplicatedInstance, User};
 pub use ws::{

@@ -11,8 +11,9 @@ use bs_protocol::{
     OverrideTarget, OverrideWire, PeeringNotification, PeeringNotificationsResponse,
     PeeringSubscription, PeeringSubscriptionsResponse, RegisterRequest, RegistryEntry, RegistryPut,
     RegistryResponse, RequestJoinBody, RoleWire, SearchFilters, Secret, SendFriendRequest,
-    SendFriendResponse, SpaceLayoutItem, SpaceLayoutPut, SpaceLayoutResponse, SpaceWire,
-    StatusPatch, UpdateMessageRequest, UpdateNotificationSetting, UpdateRoleRequest,
+    SendFriendResponse, SpaceInviteRequest, SpaceInviteResponse, SpaceLayoutItem, SpaceLayoutPut,
+    SpaceLayoutResponse, SpaceWire, StatusPatch, UpdateMessageRequest, UpdateNotificationSetting,
+    UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -793,6 +794,18 @@ impl HttpClient {
                 .await?,
         )
     }
+    /// `POST /api/dm/space-invite` : carte d'invitation envoyée par DM à un ami (à adresser à
+    /// l'instance qui détient l'amitié). Erreurs serveur : `not_a_friend`, `invite_invalid`,
+    /// `user_not_found`, `cannot_invite_self`. Jamais rejoué (écriture).
+    pub async fn send_space_invite(
+        &self,
+        req: &SpaceInviteRequest,
+    ) -> Result<SpaceInviteResponse, TransportError> {
+        decode(
+            self.send_value(reqwest::Method::POST, "api/dm/space-invite", Some(req))
+                .await?,
+        )
+    }
     /// `GET /api/dm/:id/messages?before=&limit=` (même pagination que les canaux).
     pub async fn list_dm_messages(
         &self,
@@ -1481,6 +1494,43 @@ mod tests {
         serde_json::json!({"id":id,"federatedId":"f","ownerId":null,"createdAt":1,
             "members":[{"id":"7","username":"u","status":"online"},{"id":"8","username":"v","status":"offline"}],
             "lastMessage":null,"name":null,"icon":null,"metadataUpdatedAt":1})
+    }
+
+    #[tokio::test]
+    async fn space_invite_route_and_error() {
+        use bs_protocol::SpaceInviteTarget;
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST")).and(path("/api/dm/space-invite"))
+            .and(body_json(serde_json::json!({"target":{"userId":"7"},"spaceId":"5","spaceInstanceOrigin":"","inviteCode":"abc"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"dmChannelId":"1","messageId":"2","message":dmmsg("2","{}")}))).expect(1).mount(&s).await;
+        let req = SpaceInviteRequest {
+            target: SpaceInviteTarget::Local {
+                user_id: "7".into(),
+            },
+            space_id: "5".into(),
+            space_instance_origin: String::new(),
+            invite_code: "abc".into(),
+        };
+        let r = client(&s).send_space_invite(&req).await.unwrap();
+        assert_eq!(
+            (r.dm_channel_id.as_str(), r.message.id.as_str()),
+            ("1", "2")
+        );
+        let s2 = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/space-invite"))
+            .respond_with(
+                ResponseTemplate::new(400)
+                    .set_body_json(serde_json::json!({"error":"not_a_friend"})),
+            )
+            .expect(1)
+            .mount(&s2)
+            .await;
+        assert!(matches!(
+            client(&s2).send_space_invite(&req).await,
+            Err(TransportError::Api { status: 400, .. })
+        ));
     }
     fn dmmsg(id: &str, content: &str) -> serde_json::Value {
         serde_json::json!({"id":id,"dmChannelId":"1","userId":"7","content":content,"createdAt":1,
