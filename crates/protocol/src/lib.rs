@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod attachment;
 pub mod auth;
 pub mod chat;
@@ -20,6 +21,11 @@ pub mod social;
 pub mod space_invite;
 pub mod user;
 pub mod ws;
+pub use admin::{
+    AdminUser, AdminUserList, AdminUserQuery, ApprovalRequest, ApprovalRequestsResponse,
+    ApprovalSubscriber, ApproveResult, CreateInvite, InstanceSettings, InviteLinkSummary,
+    InviteRedemption, ReinstateInvite, ReinstateResult, ResetPasswordResponse, UpdateInvite,
+};
 pub use attachment::AttachmentWire;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
 pub use chat::{

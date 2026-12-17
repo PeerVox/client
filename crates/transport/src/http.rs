@@ -1,19 +1,21 @@
 use crate::error::TransportError;
 use bs_protocol::{
-    ApiErrorBody, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelSearchResponse,
+    AdminUserList, AdminUserQuery, ApiErrorBody, ApprovalRequest, ApprovalRequestsResponse,
+    ApproveResult, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelSearchResponse,
     ChannelWire, ChosenStatus, CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest,
-    CreateMessageRequest, CreateRoleRequest, DirectoryEntry, DirectoryFeed, DiscoverResponse,
-    DmChannelWire, DmMessageWire, DmSearchResponse, ExploreResponse, FolderInput, FriendDecision,
-    FriendDecisionBody, FriendRequestWire, FriendWire, InviteCodeResponse, InvitePreview,
-    JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest,
-    LiveKitTarget, LiveKitTokenResponse, LoginRequest, MessageWithUser, MutualsResponse,
-    NotificationSettingWire, NotificationSettingsResponse, OverridePutBody, OverridePutResponse,
-    OverrideTarget, OverrideWire, PeeringNotification, PeeringNotificationsResponse,
-    PeeringSubscription, PeeringSubscriptionsResponse, RegisterRequest, RegistryEntry, RegistryPut,
-    RegistryResponse, RequestJoinBody, RoleWire, SearchFilters, Secret, SendFriendRequest,
-    SendFriendResponse, SpaceInviteRequest, SpaceInviteResponse, SpaceLayoutItem, SpaceLayoutPut,
-    SpaceLayoutResponse, SpaceWire, StatusPatch, UpdateMessageRequest, UpdateNotificationSetting,
-    UpdateRoleRequest,
+    CreateInvite, CreateMessageRequest, CreateRoleRequest, DirectoryEntry, DirectoryFeed,
+    DiscoverResponse, DmChannelWire, DmMessageWire, DmSearchResponse, ExploreResponse, FolderInput,
+    FriendDecision, FriendDecisionBody, FriendRequestWire, FriendWire, InstanceSettings,
+    InviteCodeResponse, InviteLinkSummary, InvitePreview, InviteRedemption, JoinDecision,
+    JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest, LiveKitTarget,
+    LiveKitTokenResponse, LoginRequest, MessageWithUser, MutualsResponse, NotificationSettingWire,
+    NotificationSettingsResponse, OverridePutBody, OverridePutResponse, OverrideTarget,
+    OverrideWire, PeeringNotification, PeeringNotificationsResponse, PeeringSubscription,
+    PeeringSubscriptionsResponse, RegisterRequest, RegistryEntry, RegistryPut, RegistryResponse,
+    ReinstateInvite, ReinstateResult, RequestJoinBody, ResetPasswordResponse, RoleWire,
+    SearchFilters, Secret, SendFriendRequest, SendFriendResponse, SpaceInviteRequest,
+    SpaceInviteResponse, SpaceLayoutItem, SpaceLayoutPut, SpaceLayoutResponse, SpaceWire,
+    StatusPatch, UpdateInvite, UpdateMessageRequest, UpdateNotificationSetting, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -946,6 +948,165 @@ impl HttpClient {
             .await?;
         decode(v)
     }
+    // ─── Administration (rôle admin requis ; sinon 403 `admin_required`) ────────────────
+    /// `GET /api/settings/instance`.
+    pub async fn get_instance_settings(&self) -> Result<InstanceSettings, TransportError> {
+        let u = self.url_segments(&["api", "settings", "instance"])?;
+        InstanceSettings::from_response(self.get_value(u).await?)
+            .map_err(|e| TransportError::Decode(e.to_string()))
+    }
+    /// `PATCH /api/settings/instance` : seuls les champs du corps changent (validation
+    /// serveur : `instance_name_length`, `field_not_boolean`, `directory_requires_discovery`…).
+    pub async fn patch_instance_settings(
+        &self,
+        patch: &serde_json::Map<String, Value>,
+    ) -> Result<InstanceSettings, TransportError> {
+        let u = self.url_segments(&["api", "settings", "instance"])?;
+        let v = self
+            .send_url(reqwest::Method::PATCH, u, Some(patch))
+            .await?;
+        InstanceSettings::from_response(v).map_err(|e| TransportError::Decode(e.to_string()))
+    }
+    /// `GET /api/admin/users`.
+    pub async fn list_admin_users(
+        &self,
+        f: &AdminUserQuery,
+    ) -> Result<AdminUserList, TransportError> {
+        let mut u = self.url_segments(&["api", "admin", "users"])?;
+        {
+            let mut p = u.query_pairs_mut();
+            let mut add = |k: &str, v: &Option<String>| {
+                if let Some(v) = v.as_deref().filter(|v| !v.is_empty()) {
+                    p.append_pair(k, v);
+                }
+            };
+            add("q", &f.q);
+            add("homeInstance", &f.home_instance);
+            add("role", &f.role);
+            add("sort", &f.sort);
+            if let Some(n) = f.page {
+                p.append_pair("page", &n.to_string());
+            }
+            if let Some(n) = f.page_size {
+                p.append_pair("pageSize", &n.to_string());
+            }
+            if f.show_deleted {
+                p.append_pair("showDeleted", "true");
+            }
+        }
+        decode(self.get_value(u).await?)
+    }
+    /// `PATCH /api/admin/users/:id/role { isAdmin }`.
+    pub async fn set_user_admin(&self, id: &str, is_admin: bool) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "admin", "users", id, "role"])?;
+        self.send_url(
+            reqwest::Method::PATCH,
+            u,
+            Some(&serde_json::json!({ "isAdmin": is_admin })),
+        )
+        .await
+        .map(|_| ())
+    }
+    /// `POST /api/admin/users/:id/reset-password` → mot de passe temporaire (secret).
+    pub async fn reset_user_password(
+        &self,
+        id: &str,
+    ) -> Result<ResetPasswordResponse, TransportError> {
+        let u = self.url_segments(&["api", "admin", "users", id, "reset-password"])?;
+        decode(self.send_url::<()>(reqwest::Method::POST, u, None).await?)
+    }
+    /// `DELETE /api/admin/users/:id` (anonymise le compte). `400 user_owns_spaces` si
+    /// l'utilisateur possède des espaces : transférer d'abord.
+    pub async fn delete_admin_user(&self, id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "admin", "users", id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `POST /api/admin/invites` (201).
+    pub async fn create_invite_link(
+        &self,
+        req: &CreateInvite,
+    ) -> Result<InviteLinkSummary, TransportError> {
+        let u = self.url_segments(&["api", "admin", "invites"])?;
+        decode(self.send_url(reqwest::Method::POST, u, Some(req)).await?)
+    }
+    /// `GET /api/admin/invites?status=active|archived`.
+    pub async fn list_invite_links(
+        &self,
+        archived: bool,
+    ) -> Result<Vec<InviteLinkSummary>, TransportError> {
+        let mut u = self.url_segments(&["api", "admin", "invites"])?;
+        u.query_pairs_mut()
+            .append_pair("status", if archived { "archived" } else { "active" });
+        let v = self.get_value(u).await?;
+        decode(v.get("invites").cloned().unwrap_or(Value::Array(vec![])))
+    }
+    /// `PATCH /api/admin/invites/:id` (409 si révoquée : réactiver d'abord).
+    pub async fn update_invite_link(
+        &self,
+        id: &str,
+        req: &UpdateInvite,
+    ) -> Result<InviteLinkSummary, TransportError> {
+        let u = self.url_segments(&["api", "admin", "invites", id])?;
+        decode(self.send_url(reqwest::Method::PATCH, u, Some(req)).await?)
+    }
+    /// `POST /api/admin/invites/:id/revoke` (409 si déjà révoquée).
+    pub async fn revoke_invite_link(&self, id: &str) -> Result<InviteLinkSummary, TransportError> {
+        let u = self.url_segments(&["api", "admin", "invites", id, "revoke"])?;
+        let v = self.send_url::<()>(reqwest::Method::POST, u, None).await?;
+        decode(v.get("invite").cloned().unwrap_or(Value::Null))
+    }
+    /// `POST /api/admin/invites/:id/reinstate` (révoquée → nouveau jeton ; 409 si active).
+    pub async fn reinstate_invite_link(
+        &self,
+        id: &str,
+        req: &ReinstateInvite,
+    ) -> Result<ReinstateResult, TransportError> {
+        let u = self.url_segments(&["api", "admin", "invites", id, "reinstate"])?;
+        decode(self.send_url(reqwest::Method::POST, u, Some(req)).await?)
+    }
+    /// `DELETE /api/admin/invites/:id` (suppression définitive, avec ses utilisations).
+    pub async fn delete_invite_link(&self, id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "admin", "invites", id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `GET /api/admin/invites/:id/redemptions`.
+    pub async fn invite_redemptions(
+        &self,
+        id: &str,
+    ) -> Result<Vec<InviteRedemption>, TransportError> {
+        let u = self.url_segments(&["api", "admin", "invites", id, "redemptions"])?;
+        let v = self.get_value(u).await?;
+        decode(
+            v.get("redemptions")
+                .cloned()
+                .unwrap_or(Value::Array(vec![])),
+        )
+    }
+    /// `GET /api/federation/approval-requests` (file de pairage, `autoAcceptPeering = 0`).
+    pub async fn list_approval_requests(&self) -> Result<Vec<ApprovalRequest>, TransportError> {
+        let u = self.url_segments(&["api", "federation", "approval-requests"])?;
+        Ok(decode::<ApprovalRequestsResponse>(self.get_value(u).await?)?.requests)
+    }
+    /// `POST /api/federation/approval-requests/:id/approve`. Déclenche une poignée de main
+    /// serveur-à-serveur : peut être lent, jamais rejoué.
+    pub async fn approve_approval_request(
+        &self,
+        id: &str,
+    ) -> Result<ApproveResult, TransportError> {
+        let u = self.url_segments(&["api", "federation", "approval-requests", id, "approve"])?;
+        decode(self.send_url::<()>(reqwest::Method::POST, u, None).await?)
+    }
+    /// `POST /api/federation/approval-requests/:id/deny`.
+    pub async fn deny_approval_request(&self, id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "federation", "approval-requests", id, "deny"])?;
+        self.send_url::<()>(reqwest::Method::POST, u, None)
+            .await
+            .map(|_| ())
+    }
     /// Epoch (`instanceId`, UUID d'incarnation) annoncé par `/api/instance/info`.
     /// `None` si absent ou vide (serveur ancien) : jamais une erreur.
     pub async fn instance_epoch(&self) -> Result<Option<String>, TransportError> {
@@ -1203,6 +1364,247 @@ mod tests {
             .unwrap();
         // Écriture périmée : le serveur répond l'état courant, plus récent.
         assert_eq!(r.updated_at, 9);
+    }
+
+    fn invite_json(id: &str, status: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"token":"t","name":"n","status":status,"maxUses":null,"usedCount":0,"expiresAt":null,"revokedAt":null,"createdBy":"1","createdByUsername":"a","createdAt":1,"lastRedeemedAt":null,"url":"https://h/register?invite=t"})
+    }
+    #[tokio::test]
+    async fn instance_settings_get_and_patch() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/settings/instance"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(
+                    serde_json::json!({"instanceName":"N","registrationOpen":false}),
+                ),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/settings/instance"))
+            .and(body_json(serde_json::json!({"registrationOpen":true})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"instanceName":"N","registrationOpen":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(
+            c.get_instance_settings().await.unwrap().registration_open,
+            Some(false)
+        );
+        let mut p = serde_json::Map::new();
+        p.insert("registrationOpen".into(), true.into());
+        assert_eq!(
+            c.patch_instance_settings(&p)
+                .await
+                .unwrap()
+                .registration_open,
+            Some(true)
+        );
+    }
+    #[tokio::test]
+    async fn admin_users_routes() {
+        use wiremock::matchers::{body_json, query_param};
+        let s = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/api/admin/users")).and(query_param("q", "al")).and(query_param("pageSize", "20")).and(query_param("showDeleted", "true"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"users":[{"id":"1","username":"alice","isAdmin":false,"isDeleted":false,"createdAt":1}],"total":1,"page":1,"pageSize":20}))).expect(1).mount(&s).await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/admin/users/1/role"))
+            .and(body_json(serde_json::json!({"isAdmin":true})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/admin/users/1/reset-password"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"temporaryPassword":"pw"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/admin/users/1"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let q = AdminUserQuery {
+            q: Some("al".into()),
+            page_size: Some(20),
+            show_deleted: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            c.list_admin_users(&q).await.unwrap().users[0].username,
+            "alice"
+        );
+        c.set_user_admin("1", true).await.unwrap();
+        assert_eq!(
+            c.reset_user_password("1").await.unwrap().temporary_password,
+            "pw"
+        );
+        c.delete_admin_user("1").await.unwrap();
+        assert!(c.delete_admin_user("..").await.is_err());
+    }
+    #[tokio::test]
+    async fn admin_delete_user_owning_spaces_is_400() {
+        let s = MockServer::start().await;
+        Mock::given(method("DELETE")).and(path("/api/admin/users/1"))
+            .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({"error":"x","code":"user_owns_spaces","statusCode":400,"ownedSpaces":[{"id":"5","name":"S"}]}))).expect(1).mount(&s).await;
+        assert!(matches!(
+            client(&s).delete_admin_user("1").await,
+            Err(TransportError::Api { status: 400, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn invite_link_routes() {
+        use wiremock::matchers::{body_json, query_param};
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/admin/invites"))
+            .and(body_json(
+                serde_json::json!({"name":"n","maxUses":5,"expiresAt":null}),
+            ))
+            .respond_with(ResponseTemplate::new(201).set_body_json(invite_json("1", "active")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/admin/invites"))
+            .and(query_param("status", "archived"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"invites":[invite_json("2","revoked")]})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/admin/invites/1"))
+            .and(body_json(serde_json::json!({"maxUses":null})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(invite_json("1", "active")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/admin/invites/1/revoke"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"invite":invite_json("1","revoked")})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/admin/invites/1/reinstate"))
+            .and(body_json(serde_json::json!({})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"invite":invite_json("1","active"),"tokenRotated":true}),
+            ))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET")).and(path("/api/admin/invites/1/redemptions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"redemptions":[{"id":"9","userId":null,"registrantUsername":"bob","currentUsername":null,"isDeleted":true,"redeemedAt":3}]}))).expect(1).mount(&s).await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/admin/invites/1"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let made = c
+            .create_invite_link(&CreateInvite {
+                name: "n".into(),
+                max_uses: Some(5),
+                expires_at: None,
+            })
+            .await
+            .unwrap();
+        assert_eq!(made.status, "active");
+        assert_eq!(
+            c.list_invite_links(true).await.unwrap()[0].status,
+            "revoked"
+        );
+        c.update_invite_link(
+            "1",
+            &UpdateInvite {
+                max_uses: Some(None),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(c.revoke_invite_link("1").await.unwrap().status, "revoked");
+        assert!(
+            c.reinstate_invite_link("1", &ReinstateInvite::default())
+                .await
+                .unwrap()
+                .token_rotated
+        );
+        assert!(c.invite_redemptions("1").await.unwrap()[0].is_deleted);
+        c.delete_invite_link("1").await.unwrap();
+    }
+    #[tokio::test]
+    async fn approval_request_routes() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/api/federation/approval-requests"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"requests":[{"id":"1","direction":"inbound","origin":"https://a.example","requestedAt":1,"expiresAt":2}]}))).expect(1).mount(&s).await;
+        Mock::given(method("POST"))
+            .and(path("/api/federation/approval-requests/1/approve"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"success":true,"peerStatus":"awaiting_approval"}),
+            ))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/federation/approval-requests/1/deny"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(
+            c.list_approval_requests().await.unwrap()[0].origin,
+            "https://a.example"
+        );
+        assert_eq!(
+            c.approve_approval_request("1")
+                .await
+                .unwrap()
+                .peer_status
+                .as_deref(),
+            Some("awaiting_approval")
+        );
+        c.deny_approval_request("1").await.unwrap();
+    }
+    #[tokio::test]
+    async fn admin_writes_are_not_retried() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/federation/approval-requests/1/approve"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(client(&s).approve_approval_request("1").await.is_err());
     }
     fn msg(id: &str, content: &str) -> serde_json::Value {
         serde_json::json!({"id":id,"channelId":"10","userId":"7","content":content,"createdAt":1,

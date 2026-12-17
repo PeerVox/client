@@ -378,6 +378,11 @@ impl Stores {
             ServerEvent::FederationPeerResetDetected { origin } => self
                 .federation
                 .set_peer(origin, crate::instances::PeerNotice::ResetDetected),
+            ServerEvent::FederationApprovalRequestReceived { .. }
+            | ServerEvent::FederationPeersChanged => {
+                self.federation.mark_approvals_stale();
+                true
+            }
             ServerEvent::PeeringSubscriptionChanged => {
                 self.federation.mark_subscriptions_stale();
                 true
@@ -890,5 +895,13 @@ mod tests {
             json!({"type":"space_layout_updated","layout":[],"folders":[],"updatedAt":11})
         )));
         assert!(st.layout.get().items.is_empty());
+    }
+
+    #[test]
+    fn admin_events_mark_approvals_stale() {
+        let st = Stores::new();
+        assert!(!st.federation.approvals_stale());
+        assert!(st.apply_event(&ev(json!({"type":"federation_peers_changed"}))));
+        assert!(st.federation.approvals_stale());
     }
 }

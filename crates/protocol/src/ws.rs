@@ -328,6 +328,13 @@ pub enum ServerEvent {
         folders: Vec<crate::SpaceFolder>,
         updated_at: Option<i64>,
     },
+    /// `federation_approval_request_received` (types.ts:813, admins) : relire la file.
+    FederationApprovalRequestReceived {
+        origin: String,
+        instance_name: Option<String>,
+    },
+    /// `federation_peers_changed` (types.ts:811, admins) : relire pairs et file.
+    FederationPeersChanged,
     /// `embeds_resolved` (types.ts:806) : embeds résolus après coup d'un message d'espace.
     EmbedsResolved {
         message_id: String,
@@ -522,6 +529,11 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 folders: field(&v, "folders")?,
                 updated_at: opt(&v, "updatedAt"),
             }),
+            "federation_approval_request_received" => Ok(Self::FederationApprovalRequestReceived {
+                origin: field(&v, "origin")?,
+                instance_name: opt(&v, "instanceName"),
+            }),
+            "federation_peers_changed" => Ok(Self::FederationPeersChanged),
             "embeds_resolved" => Ok(Self::EmbedsResolved {
                 message_id: field(&v, "messageId")?,
                 channel_id: field(&v, "channelId")?,
@@ -1017,6 +1029,21 @@ mod tests {
                 updated_at: Some(5),
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn admin_federation_events() {
+        assert!(matches!(
+            ev(r#"{"type":"federation_approval_request_received","origin":"https://a.example"}"#),
+            ServerEvent::FederationApprovalRequestReceived {
+                instance_name: None,
+                ..
+            }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"federation_peers_changed"}"#),
+            ServerEvent::FederationPeersChanged
         ));
     }
 

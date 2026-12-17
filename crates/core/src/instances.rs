@@ -4,7 +4,9 @@
 //! un état client, synchronisé via le registre `/api/users/@me/federation-registry`, et la
 //! « fédération » visible du client se limite aux demandes de pairage (peering).
 use crate::origin::Origin;
-use bs_protocol::{PeeringNotification, PeeringSubscription, RegistryEntry, Snowflake};
+use bs_protocol::{
+    ApprovalRequest, PeeringNotification, PeeringSubscription, RegistryEntry, Snowflake,
+};
 use std::{
     collections::HashMap,
     sync::{Arc, RwLock},
@@ -355,6 +357,8 @@ pub enum PeerNotice {
 #[derive(Default)]
 struct FedInner {
     peers: HashMap<String, PeerNotice>,
+    approvals: Vec<ApprovalRequest>,
+    approvals_stale: bool,
     subscriptions: Vec<PeeringSubscription>,
     notifications: Vec<PeeringNotification>,
     subscriptions_stale: bool,
@@ -424,6 +428,28 @@ impl FederationStore {
     }
     pub fn peer(&self, origin: &str) -> Option<PeerNotice> {
         self.0.read().unwrap().peers.get(&key(origin)?).cloned()
+    }
+    /// File d'approbation de pairage (admin). Remplacer efface le drapeau « périmé ».
+    pub fn replace_approvals(&self, v: Vec<ApprovalRequest>) {
+        let mut g = self.0.write().unwrap();
+        g.approvals = v;
+        g.approvals_stale = false;
+    }
+    pub fn approvals(&self) -> Vec<ApprovalRequest> {
+        self.0.read().unwrap().approvals.clone()
+    }
+    /// Après approbation ou refus réussi.
+    pub fn remove_approval(&self, id: &str) -> bool {
+        let mut g = self.0.write().unwrap();
+        let n = g.approvals.len();
+        g.approvals.retain(|a| a.id != id);
+        g.approvals.len() != n
+    }
+    pub fn mark_approvals_stale(&self) {
+        self.0.write().unwrap().approvals_stale = true;
+    }
+    pub fn approvals_stale(&self) -> bool {
+        self.0.read().unwrap().approvals_stale
     }
     pub fn mark_subscriptions_stale(&self) {
         self.0.write().unwrap().subscriptions_stale = true;
@@ -613,6 +639,27 @@ mod tests {
         assert!(f.set_peer("https://p.example", PeerNotice::ResetDetected));
         assert_eq!(f.peer("https://p.example"), Some(PeerNotice::ResetDetected));
         assert!(!f.set_peer("", PeerNotice::Active));
+    }
+
+    #[test]
+    fn approval_queue() {
+        let f = FederationStore::new();
+        let a = |id: &str| ApprovalRequest {
+            id: id.into(),
+            direction: "inbound".into(),
+            origin: "https://a.example".into(),
+            instance_name: None,
+            requested_at: 1,
+            expires_at: 2,
+            subscribers: None,
+        };
+        f.mark_approvals_stale();
+        assert!(f.approvals_stale());
+        f.replace_approvals(vec![a("1"), a("2")]);
+        assert!(!f.approvals_stale());
+        assert!(f.remove_approval("1"));
+        assert!(!f.remove_approval("1"));
+        assert_eq!(f.approvals().len(), 1);
     }
 
     #[test]
