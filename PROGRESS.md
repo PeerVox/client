@@ -99,25 +99,26 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - **Sous-etape 2.2** (Invites) : ✅ commité — génération invite code, join par code, public join, join request, lister/décider join-requests, invite preview, parser invite, **19 tests invites PASS, 151 tests workspace PASS**.
 - **Sous-etape 2.3** (Membership) : ✅ commité — leave/kick, ban/unban, lister bans, **10 tests membership PASS, 161 tests workspace PASS**.
 - **Sous-etape 2.4** (Rôles) : ✅ commité — CRUD rôles, assignation, hiérarchie, overrides, **16 tests rôles PASS, 177 tests workspace PASS**.
-- **Sous-etape 2.5** (Uploads tus) : 🚧 à démarrer — upload resumable + service fichiers.
+- **Sous-etape 2.5** (Uploads tus) : ✅ commité — upload resumable + service fichiers + attachments messages + reprise upload, **17 tests uploads PASS, 194 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 2.5 (Uploads tus)
+- Claude (w3:p3) : idle — M2 terminé, prêt pour M3
 - Codex (w3:p4) : blocked — besoin déblocage interactif
 
 **Prochaines étapes** :
-1. Assigner sous-etape 2.5 (Uploads tus) à Claude
-2. Débloquer Codex ou assigner sous-etape 2.5 (Uploads tus) à Claude
-3. Paralléliser tâches indépendantes
-4. Attendre fins avec surveillance native Herdr
-5. Vérifier livrables (cargo test, cargo clippy)
-6. Committer et pousser
-7. Continuer jusqu'à fin M2
+1. Valider M2 (revue indépendante, commit final M2-VALIDATION)
+2. Passer à M3 (Voix/vidéo LiveKit)
+3. Débloquer Codex ou assigner tâches M3 à Claude
+4. Paralléliser tâches indépendantes
+5. Attendre fins avec surveillance native Herdr
+6. Vérifier livrables (cargo test, cargo clippy)
+7. Committer et pousser
+8. Continuer jusqu'à fin M3
 
 **Validation M2** :
-- Tous les tests workspace PASS
+- Tous les tests workspace PASS (194 tests)
 - Clippy sans nouveaux warnings
 - DM fonctionnel
 - Invites opérationnels
