@@ -11,6 +11,7 @@ pub mod ingest;
 pub mod instances;
 pub mod invite;
 pub mod jump;
+pub mod layout;
 pub mod message;
 pub mod notify;
 pub mod origin;
@@ -38,6 +39,7 @@ pub use instances::{
 };
 pub use invite::{parse_invite, Invite, InviteError};
 pub use jump::{jump_to_message, relative_position, JumpToMessage};
+pub use layout::{LwwOutcome, SpaceLayout, SpaceLayoutStore};
 pub use message::{Message, MessageStore};
 pub use notify::{
     is_alert_allowed, is_message_alert, mentions_user, AlertKind, ChannelPolicy, MessageAlertInput,

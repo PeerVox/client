@@ -26,6 +26,7 @@ pub struct Stores {
     pub presence: PresenceStore,
     pub notifications: NotificationStore,
     pub federation: crate::instances::FederationStore,
+    pub layout: crate::layout::SpaceLayoutStore,
 }
 
 fn sf(s: &str) -> Option<Snowflake> {
@@ -116,10 +117,24 @@ impl Stores {
             self.presence.set(me, st);
         }
         self.ingest_ready_voice(ready);
+        let _ = self.ingest_ready_layout(ready);
         self.ingest_ready_calls(ready);
         skipped
     }
 
+    /// `spaceLayout` / `folders` / `layoutUpdatedAt` du ready, en LWW (jamais effacés par un
+    /// ready : un ready plus ancien rend `Stale`, l'appelant repousse le layout local vers
+    /// cette instance). `None` si le ready ne porte pas de disposition (`spaceLayout: null`).
+    pub fn ingest_ready_layout(&self, ready: &Ready) -> Option<crate::layout::LwwOutcome> {
+        let items = serde_json::from_value(ready.extra.get("spaceLayout")?.clone()).ok()?;
+        let folders = ready
+            .extra
+            .get("folders")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        let ts = ready.extra.get("layoutUpdatedAt").and_then(|v| v.as_i64());
+        Some(self.layout.apply(items, folders, ts))
+    }
     fn ingest_ready_voice(&self, ready: &Ready) {
         let get = |k: &str| ready.extra.get(k).cloned().unwrap_or_default();
         self.voice.replace_all(
@@ -336,6 +351,15 @@ impl Stores {
                 }
                 _ => false,
             },
+            ServerEvent::SpaceLayoutUpdated {
+                layout,
+                folders,
+                updated_at,
+            } => {
+                self.layout
+                    .apply(layout.clone(), folders.clone(), *updated_at)
+                    == crate::layout::LwwOutcome::Accepted
+            }
             ServerEvent::FederationPeerActive { peer_origin } => self
                 .federation
                 .set_peer(peer_origin, crate::instances::PeerNotice::Active),
@@ -838,5 +862,33 @@ mod tests {
                 code: Some("auth_failures".into())
             })
         );
+    }
+
+    #[test]
+    fn layout_from_ready_and_event_follow_lww() {
+        let st = Stores::new();
+        let r =
+            ready(json!({"spaceLayout":[{"t":"s","id":"1"}],"folders":[],"layoutUpdatedAt":10}));
+        assert_eq!(
+            st.ingest_ready_layout(&r),
+            Some(crate::layout::LwwOutcome::Accepted)
+        );
+        let old = ready(json!({"spaceLayout":[],"layoutUpdatedAt":3}));
+        assert_eq!(
+            st.ingest_ready_layout(&old),
+            Some(crate::layout::LwwOutcome::Stale)
+        );
+        assert_eq!(st.layout.get().items.len(), 1);
+        assert_eq!(
+            st.ingest_ready_layout(&ready(json!({"spaceLayout":null}))),
+            None
+        );
+        assert!(!st.apply_event(&ev(
+            json!({"type":"space_layout_updated","layout":[],"folders":[],"updatedAt":9})
+        )));
+        assert!(st.apply_event(&ev(
+            json!({"type":"space_layout_updated","layout":[],"folders":[],"updatedAt":11})
+        )));
+        assert!(st.layout.get().items.is_empty());
     }
 }

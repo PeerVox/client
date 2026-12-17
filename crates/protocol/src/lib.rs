@@ -4,6 +4,7 @@ pub mod chat;
 pub mod dm;
 pub mod embed;
 pub mod error;
+pub mod explore;
 pub mod federation;
 pub mod invite;
 pub mod livekit;
@@ -30,6 +31,10 @@ pub use dm::{
 };
 pub use embed::EmbedWire;
 pub use error::{ApiErrorBody, ErrorCode};
+pub use explore::{
+    DirectoryEntry, DirectoryFeed, ExploreResponse, ExploreSpace, FolderInput, SpaceFolder,
+    SpaceLayoutItem, SpaceLayoutPut, SpaceLayoutResponse,
+};
 pub use federation::{
     PeeringNotification, PeeringNotificationsResponse, PeeringSubscription,
     PeeringSubscriptionsResponse, RegistryEntry, RegistryPut, RegistryResponse,

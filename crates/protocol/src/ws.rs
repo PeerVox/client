@@ -321,6 +321,13 @@ pub enum ServerEvent {
     FederationPeerResetDetected {
         origin: String,
     },
+    /// `space_layout_updated` (types.ts:800) : disposition modifiée depuis un autre onglet.
+    /// `updated_at` absent = 0 (comparaison LWW).
+    SpaceLayoutUpdated {
+        layout: Vec<crate::SpaceLayoutItem>,
+        folders: Vec<crate::SpaceFolder>,
+        updated_at: Option<i64>,
+    },
     /// `embeds_resolved` (types.ts:806) : embeds résolus après coup d'un message d'espace.
     EmbedsResolved {
         message_id: String,
@@ -509,6 +516,11 @@ impl<'de> Deserialize<'de> for ServerEvent {
             }),
             "federation_peer_reset_detected" => Ok(Self::FederationPeerResetDetected {
                 origin: field(&v, "origin")?,
+            }),
+            "space_layout_updated" => Ok(Self::SpaceLayoutUpdated {
+                layout: field(&v, "layout")?,
+                folders: field(&v, "folders")?,
+                updated_at: opt(&v, "updatedAt"),
             }),
             "embeds_resolved" => Ok(Self::EmbedsResolved {
                 message_id: field(&v, "messageId")?,
@@ -990,6 +1002,21 @@ mod tests {
         assert!(matches!(
             ev(r#"{"type":"federation_peer_reset_detected","origin":"https://p.example"}"#),
             ServerEvent::FederationPeerResetDetected { origin } if origin == "https://p.example"
+        ));
+    }
+
+    #[test]
+    fn space_layout_updated_event() {
+        assert!(matches!(
+            ev(r#"{"type":"space_layout_updated","layout":[{"t":"s","id":"1"}],"folders":[]}"#),
+            ServerEvent::SpaceLayoutUpdated { layout, updated_at: None, .. } if layout.len() == 1
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"space_layout_updated","layout":[],"folders":[],"updatedAt":5}"#),
+            ServerEvent::SpaceLayoutUpdated {
+                updated_at: Some(5),
+                ..
+            }
         ));
     }
 

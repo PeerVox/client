@@ -2,16 +2,17 @@ use crate::error::TransportError;
 use bs_protocol::{
     ApiErrorBody, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelSearchResponse,
     ChannelWire, ChosenStatus, CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest,
-    CreateMessageRequest, CreateRoleRequest, DiscoverResponse, DmChannelWire, DmMessageWire,
-    DmSearchResponse, FriendDecision, FriendDecisionBody, FriendRequestWire, FriendWire,
-    InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
-    JoinRequestsResponse, JoinSpaceRequest, LiveKitTarget, LiveKitTokenResponse, LoginRequest,
-    MessageWithUser, MutualsResponse, NotificationSettingWire, NotificationSettingsResponse,
-    OverridePutBody, OverridePutResponse, OverrideTarget, OverrideWire, PeeringNotification,
-    PeeringNotificationsResponse, PeeringSubscription, PeeringSubscriptionsResponse,
-    RegisterRequest, RegistryEntry, RegistryPut, RegistryResponse, RequestJoinBody, RoleWire,
-    SearchFilters, Secret, SendFriendRequest, SendFriendResponse, SpaceWire, StatusPatch,
-    UpdateMessageRequest, UpdateNotificationSetting, UpdateRoleRequest,
+    CreateMessageRequest, CreateRoleRequest, DirectoryEntry, DirectoryFeed, DiscoverResponse,
+    DmChannelWire, DmMessageWire, DmSearchResponse, ExploreResponse, FolderInput, FriendDecision,
+    FriendDecisionBody, FriendRequestWire, FriendWire, InviteCodeResponse, InvitePreview,
+    JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest,
+    LiveKitTarget, LiveKitTokenResponse, LoginRequest, MessageWithUser, MutualsResponse,
+    NotificationSettingWire, NotificationSettingsResponse, OverridePutBody, OverridePutResponse,
+    OverrideTarget, OverrideWire, PeeringNotification, PeeringNotificationsResponse,
+    PeeringSubscription, PeeringSubscriptionsResponse, RegisterRequest, RegistryEntry, RegistryPut,
+    RegistryResponse, RequestJoinBody, RoleWire, SearchFilters, Secret, SendFriendRequest,
+    SendFriendResponse, SpaceLayoutItem, SpaceLayoutPut, SpaceLayoutResponse, SpaceWire,
+    StatusPatch, UpdateMessageRequest, UpdateNotificationSetting, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -885,6 +886,53 @@ impl HttpClient {
         )
         .map_err(|e| TransportError::Decode(e.to_string()))
     }
+    /// `GET /api/spaces/explore?q&limit&offset` (limite serveur 1–100, décalage ≥ 0 : bornés,
+    /// non refusés).
+    pub async fn explore_spaces(
+        &self,
+        q: &str,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<ExploreResponse, TransportError> {
+        let mut u = self.url_segments(&["api", "spaces", "explore"])?;
+        paged_query(&mut u, q, limit, offset);
+        decode(self.get_value(u).await?)
+    }
+    /// `GET /api/directory?q&limit&offset` : espaces d'autres instances via le hub.
+    /// `404 directory_disabled` / `502 directory_unreachable` arrivent en `TransportError::Api`.
+    pub async fn directory_spaces(
+        &self,
+        q: &str,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<Vec<DirectoryEntry>, TransportError> {
+        let mut u = self.url_segments(&["api", "directory"])?;
+        paged_query(&mut u, q, limit, offset);
+        Ok(decode::<DirectoryFeed>(self.get_value(u).await?)?.spaces)
+    }
+    /// `PUT /api/users/@me/space-layout`. Garde LWW côté serveur : si `updated_at` est plus
+    /// ancien que l'état stocké, la réponse est l'état courant (HTTP 200, `updatedAt`
+    /// supérieur) et rien n'est écrit : comparer `updated_at` de la réponse. Jamais rejoué.
+    pub async fn put_space_layout(
+        &self,
+        items: &[SpaceLayoutItem],
+        folders: &std::collections::BTreeMap<String, FolderInput>,
+        updated_at: i64,
+    ) -> Result<SpaceLayoutResponse, TransportError> {
+        let u = self.url_segments(&["api", "users", "@me", "space-layout"])?;
+        let v = self
+            .send_url(
+                reqwest::Method::PUT,
+                u,
+                Some(&SpaceLayoutPut {
+                    items,
+                    folders,
+                    updated_at,
+                }),
+            )
+            .await?;
+        decode(v)
+    }
     /// Epoch (`instanceId`, UUID d'incarnation) annoncé par `/api/instance/info`.
     /// `None` si absent ou vide (serveur ancien) : jamais une erreur.
     pub async fn instance_epoch(&self) -> Result<Option<String>, TransportError> {
@@ -907,6 +955,18 @@ impl HttpClient {
         }
         let r = q.send().await.map_err(map_reqwest)?;
         read_response(r).await
+    }
+}
+fn paged_query(u: &mut Url, q: &str, limit: Option<u32>, offset: Option<u32>) {
+    let mut p = u.query_pairs_mut();
+    if !q.is_empty() {
+        p.append_pair("q", q);
+    }
+    if let Some(l) = limit {
+        p.append_pair("limit", &l.to_string());
+    }
+    if let Some(o) = offset {
+        p.append_pair("offset", &o.to_string());
     }
 }
 fn around_pairs(message_id: &str, limit: Option<u32>) -> Vec<(&'static str, String)> {
@@ -1071,6 +1131,65 @@ mod tests {
             .mount(&s2)
             .await;
         assert_eq!(client(&s2).instance_epoch().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn explore_and_directory_queries() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/api/spaces/explore")).and(query_param("q", "a b")).and(query_param("limit", "20")).and(query_param("offset", "40"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"spaces":[{"id":"1","name":"S"}],"total":1,"totalAll":1,"discoveryEnabled":true}))).expect(1).mount(&s).await;
+        Mock::given(method("GET")).and(path("/api/directory"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"schema":1,"spaces":[{"origin":"https://o.example","id":"2","name":"N"}]}))).expect(1).mount(&s).await;
+        let c = client(&s);
+        let r = c.explore_spaces("a b", Some(20), Some(40)).await.unwrap();
+        assert_eq!(r.spaces[0].name, "S");
+        assert_eq!(
+            c.directory_spaces("", None, None).await.unwrap()[0].origin,
+            "https://o.example"
+        );
+    }
+    #[tokio::test]
+    async fn directory_disabled_is_api_error() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/directory"))
+            .respond_with(
+                ResponseTemplate::new(404)
+                    .set_body_json(serde_json::json!({"error":"directory_disabled"})),
+            )
+            .mount(&s)
+            .await;
+        assert!(matches!(
+            client(&s).directory_spaces("", None, None).await,
+            Err(TransportError::Api { status: 404, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn put_space_layout_body_and_stale_answer() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/api/users/@me/space-layout"))
+            .and(body_json(
+                serde_json::json!({"items":[{"t":"s","id":"1"}],"folders":{},"updatedAt":5}),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"items":[{"t":"s","id":"2"}],"folders":[],"updatedAt":9}),
+            ))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let r = client(&s)
+            .put_space_layout(
+                &[SpaceLayoutItem::Space { id: "1".into() }],
+                &Default::default(),
+                5,
+            )
+            .await
+            .unwrap();
+        // Écriture périmée : le serveur répond l'état courant, plus récent.
+        assert_eq!(r.updated_at, 9);
     }
     fn msg(id: &str, content: &str) -> serde_json::Value {
         serde_json::json!({"id":id,"channelId":"10","userId":"7","content":content,"createdAt":1,
