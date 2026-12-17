@@ -37,4 +37,6 @@ pub use role::{
 pub use secret::Secret;
 pub use snowflake::Snowflake;
 pub use user::{ReplicatedInstance, User};
-pub use ws::{ClientEvent, ClientKind, Ready, ServerEvent, WsError};
+pub use ws::{
+    ClientEvent, ClientKind, Ready, ServerEvent, SpaceVoiceFlags, VoiceAction, VoiceFlags, WsError,
+};

@@ -41,6 +41,73 @@ pub enum ClientEvent {
         channel_id: String,
         message_id: String,
     },
+    /// `voice_join` (types.ts:702) : le serveur vérifie `CONNECT`, une room par utilisateur.
+    #[serde(rename_all = "camelCase")]
+    VoiceJoin {
+        channel_id: String,
+    },
+    /// `voice_leave` (types.ts:703).
+    VoiceLeave,
+    /// `voice_status` (types.ts:716) : le serveur force mute/deafen si restriction d'espace.
+    #[serde(rename_all = "camelCase")]
+    VoiceStatus {
+        is_muted: bool,
+        is_deafened: bool,
+        is_camera_on: bool,
+        is_screen_sharing: bool,
+    },
+    /// `voice_space_mute` (types.ts:717) : `MUTE_MEMBERS` + hiérarchie.
+    #[serde(rename_all = "camelCase")]
+    VoiceSpaceMute {
+        user_id: String,
+        muted: bool,
+    },
+    /// `voice_space_deafen` (types.ts:718) : `DEAFEN_MEMBERS` + hiérarchie.
+    #[serde(rename_all = "camelCase")]
+    VoiceSpaceDeafen {
+        user_id: String,
+        deafened: bool,
+    },
+    /// `voice_move` (types.ts:719) : `MOVE_MEMBERS` + hiérarchie, salon vocal du même espace.
+    #[serde(rename_all = "camelCase")]
+    VoiceMove {
+        user_id: String,
+        target_channel_id: String,
+    },
+    /// `voice_disconnect` (types.ts:720) : `DISCONNECT_MEMBERS` + hiérarchie.
+    #[serde(rename_all = "camelCase")]
+    VoiceDisconnect {
+        user_id: String,
+    },
+}
+/// Indicateurs d'un participant vocal (`voice_status_update`, `ready.voiceUserStates`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceFlags {
+    #[serde(default)]
+    pub is_muted: bool,
+    #[serde(default)]
+    pub is_deafened: bool,
+    #[serde(default)]
+    pub is_camera_on: bool,
+    #[serde(default)]
+    pub is_screen_sharing: bool,
+}
+/// Restrictions d'espace d'un utilisateur (`ready.spaceVoiceStates`, `space_voice_state`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceVoiceFlags {
+    #[serde(default)]
+    pub space_muted: bool,
+    #[serde(default)]
+    pub space_deafened: bool,
+    #[serde(default)]
+    pub permission_muted: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VoiceAction {
+    Join,
+    Leave,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +168,58 @@ pub enum ServerEvent {
         channel_id: String,
         message_id: String,
     },
+    /// `voice_state_update` (types.ts:746). `elapsed_seconds` : durée d'occupation du salon.
+    VoiceStateUpdate {
+        channel_id: String,
+        user_id: String,
+        action: VoiceAction,
+        elapsed_seconds: Option<u64>,
+    },
+    /// `voice_status_update` (types.ts:770) : état effectif (restrictions serveur appliquées).
+    VoiceStatusUpdate {
+        user_id: String,
+        channel_id: String,
+        flags: VoiceFlags,
+    },
+    /// `voice_space_muted` (types.ts:789).
+    VoiceSpaceMuted {
+        user_id: String,
+        channel_id: String,
+        space_id: String,
+        muted: bool,
+    },
+    /// `voice_space_deafened` (types.ts:790).
+    VoiceSpaceDeafened {
+        user_id: String,
+        channel_id: String,
+        space_id: String,
+        deafened: bool,
+    },
+    /// `voice_permission_muted` (types.ts:791) : perte de `SPEAK`.
+    VoicePermissionMuted {
+        user_id: String,
+        space_id: String,
+        muted: bool,
+    },
+    /// `voice_moved` (types.ts:792) : reconnexion LiveKit au nouveau salon.
+    VoiceMoved {
+        user_id: String,
+        old_channel_id: String,
+        new_channel_id: String,
+    },
+    /// `voice_disconnected` (types.ts:793) : `reason` = `displaced` | `session_closed` | `rejected`.
+    VoiceDisconnected {
+        user_id: String,
+        channel_id: String,
+        reason: Option<String>,
+    },
+    /// `space_voice_state` (types.ts:771) : instantané de la voix d'un espace.
+    SpaceVoiceState {
+        space_id: String,
+        voice_states: BTreeMap<String, Vec<String>>,
+        user_states: BTreeMap<String, VoiceFlags>,
+        space_flags: BTreeMap<String, SpaceVoiceFlags>,
+    },
     Unknown,
 }
 impl<'de> Deserialize<'de> for ServerEvent {
@@ -141,9 +260,61 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 channel_id: field(&v, "channelId")?,
                 message_id: field(&v, "messageId")?,
             }),
+            "voice_state_update" => Ok(Self::VoiceStateUpdate {
+                channel_id: field(&v, "channelId")?,
+                user_id: field(&v, "userId")?,
+                action: match v.get("action").and_then(Value::as_str) {
+                    Some("join") => VoiceAction::Join,
+                    Some("leave") => VoiceAction::Leave,
+                    _ => return Err(serde::de::Error::custom("action vocale inconnue")),
+                },
+                elapsed_seconds: opt(&v, "channelElapsedSeconds"),
+            }),
+            "voice_status_update" => Ok(Self::VoiceStatusUpdate {
+                user_id: field(&v, "userId")?,
+                channel_id: field(&v, "channelId")?,
+                flags: serde_json::from_value(v.clone()).map_err(serde::de::Error::custom)?,
+            }),
+            "voice_space_muted" => Ok(Self::VoiceSpaceMuted {
+                user_id: field(&v, "userId")?,
+                channel_id: field(&v, "channelId")?,
+                space_id: field(&v, "spaceId")?,
+                muted: field(&v, "muted")?,
+            }),
+            "voice_space_deafened" => Ok(Self::VoiceSpaceDeafened {
+                user_id: field(&v, "userId")?,
+                channel_id: field(&v, "channelId")?,
+                space_id: field(&v, "spaceId")?,
+                deafened: field(&v, "deafened")?,
+            }),
+            "voice_permission_muted" => Ok(Self::VoicePermissionMuted {
+                user_id: field(&v, "userId")?,
+                space_id: field(&v, "spaceId")?,
+                muted: field(&v, "muted")?,
+            }),
+            "voice_moved" => Ok(Self::VoiceMoved {
+                user_id: field(&v, "userId")?,
+                old_channel_id: field(&v, "oldChannelId")?,
+                new_channel_id: field(&v, "newChannelId")?,
+            }),
+            "voice_disconnected" => Ok(Self::VoiceDisconnected {
+                user_id: field(&v, "userId")?,
+                channel_id: field(&v, "channelId")?,
+                reason: opt(&v, "reason"),
+            }),
+            "space_voice_state" => Ok(Self::SpaceVoiceState {
+                space_id: field(&v, "spaceId")?,
+                voice_states: field(&v, "voiceStates")?,
+                user_states: field(&v, "voiceUserStates")?,
+                space_flags: field(&v, "spaceVoiceStates")?,
+            }),
             _ => Ok(Self::Unknown),
         }
     }
+}
+fn opt<T: serde::de::DeserializeOwned>(v: &Value, key: &str) -> Option<T> {
+    v.get(key)
+        .and_then(|f| serde_json::from_value(f.clone()).ok())
 }
 fn field<T: serde::de::DeserializeOwned, E: serde::de::Error>(
     v: &Value,
@@ -281,6 +452,116 @@ mod tests {
         assert!(matches!(
             ev(r#"{"type":"reaction_removed","messageId":"5","userId":"7","emoji":"👍"}"#),
             ServerEvent::ReactionRemoved { emoji, .. } if emoji == "👍"
+        ));
+    }
+
+    #[test]
+    fn voice_client_event_shapes() {
+        let j = |e| serde_json::to_string(&e).unwrap();
+        assert_eq!(
+            j(ClientEvent::VoiceJoin {
+                channel_id: "5".into()
+            }),
+            r#"{"type":"voice_join","channelId":"5"}"#
+        );
+        assert_eq!(j(ClientEvent::VoiceLeave), r#"{"type":"voice_leave"}"#);
+        assert_eq!(
+            j(ClientEvent::VoiceStatus {
+                is_muted: true,
+                is_deafened: false,
+                is_camera_on: false,
+                is_screen_sharing: true
+            }),
+            r#"{"type":"voice_status","isMuted":true,"isDeafened":false,"isCameraOn":false,"isScreenSharing":true}"#
+        );
+        assert_eq!(
+            j(ClientEvent::VoiceSpaceMute {
+                user_id: "7".into(),
+                muted: true
+            }),
+            r#"{"type":"voice_space_mute","userId":"7","muted":true}"#
+        );
+        assert_eq!(
+            j(ClientEvent::VoiceSpaceDeafen {
+                user_id: "7".into(),
+                deafened: false
+            }),
+            r#"{"type":"voice_space_deafen","userId":"7","deafened":false}"#
+        );
+        assert_eq!(
+            j(ClientEvent::VoiceMove {
+                user_id: "7".into(),
+                target_channel_id: "9".into()
+            }),
+            r#"{"type":"voice_move","userId":"7","targetChannelId":"9"}"#
+        );
+        assert_eq!(
+            j(ClientEvent::VoiceDisconnect {
+                user_id: "7".into()
+            }),
+            r#"{"type":"voice_disconnect","userId":"7"}"#
+        );
+    }
+    #[test]
+    fn voice_server_events_parse() {
+        assert!(matches!(
+            ev(
+                r#"{"type":"voice_state_update","channelId":"5","userId":"7","action":"join","channelElapsedSeconds":12}"#
+            ),
+            ServerEvent::VoiceStateUpdate {
+                action: VoiceAction::Join,
+                elapsed_seconds: Some(12),
+                ..
+            }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"voice_state_update","channelId":"5","userId":"7","action":"leave"}"#),
+            ServerEvent::VoiceStateUpdate {
+                action: VoiceAction::Leave,
+                elapsed_seconds: None,
+                ..
+            }
+        ));
+        assert!(serde_json::from_str::<ServerEvent>(
+            r#"{"type":"voice_state_update","channelId":"5","userId":"7","action":"x"}"#
+        )
+        .is_err());
+        assert!(matches!(
+            ev(r#"{"type":"voice_status_update","userId":"7","channelId":"5","isMuted":true,"isDeafened":false,"isCameraOn":true,"isScreenSharing":false}"#),
+            ServerEvent::VoiceStatusUpdate { flags, .. } if flags.is_muted && flags.is_camera_on && !flags.is_deafened
+        ));
+        assert!(matches!(
+            ev(
+                r#"{"type":"voice_space_muted","userId":"7","channelId":"5","spaceId":"1","muted":true}"#
+            ),
+            ServerEvent::VoiceSpaceMuted { muted: true, .. }
+        ));
+        assert!(matches!(
+            ev(
+                r#"{"type":"voice_space_deafened","userId":"7","channelId":"5","spaceId":"1","deafened":true}"#
+            ),
+            ServerEvent::VoiceSpaceDeafened { deafened: true, .. }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"voice_permission_muted","userId":"7","spaceId":"1","muted":true}"#),
+            ServerEvent::VoicePermissionMuted { muted: true, .. }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"voice_moved","userId":"7","oldChannelId":"5","newChannelId":"6"}"#),
+            ServerEvent::VoiceMoved { new_channel_id, .. } if new_channel_id == "6"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"voice_disconnected","userId":"7","channelId":"5","reason":"displaced"}"#),
+            ServerEvent::VoiceDisconnected { reason: Some(r), .. } if r == "displaced"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"voice_disconnected","userId":"7","channelId":"5"}"#),
+            ServerEvent::VoiceDisconnected { reason: None, .. }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"space_voice_state","spaceId":"1","voiceStates":{"5":["7"]},"voiceChannelElapsedSeconds":{},"voiceUserStates":{"7":{"isMuted":true,"isDeafened":false,"isCameraOn":false,"isScreenSharing":false}},"spaceVoiceStates":{"1:7":{"spaceMuted":true,"spaceDeafened":false,"permissionMuted":false}}}"#),
+            ServerEvent::SpaceVoiceState { voice_states, user_states, space_flags, .. }
+                if voice_states["5"] == ["7"] && user_states["7"].is_muted && space_flags["1:7"].space_muted
         ));
     }
 }

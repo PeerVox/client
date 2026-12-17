@@ -1,9 +1,11 @@
 //! Alimentation des stores depuis `ready` et les événements WS.
 use crate::{
     Channel, ChannelKind, ChannelStore, Message, MessageStore, Space, SpaceStore, UnreadStore,
+    VoiceStore,
 };
 use bs_protocol::{
     ChannelWire, MessageWithUser, PermissionBits, Ready, ServerEvent, Snowflake, SpaceWire,
+    VoiceAction,
 };
 use std::collections::BTreeMap;
 
@@ -14,6 +16,7 @@ pub struct Stores {
     pub channels: ChannelStore,
     pub messages: MessageStore,
     pub unread: UnreadStore,
+    pub voice: VoiceStore,
 }
 
 fn sf(s: &str) -> Option<Snowflake> {
@@ -96,7 +99,17 @@ impl Stores {
             .and_then(|v| serde_json::from_value::<BTreeMap<String, u32>>(v.clone()).ok())
             .unwrap_or_default();
         self.unread.replace(counts(&unread));
+        self.ingest_ready_voice(ready);
         skipped
+    }
+
+    fn ingest_ready_voice(&self, ready: &Ready) {
+        let get = |k: &str| ready.extra.get(k).cloned().unwrap_or_default();
+        self.voice.replace_all(
+            &serde_json::from_value(get("voiceStates")).unwrap_or_default(),
+            &serde_json::from_value(get("voiceUserStates")).unwrap_or_default(),
+            &serde_json::from_value(get("spaceVoiceStates")).unwrap_or_default(),
+        );
     }
 
     /// Applique un événement ; `true` si un store a changé.
@@ -136,6 +149,102 @@ impl Stores {
                 }
                 None => false,
             },
+            ServerEvent::VoiceStateUpdate {
+                channel_id,
+                user_id,
+                action,
+                ..
+            } => match (sf(channel_id), sf(user_id)) {
+                (Some(c), Some(u)) => match action {
+                    VoiceAction::Join => {
+                        self.voice.join(u, c);
+                        true
+                    }
+                    VoiceAction::Leave => self.voice.leave(u, c),
+                },
+                _ => false,
+            },
+            ServerEvent::VoiceStatusUpdate {
+                user_id,
+                channel_id,
+                flags,
+            } => match (sf(user_id), sf(channel_id)) {
+                (Some(u), Some(c)) => {
+                    self.voice.set_flags(u, c, *flags);
+                    true
+                }
+                _ => false,
+            },
+            ServerEvent::VoiceSpaceMuted {
+                user_id,
+                space_id,
+                muted,
+                ..
+            } => self.restrict(space_id, user_id, |r| r.space_muted = *muted),
+            ServerEvent::VoiceSpaceDeafened {
+                user_id,
+                space_id,
+                deafened,
+                ..
+            } => self.restrict(space_id, user_id, |r| r.space_deafened = *deafened),
+            ServerEvent::VoicePermissionMuted {
+                user_id,
+                space_id,
+                muted,
+            } => self.restrict(space_id, user_id, |r| r.permission_muted = *muted),
+            ServerEvent::VoiceMoved {
+                user_id,
+                new_channel_id,
+                ..
+            } => match (sf(user_id), sf(new_channel_id)) {
+                (Some(u), Some(c)) => {
+                    self.voice.join(u, c);
+                    true
+                }
+                _ => false,
+            },
+            ServerEvent::VoiceDisconnected {
+                user_id,
+                channel_id,
+                ..
+            } => match (sf(user_id), sf(channel_id)) {
+                (Some(u), Some(c)) => self.voice.leave(u, c),
+                _ => false,
+            },
+            ServerEvent::SpaceVoiceState {
+                space_id,
+                voice_states,
+                user_states,
+                space_flags,
+            } => match sf(space_id) {
+                Some(sp) => {
+                    let chans: Vec<_> = self
+                        .channels
+                        .list_by_space(sp)
+                        .into_iter()
+                        .map(|c| c.id)
+                        .collect();
+                    self.voice
+                        .replace_space(sp, &chans, voice_states, user_states, space_flags);
+                    true
+                }
+                None => false,
+            },
+            _ => false,
+        }
+    }
+
+    fn restrict(
+        &self,
+        space: &str,
+        user: &str,
+        f: impl FnOnce(&mut crate::voice::Restrictions),
+    ) -> bool {
+        match (sf(space), sf(user)) {
+            (Some(s), Some(u)) => {
+                self.voice.update_restrictions(s, u, f);
+                true
+            }
             _ => false,
         }
     }
@@ -247,5 +356,77 @@ mod tests {
             json!({"type":"channel_ack","channelId":"10","messageId":"5"}),
         ));
         assert!(!st.unread.is_unread(sfn(10)) && st.unread.is_unread(sfn(11)));
+    }
+
+    #[test]
+    fn ready_fills_voice_state() {
+        let st = Stores::new();
+        st.ingest_ready(&ready(json!({
+            "voiceStates":{"11":["7","8"]},
+            "voiceUserStates":{"7":{"isMuted":true,"isDeafened":false,"isCameraOn":false,"isScreenSharing":false}},
+            "spaceVoiceStates":{"1:8":{"spaceMuted":false,"spaceDeafened":true,"permissionMuted":false}}
+        })));
+        assert_eq!(st.voice.channel_users(sfn(11)).len(), 2);
+        assert!(st.voice.get(sfn(7)).unwrap().muted);
+        assert!(st.voice.restrictions(sfn(1), sfn(8)).space_deafened);
+        // Un nouveau ready remplace l'état.
+        st.ingest_ready(&ready(json!({})));
+        assert!(st.voice.get(sfn(7)).is_none());
+    }
+
+    #[test]
+    fn voice_events_drive_the_store() {
+        let st = Stores::new();
+        assert!(st.apply_event(&ev(
+            json!({"type":"voice_state_update","channelId":"11","userId":"7","action":"join"})
+        )));
+        assert!(st.apply_event(&ev(json!({"type":"voice_status_update","userId":"7","channelId":"11","isMuted":true,"isDeafened":true,"isCameraOn":false,"isScreenSharing":false}))));
+        let v = st.voice.get(sfn(7)).unwrap();
+        assert!(v.muted && v.deafened);
+        assert!(st.apply_event(&ev(json!({"type":"voice_space_muted","userId":"7","channelId":"11","spaceId":"1","muted":true}))));
+        assert!(st.apply_event(&ev(json!({"type":"voice_space_deafened","userId":"7","channelId":"11","spaceId":"1","deafened":true}))));
+        assert!(st.apply_event(&ev(
+            json!({"type":"voice_permission_muted","userId":"7","spaceId":"1","muted":true})
+        )));
+        let r = st.voice.restrictions(sfn(1), sfn(7));
+        assert!(r.space_muted && r.space_deafened && r.permission_muted);
+        st.apply_event(&ev(json!({"type":"voice_space_muted","userId":"7","channelId":"11","spaceId":"1","muted":false})));
+        assert!(!st.voice.restrictions(sfn(1), sfn(7)).space_muted);
+        // Déplacement : leave ancien, join nouveau, voice_moved.
+        st.apply_event(&ev(
+            json!({"type":"voice_state_update","channelId":"11","userId":"7","action":"leave"}),
+        ));
+        st.apply_event(&ev(
+            json!({"type":"voice_state_update","channelId":"12","userId":"7","action":"join"}),
+        ));
+        assert!(st.apply_event(&ev(
+            json!({"type":"voice_moved","userId":"7","oldChannelId":"11","newChannelId":"12"})
+        )));
+        assert_eq!(st.voice.get(sfn(7)).unwrap().channel_id, sfn(12));
+        // Déconnexion forcée.
+        assert!(st.apply_event(&ev(
+            json!({"type":"voice_disconnected","userId":"7","channelId":"12"})
+        )));
+        assert!(st.voice.get(sfn(7)).is_none());
+        // Leave tardif / inconnu : aucun changement.
+        assert!(!st.apply_event(&ev(
+            json!({"type":"voice_state_update","channelId":"12","userId":"7","action":"leave"})
+        )));
+        assert!(!st.apply_event(&ev(
+            json!({"type":"voice_state_update","channelId":"x","userId":"7","action":"join"})
+        )));
+    }
+
+    #[test]
+    fn space_voice_state_replaces_only_that_space() {
+        let st = Stores::new();
+        st.ingest_ready(&ready(json!({"spaces":[
+            {"id":"1","name":"S","ownerId":"2","createdAt":5,"channels":[{"id":"11","spaceId":"1","name":"v","type":"voice"}]},
+            {"id":"3","name":"T","ownerId":"2","createdAt":5,"channels":[{"id":"31","spaceId":"3","name":"v","type":"voice"}]}],
+            "voiceStates":{"11":["7"],"31":["8"]}})));
+        st.apply_event(&ev(json!({"type":"space_voice_state","spaceId":"1","voiceStates":{"11":["9"]},"voiceChannelElapsedSeconds":{},"voiceUserStates":{},"spaceVoiceStates":{}})));
+        assert!(st.voice.get(sfn(7)).is_none());
+        assert_eq!(st.voice.get(sfn(9)).unwrap().channel_id, sfn(11));
+        assert_eq!(st.voice.get(sfn(8)).unwrap().channel_id, sfn(31));
     }
 }

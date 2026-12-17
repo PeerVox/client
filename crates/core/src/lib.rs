@@ -11,6 +11,7 @@ pub mod message;
 pub mod origin;
 pub mod space;
 pub mod unread;
+pub mod voice;
 pub use auth::{Auth, AuthStore};
 pub use backend::{Backend, BoxFut, PAGE_SIZE};
 pub use channel::{Channel, ChannelKind, ChannelStore};
@@ -22,3 +23,7 @@ pub use message::{Message, MessageStore};
 pub use origin::{Origin, OriginError};
 pub use space::{Space, SpaceStore};
 pub use unread::UnreadStore;
+pub use voice::{
+    join_event, leave_event, status_event, Moderation, Restrictions, VoiceError, VoiceState,
+    VoiceStore,
+};
