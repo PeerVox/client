@@ -136,6 +136,8 @@ dependencies = [
 name = "backspace-core"
 version = "0.0.1"
 dependencies = [
+ "backspace-protocol",
+ "serde_json",
  "thiserror",
  "url",
 ]
