@@ -99,25 +99,25 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - **Sous-etape 4.2** (Search) : ✅ commité — canal/DM/around, jump-to-message, **17 tests search PASS, 295 tests workspace PASS**.
 - **Sous-etape 4.3** (Présence) : ✅ commité — statuts, replica presence, broadcast, **8 tests présence PASS, 303 tests workspace PASS**.
 - **Sous-etape 4.4** (Sounds) : ✅ commité — cues audio, notification policy, DND gate, **23 tests sounds PASS, 326 tests workspace PASS**.
-- **Sous-etape 4.5** (Embeds) : 🚧 à démarrer — résolution + rendu.
+- **Sous-etape 4.5** (Embeds) : ✅ commité — résolution + rendu, **8 tests embeds PASS, 334 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 4.5 (Embeds)
-- Codex (w3:p4) : idle — prêt pour sous-etape 4.5 (Embeds)
+- Claude (w3:p3) : idle — M4 terminé, prêt pour M5
+- Codex (w3:p4) : idle — M4 terminé, prêt pour M5
 
 **Prochaines étapes** :
-1. Assigner sous-etape 4.5 (Embeds) à Claude
-2. Assigner sous-etape 4.5 (Embeds) à Codex
+1. Valider M4 (revue indépendante, commit final M4-VALIDATION)
+2. Passer à M5 (V1.0.0)
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
 6. Committer et pousser
-7. Continuer jusqu'à fin M4
+7. Continuer jusqu'à fin M5
 
 **Validation M4** :
-- Tous les tests workspace PASS
+- Tous les tests workspace PASS (334 tests)
 - Clippy sans nouveaux warnings
 - Social opérationnel
 - Search opérationnel
