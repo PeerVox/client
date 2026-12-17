@@ -1,17 +1,18 @@
 # Tâches V1.0.0 — Orchestration Herdr
 
-## État actuel (2026-12-17)
+## État actuel (2026-12-18)
 
-### Modifications en cours
-- crates/secrets/ : implémentation keyring natif (Windows/Linux/macOS) en cours
-- Dépendance : keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
-- Blocage : libdbus-1-dev manquant pour Linux (nécessite sudo apt install)
+### Modifications intégrées (commit a44c441)
+- Keyring natif (Codex) : ✅ TERMINÉ — windows-native, apple-native, Linux Unavailable sans DBus
+- DM (Codex) : ✅ TERMINÉ — core/dm.rs, stores DM, événements WS DM
+- UI complète (Claude) : ✅ TERMINÉ — connexion, espaces, salons, messages, DM, état Elm pur
+- Tests : 438 PASS, clippy sans erreurs
 
 ### Agents disponibles
-- backspace-clientrs-claude (w3:p3) : idle
-- backspace-clientrs-codex (w3:p4) : idle
+- backspace-clientrs-claude (w3:p3) : working — Voice LiveKit + Admin/Présence (PRIORITY 2)
+- backspace-clientrs-codex (w3:p4) : working — Social + Search (PRIORITY 2)
 
-## Prochaines tâches
+### Tâches PRIORITY 2 déléguées (2026-12-18)
 
 ### Codex : Keyring natif (PRIORITY 1)
 **Objectif** : Terminer l'implémentation du keyring natif et résoudre le blocage dbus.

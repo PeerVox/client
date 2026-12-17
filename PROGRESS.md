@@ -1,6 +1,6 @@
 # PROGRESS — Avancement réel
 
-Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en direct).
+Dernière mise à jour : 2026-12-18 (commit a44c441 intégré, tâches PRIORITY 2 déléguées).
 
 ## Référence upstream
 
@@ -134,3 +134,24 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - Test `overwrite` isolé (corrigé — mock isolé par test)
 - Revue indépendante (Claude ou Codex)
 - Commit final V1.0.0-FIXES-5-VALIDATION + push origin
+
+## V1.0.0-FIXES-6 — Keyring natif + DM + UI complète (commit a44c441)
+
+**Commit :** `a44c4410e84a48b920f9d00b16255ae992e98e58` (poussé sur origin/feat/v1.0.0)
+
+**Modifications intégrées :**
+- **Keyring natif (Codex)** : dépendances conditionnelles windows-native/apple-native, Linux renvoie Unavailable sans DBus, test d'intégration persistance cross-process Windows/macOS.
+- **DM (Codex)** : nouveau module core/dm.rs (248 lignes), stores DM dans core/ingest.rs, événements WS DM dans protocol/ws.rs.
+- **UI (Claude)** : interface complète (connexion, espaces, salons, messages, DM), état Elm pur dans state.rs (testable), navigation fluide espaces/canaux.
+- **Docs** : RELEASE_CHECKLIST.md et USER_GUIDE.md mis à jour.
+
+**Tests :** 438 tests workspace PASS, clippy sans erreurs.
+
+**SHA à compiler sous Windows :** `a44c4410e84a48b920f9d00b16255ae992e98e58`
+
+## Prochaines tâches déléguées (2026-12-18)
+
+| Agent | Tâche | Statut |
+|---|---|---|
+| Codex (w3:p4) | Social + Search (PRIORITY 2) | working |
+| Claude (w3:p3) | Voice LiveKit + Admin/Présence (PRIORITY 2) | working |
