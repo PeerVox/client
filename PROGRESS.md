@@ -96,7 +96,7 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 ## M4 — progression implémentation
 
 - **Sous-etape 4.1** (Social - amis) : ✅ commité — amis, demandes, découverte, mutuals, **20 tests social PASS, 278 tests workspace PASS**.
-- **Sous-etape 4.2** (Search) : 🚧 à démarrer — canal/DM/around, jump-to-message.
+- **Sous-etape 4.2** (Search) : ✅ commité — canal/DM/around, jump-to-message, **17 tests search PASS, 295 tests workspace PASS**.
 - **Sous-etape 4.3** (Présence) : 🚧 à démarrer — statuts, replica presence, broadcast.
 - **Sous-etape 4.4** (Sounds) : 🚧 à démarrer — cues audio, notification policy, DND gate.
 - **Sous-etape 4.5** (Embeds) : 🚧 à démarrer — résolution + rendu.
@@ -104,12 +104,12 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 4.2 (Search)
-- Codex (w3:p4) : idle — prêt pour sous-etape 4.2 (Search)
+- Claude (w3:p3) : idle — prêt pour sous-etape 4.3 (Présence)
+- Codex (w3:p4) : idle — prêt pour sous-etape 4.3 (Présence)
 
 **Prochaines étapes** :
-1. Assigner sous-etape 4.2 (Search) à Claude
-2. Assigner sous-etape 4.2 (Search) à Codex
+1. Assigner sous-etape 4.3 (Présence) à Claude
+2. Assigner sous-etape 4.3 (Présence) à Codex
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
