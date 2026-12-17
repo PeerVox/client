@@ -93,36 +93,36 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 **Validation M0-dev** : ✅ workspace complet (7 crates), 51 tests PASS, clippy sans nouveaux warnings critiques.
 
-## M3 — progression implémentation
+## M4 — progression implémentation
 
-- **Sous-etape 3.1** (SDK LiveKit) : ✅ commité — intégration SDK LiveKit 0.13, rooms par voice channel / DM call, **15 tests SDK LiveKit PASS, 209 tests workspace PASS**.
-- **Sous-etape 3.2** (Voice) : ✅ commité — voice_join/leave/state/status, modération voix, **18 tests voice PASS, 227 tests workspace PASS**.
-- **Sous-etape 3.3** (DM call) : ✅ commité — dm_call (start/accept/reject/end), **13 tests DM call PASS, 240 tests workspace PASS**.
-- **Sous-etape 3.4** (Device selection) : ✅ commité — device selection (mic/speaker/camera), **6 tests device selection PASS, 246 tests workspace PASS**.
-- **Sous-etape 3.5** (Audio pipeline) : ✅ commité — audio pipeline (cpal/rodio), **12 tests audio pipeline PASS, 258 tests workspace PASS**.
+- **Sous-etape 4.1** (Social - amis) : ✅ commité — amis, demandes, découverte, mutuals, **20 tests social PASS, 278 tests workspace PASS**.
+- **Sous-etape 4.2** (Search) : 🚧 à démarrer — canal/DM/around, jump-to-message.
+- **Sous-etape 4.3** (Présence) : 🚧 à démarrer — statuts, replica presence, broadcast.
+- **Sous-etape 4.4** (Sounds) : 🚧 à démarrer — cues audio, notification policy, DND gate.
+- **Sous-etape 4.5** (Embeds) : 🚧 à démarrer — résolution + rendu.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — M3 terminé, prêt pour M4
-- Codex (w3:p4) : idle — prêt pour M4
+- Claude (w3:p3) : idle — prêt pour sous-etape 4.2 (Search)
+- Codex (w3:p4) : idle — prêt pour sous-etape 4.2 (Search)
 
 **Prochaines étapes** :
-1. Valider M3 (revue indépendante, commit final M3-VALIDATION)
-2. Passer à M4 (Recherche, signaux, settings)
+1. Assigner sous-etape 4.2 (Search) à Claude
+2. Assigner sous-etape 4.2 (Search) à Codex
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
 6. Committer et pousser
 7. Continuer jusqu'à fin M4
 
-**Validation M3** :
-- Tous les tests workspace PASS (258 tests)
+**Validation M4** :
+- Tous les tests workspace PASS
 - Clippy sans nouveaux warnings
-- SDK LiveKit opérationnel
-- Voice opérationnel
-- DM call opérationnel
-- Device selection opérationnel
-- Audio pipeline opérationnel
+- Social opérationnel
+- Search opérationnel
+- Présence opérationnelle
+- Sounds opérationnels
+- Embeds opérationnels
 - Revue indépendante (Claude ou Codex)
-- Commit final M3-VALIDATION + push origin
+- Commit final M4-VALIDATION + push origin
