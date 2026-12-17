@@ -96,19 +96,19 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 ## M5 — progression implémentation
 
 - **Sous-etape 5.1** (Origin-aware routing) : ✅ commité — getApiForOrigin, instanceStore, federationStore, **14 tests origin-aware routing PASS, 348 tests workspace PASS**.
-- **Sous-etape 5.2** (S2S) : 🚧 à démarrer — handshake, relay, epoch guard.
+- **Sous-etape 5.2** (S2S) : ✅ commité — handshake, relay, epoch guard, **5 tests S2S PASS, 353 tests workspace PASS**.
 - **Sous-etape 5.3** (Fan-out) : 🚧 à démarrer — explore/directory, layout LWW.
 - **Sous-etape 5.4** (Relay événements) : 🚧 à démarrer — messages, présence, amis, space_invite.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 5.2 (S2S)
-- Codex (w3:p4) : idle — prêt pour sous-etape 5.2 (S2S)
+- Claude (w3:p3) : idle — prêt pour sous-etape 5.3 (Fan-out)
+- Codex (w3:p4) : idle — prêt pour sous-etape 5.3 (Fan-out)
 
 **Prochaines étapes** :
-1. Assigner sous-etape 5.2 (S2S) à Claude
-2. Assigner sous-etape 5.2 (S2S) à Codex
+1. Assigner sous-etape 5.3 (Fan-out) à Claude
+2. Assigner sous-etape 5.3 (Fan-out) à Codex
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
