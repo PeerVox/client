@@ -2,6 +2,7 @@ use crate::{
     chat::{MessageWithUser, ReactionWire},
     error::ErrorCode,
     secret::Secret,
+    social::{FriendRequestWire, FriendWire},
     user::User,
 };
 use serde::{Deserialize, Serialize};
@@ -292,6 +293,36 @@ pub enum ServerEvent {
         phase: String,
         failures: Vec<CallFailure>,
     },
+    /// `friend_request_received` (types.ts:758) : demande entrante.
+    FriendRequestReceived(Box<FriendRequestWire>),
+    /// `friend_request_sent` (types.ts:780) : écho aux autres sessions de l'expéditeur.
+    FriendRequestSent(Box<FriendRequestWire>),
+    /// `friend_request_accepted` (types.ts:759) : reçu par l'expéditeur.
+    FriendRequestAccepted {
+        friend: Box<FriendWire>,
+        request_id: String,
+    },
+    /// `friend_request_declined` (types.ts:779) : `user_id` = celui qui a refusé.
+    FriendRequestDeclined {
+        request_id: String,
+        user_id: String,
+    },
+    /// `friend_request_cancelled` (types.ts:778) : `user_id` = l'expéditeur.
+    FriendRequestCancelled {
+        request_id: String,
+        user_id: String,
+    },
+    /// `friend_removed` (types.ts:777).
+    FriendRemoved {
+        user_id: String,
+    },
+    /// `friend_request_relay_failed` (types.ts:781) : échec de relais fédéré.
+    FriendRequestRelayFailed {
+        request_id: String,
+        reason: String,
+        message: String,
+        target_handle: String,
+    },
     /// `space_voice_state` (types.ts:771) : instantané de la voix d'un espace.
     SpaceVoiceState {
         space_id: String,
@@ -409,6 +440,31 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 terminal: field(&v, "terminal")?,
                 phase: field(&v, "phase")?,
                 failures: field(&v, "failures")?,
+            }),
+            "friend_request_received" => {
+                Ok(Self::FriendRequestReceived(Box::new(field(&v, "request")?)))
+            }
+            "friend_request_sent" => Ok(Self::FriendRequestSent(Box::new(field(&v, "request")?))),
+            "friend_request_accepted" => Ok(Self::FriendRequestAccepted {
+                friend: Box::new(field(&v, "friend")?),
+                request_id: field(&v, "requestId")?,
+            }),
+            "friend_request_declined" => Ok(Self::FriendRequestDeclined {
+                request_id: field(&v, "requestId")?,
+                user_id: field(&v, "userId")?,
+            }),
+            "friend_request_cancelled" => Ok(Self::FriendRequestCancelled {
+                request_id: field(&v, "requestId")?,
+                user_id: field(&v, "userId")?,
+            }),
+            "friend_removed" => Ok(Self::FriendRemoved {
+                user_id: field(&v, "userId")?,
+            }),
+            "friend_request_relay_failed" => Ok(Self::FriendRequestRelayFailed {
+                request_id: field(&v, "requestId")?,
+                reason: field(&v, "reason")?,
+                message: field(&v, "message")?,
+                target_handle: field(&v, "targetHandle")?,
             }),
             "space_voice_state" => Ok(Self::SpaceVoiceState {
                 space_id: field(&v, "spaceId")?,
@@ -743,5 +799,39 @@ mod tests {
             ev(r#"{"type":"dm_call_undeliverable","dmChannelId":null,"federatedCallId":"f1","terminal":true,"phase":"start","failures":[{"reason":"peer_rejected","peerOrigin":"https://p","affectedUserIds":["9"]}]}"#),
             ServerEvent::DmCallUndeliverable { terminal: true, failures, .. } if failures[0].reason == "peer_rejected" && failures[0].affected_user_ids == ["9"]
         ));
+    }
+
+    #[test]
+    fn friend_server_events_parse() {
+        let req = r#"{"id":"9","fromId":"1","toId":"2","status":"pending","createdAt":5}"#;
+        assert!(
+            matches!(ev(&format!(r#"{{"type":"friend_request_received","request":{req}}}"#)), ServerEvent::FriendRequestReceived(r) if r.id == "9")
+        );
+        assert!(matches!(
+            ev(&format!(
+                r#"{{"type":"friend_request_sent","request":{req}}}"#
+            )),
+            ServerEvent::FriendRequestSent(_)
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"friend_request_accepted","requestId":"9","friend":{"id":"2","username":"b","status":"online","addedAt":7}}"#),
+            ServerEvent::FriendRequestAccepted { friend, request_id } if friend.added_at == 7 && request_id == "9"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"friend_request_declined","requestId":"9","userId":"2"}"#),
+            ServerEvent::FriendRequestDeclined { .. }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"friend_request_cancelled","requestId":"9","userId":"1"}"#),
+            ServerEvent::FriendRequestCancelled { .. }
+        ));
+        assert!(
+            matches!(ev(r#"{"type":"friend_removed","userId":"2"}"#), ServerEvent::FriendRemoved { user_id } if user_id == "2")
+        );
+        assert!(matches!(
+            ev(r#"{"type":"friend_request_relay_failed","requestId":"9","reason":"peer_rejected","message":"m","targetHandle":"b@x"}"#),
+            ServerEvent::FriendRequestRelayFailed { reason, .. } if reason == "peer_rejected"
+        ));
+        assert!(serde_json::from_str::<ServerEvent>(r#"{"type":"friend_removed"}"#).is_err());
     }
 }

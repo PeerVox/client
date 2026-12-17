@@ -35,6 +35,18 @@ impl ErrorCode {
     pub const CHANNEL_NOT_FOUND: &'static str = "channel_not_found";
     pub const DM_CALL_IN_PROGRESS: &'static str = "dm_call_in_progress";
     pub const DM_CALL_NOT_FOUND: &'static str = "dm_call_not_found";
+    pub const CANNOT_FRIEND_SELF: &'static str = "cannot_friend_self";
+    pub const USER_NOT_FOUND: &'static str = "user_not_found";
+    pub const ALREADY_FRIENDS: &'static str = "already_friends";
+    pub const FRIEND_REQUEST_PENDING: &'static str = "friend_request_pending";
+    pub const FRIEND_REQUEST_NOT_FOUND: &'static str = "friend_request_not_found";
+    pub const FRIEND_REQUEST_NOT_RECIPIENT: &'static str = "friend_request_not_recipient";
+    pub const FRIEND_REQUEST_NOT_SENDER: &'static str = "friend_request_not_sender";
+    pub const FRIEND_REQUEST_NOT_PENDING: &'static str = "friend_request_not_pending";
+    pub const NOT_FRIENDS: &'static str = "not_friends";
+    pub const INCOMING_REQUEST_EXISTS: &'static str = "incoming_request_exists";
+    pub const PEER_REJECTED: &'static str = "peer_rejected";
+    pub const PEER_UNREACHABLE: &'static str = "peer_unreachable";
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -70,6 +82,18 @@ impl ErrorCode {
             Self::CHANNEL_NOT_FOUND,
             Self::DM_CALL_IN_PROGRESS,
             Self::DM_CALL_NOT_FOUND,
+            Self::CANNOT_FRIEND_SELF,
+            Self::USER_NOT_FOUND,
+            Self::ALREADY_FRIENDS,
+            Self::FRIEND_REQUEST_PENDING,
+            Self::FRIEND_REQUEST_NOT_FOUND,
+            Self::FRIEND_REQUEST_NOT_RECIPIENT,
+            Self::FRIEND_REQUEST_NOT_SENDER,
+            Self::FRIEND_REQUEST_NOT_PENDING,
+            Self::NOT_FRIENDS,
+            Self::INCOMING_REQUEST_EXISTS,
+            Self::PEER_REJECTED,
+            Self::PEER_UNREACHABLE,
         ]
         .contains(&self.0.as_str())
     }
@@ -132,6 +156,10 @@ mod tests {
             "channel_not_found",
             "dm_call_in_progress",
             "dm_call_not_found",
+            "cannot_friend_self",
+            "friend_request_pending",
+            "incoming_request_exists",
+            "not_friends",
         ] {
             assert!(ErrorCode(c.into()).is_known(), "{c}");
         }

@@ -1,5 +1,6 @@
 //! Alimentation des stores depuis `ready` et les événements WS.
 use crate::dm_call::{CallState, DmCall, DmCallStore};
+use crate::social::{friend_from_wire, SocialStore};
 use crate::{
     Channel, ChannelKind, ChannelStore, Message, MessageStore, Space, SpaceStore, UnreadStore,
     VoiceStore,
@@ -19,6 +20,7 @@ pub struct Stores {
     pub unread: UnreadStore,
     pub voice: VoiceStore,
     pub dm_calls: DmCallStore,
+    pub social: SocialStore,
 }
 
 fn sf(s: &str) -> Option<Snowflake> {
@@ -101,6 +103,7 @@ impl Stores {
             .and_then(|v| serde_json::from_value::<BTreeMap<String, u32>>(v.clone()).ok())
             .unwrap_or_default();
         self.unread.replace(counts(&unread));
+        self.social.set_me(sf(&ready.user.id));
         self.ingest_ready_voice(ready);
         self.ingest_ready_calls(ready);
         skipped
@@ -310,6 +313,26 @@ impl Stores {
                     .as_deref()
                     .and_then(sf)
                     .is_some_and(|d| self.dm_calls.remove(Some(d), None))
+            }
+            ServerEvent::FriendRequestReceived(r) | ServerEvent::FriendRequestSent(r) => {
+                self.social.upsert_request(r)
+            }
+            ServerEvent::FriendRequestAccepted { friend, request_id } => {
+                let removed = sf(request_id).is_some_and(|id| self.social.remove_request(id));
+                match friend_from_wire(friend) {
+                    Some(f) => {
+                        self.social.upsert_friend(f);
+                        true
+                    }
+                    None => removed,
+                }
+            }
+            ServerEvent::FriendRequestDeclined { request_id, .. }
+            | ServerEvent::FriendRequestCancelled { request_id, .. } => {
+                sf(request_id).is_some_and(|id| self.social.remove_request(id))
+            }
+            ServerEvent::FriendRemoved { user_id } => {
+                sf(user_id).is_some_and(|id| self.social.remove_friend(id))
             }
             ServerEvent::SpaceVoiceState {
                 space_id,
@@ -613,5 +636,38 @@ mod tests {
         let c = st.dm_calls.find(Some(sfn(3)), None).unwrap();
         assert_eq!((c.state, c.outgoing), (CallState::Active, true)); // l'utilisateur du ready a l'id 7
         assert!(!st.dm_calls.find(None, Some("f1")).unwrap().outgoing);
+    }
+
+    #[test]
+    fn friend_events_drive_the_social_store() {
+        let st = Stores::new();
+        st.ingest_ready(&ready(json!({}))); // utilisateur « 7 »
+        let req = |id: &str, from: &str, to: &str| json!({"id":id,"fromId":from,"toId":to,"status":"pending","createdAt":5,"user":{"id":"2","username":"bob","status":"online"}});
+        assert!(st.apply_event(&ev(
+            json!({"type":"friend_request_received","request":req("20","2","7")})
+        )));
+        assert!(!st.social.request(sfn(20)).unwrap().outgoing);
+        assert!(st.apply_event(&ev(
+            json!({"type":"friend_request_sent","request":req("21","7","3")})
+        )));
+        assert!(st.social.request(sfn(21)).unwrap().outgoing);
+        // Acceptée : la demande disparaît, l'ami apparaît.
+        assert!(st.apply_event(&ev(json!({"type":"friend_request_accepted","requestId":"21","friend":{"id":"3","username":"carl","status":"online","addedAt":9}}))));
+        assert!(st.social.request(sfn(21)).is_none() && st.social.is_friend(sfn(3)));
+        // Annulée / refusée.
+        assert!(st.apply_event(&ev(
+            json!({"type":"friend_request_cancelled","requestId":"20","userId":"2"})
+        )));
+        assert!(
+            !st.apply_event(&ev(
+                json!({"type":"friend_request_declined","requestId":"20","userId":"2"})
+            )),
+            "déjà retirée"
+        );
+        // Retrait d'ami.
+        assert!(st.apply_event(&ev(json!({"type":"friend_removed","userId":"3"}))));
+        assert!(!st.apply_event(&ev(json!({"type":"friend_removed","userId":"3"}))));
+        // Échec de relais : aucun état à changer.
+        assert!(!st.apply_event(&ev(json!({"type":"friend_request_relay_failed","requestId":"1","reason":"peer_rejected","message":"m","targetHandle":"x@y"}))));
     }
 }

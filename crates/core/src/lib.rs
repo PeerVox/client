@@ -10,6 +10,7 @@ pub mod ingest;
 pub mod invite;
 pub mod message;
 pub mod origin;
+pub mod social;
 pub mod space;
 pub mod unread;
 pub mod voice;
@@ -25,6 +26,7 @@ pub use ingest::{message_from_wire, Stores};
 pub use invite::{parse_invite, Invite, InviteError};
 pub use message::{Message, MessageStore};
 pub use origin::{Origin, OriginError};
+pub use social::{friend_from_wire, Friend, PendingRequest, SocialStore};
 pub use space::{Space, SpaceStore};
 pub use unread::UnreadStore;
 pub use voice::{

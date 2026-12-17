@@ -2,11 +2,13 @@ use crate::error::TransportError;
 use bs_protocol::{
     ApiErrorBody, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelWire,
     CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, CreateMessageRequest,
-    CreateRoleRequest, DmChannelWire, DmMessageWire, InviteCodeResponse, InvitePreview,
+    CreateRoleRequest, DiscoverResponse, DmChannelWire, DmMessageWire, FriendDecision,
+    FriendDecisionBody, FriendRequestWire, FriendWire, InviteCodeResponse, InvitePreview,
     JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest,
-    LiveKitTarget, LiveKitTokenResponse, LoginRequest, MessageWithUser, OverridePutBody,
-    OverridePutResponse, OverrideTarget, OverrideWire, RegisterRequest, RequestJoinBody, RoleWire,
-    Secret, SpaceWire, UpdateMessageRequest, UpdateRoleRequest,
+    LiveKitTarget, LiveKitTokenResponse, LoginRequest, MessageWithUser, MutualsResponse,
+    OverridePutBody, OverridePutResponse, OverrideTarget, OverrideWire, RegisterRequest,
+    RequestJoinBody, RoleWire, Secret, SendFriendRequest, SendFriendResponse, SpaceWire,
+    UpdateMessageRequest, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -286,6 +288,90 @@ impl HttpClient {
             .pop_if_empty()
             .extend(segments);
         Ok(u)
+    }
+    /// `GET /api/social/friends`.
+    pub async fn list_friends(&self) -> Result<Vec<FriendWire>, TransportError> {
+        decode(self.get_value(self.url("api/social/friends")?).await?)
+    }
+    /// `GET /api/social/requests` → demandes en attente, entrantes et sortantes.
+    pub async fn list_friend_requests(&self) -> Result<Vec<FriendRequestWire>, TransportError> {
+        decode(self.get_value(self.url("api/social/requests")?).await?)
+    }
+    /// `POST /api/social/requests` → id de la demande créée (écriture : jamais rejouée).
+    pub async fn send_friend_request(
+        &self,
+        body: &SendFriendRequest,
+    ) -> Result<String, TransportError> {
+        let v = self
+            .send_value(reqwest::Method::POST, "api/social/requests", Some(body))
+            .await?;
+        Ok(decode::<SendFriendResponse>(v)?.request_id)
+    }
+    /// `PATCH /api/social/requests/:id` `{status}` : seul le destinataire peut répondre.
+    pub async fn respond_friend_request(
+        &self,
+        request_id: &str,
+        accept: bool,
+    ) -> Result<(), TransportError> {
+        let body = FriendDecisionBody {
+            status: if accept {
+                FriendDecision::Accepted
+            } else {
+                FriendDecision::Declined
+            },
+        };
+        let u = self.url_segments(&["api", "social", "requests", request_id])?;
+        self.send_url(reqwest::Method::PATCH, u, Some(&body))
+            .await
+            .map(|_| ())
+    }
+    /// `DELETE /api/social/requests/:id` : annule une demande sortante en attente.
+    pub async fn cancel_friend_request(&self, request_id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "social", "requests", request_id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `DELETE /api/social/friends/:id` (`:id` = ID de l'utilisateur ami).
+    pub async fn remove_friend(&self, user_id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "social", "friends", user_id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `GET /api/social/discover?q&limit&offset` (limite serveur 1–100, défaut 24 ; 30 req/min).
+    pub async fn discover_users(
+        &self,
+        q: Option<&str>,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<DiscoverResponse, TransportError> {
+        let mut u = self.url("api/social/discover")?;
+        if q.is_some() || limit.is_some() || offset.is_some() {
+            let mut pairs = u.query_pairs_mut();
+            if let Some(q) = q {
+                pairs.append_pair("q", q);
+            }
+            if let Some(l) = limit {
+                pairs.append_pair("limit", &l.to_string());
+            }
+            if let Some(o) = offset {
+                pairs.append_pair("offset", &o.to_string());
+            }
+        }
+        decode(self.get_value(u).await?)
+    }
+    /// `GET /api/users/:id/mutuals[?homeUserId]` → amis et espaces en commun.
+    pub async fn mutuals(
+        &self,
+        user_id: &str,
+        home_user_id: Option<&str>,
+    ) -> Result<MutualsResponse, TransportError> {
+        let mut u = self.url_segments(&["api", "users", user_id, "mutuals"])?;
+        if let Some(h) = home_user_id {
+            u.query_pairs_mut().append_pair("homeUserId", h);
+        }
+        decode(self.get_value(u).await?)
     }
     /// `POST /api/livekit/token` → jeton + URL LiveKit (émis par le serveur ; permission `CONNECT`
     /// pour un salon, appartenance pour un DM). Écriture : jamais rejouée.
@@ -2002,5 +2088,182 @@ mod tests {
                 other => panic!("{status} {code}: {other:?}"),
             }
         }
+    }
+
+    fn friend_json(id: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"username":"bob","status":"online","createdAt":1,"addedAt":9})
+    }
+    #[tokio::test]
+    async fn friends_and_requests_lists() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/social/friends"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!([friend_json("3")])),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/social/requests"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                {"id":"9","fromId":"1","toId":"2","status":"pending","createdAt":5}])))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let f = c.list_friends().await.unwrap();
+        assert_eq!((f[0].user.id.as_str(), f[0].added_at), ("3", 9));
+        assert_eq!(c.list_friend_requests().await.unwrap()[0].to_id, "2");
+    }
+    #[tokio::test]
+    async fn send_friend_request_posts_and_returns_id() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/social/requests"))
+            .and(body_json(serde_json::json!({"username":"bob@x.org"})))
+            .respond_with(
+                ResponseTemplate::new(201)
+                    .set_body_json(serde_json::json!({"success":true,"requestId":"77"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert_eq!(
+            client(&s)
+                .send_friend_request(&SendFriendRequest::username("bob@x.org"))
+                .await
+                .unwrap(),
+            "77"
+        );
+    }
+    #[tokio::test]
+    async fn send_friend_request_errors_not_retried() {
+        for (status, code) in [
+            (404, "user_not_found"),
+            (400, "cannot_friend_self"),
+            (400, "already_friends"),
+            (400, "friend_request_pending"),
+            (409, "incoming_request_exists"),
+        ] {
+            let s = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path("/api/social/requests"))
+                .respond_with(
+                    ResponseTemplate::new(status)
+                        .set_body_json(serde_json::json!({"error":"x","code":code})),
+                )
+                .expect(1)
+                .mount(&s)
+                .await;
+            match client(&s)
+                .send_friend_request(&SendFriendRequest::username("b"))
+                .await
+            {
+                Err(TransportError::Api {
+                    status: st,
+                    code: Some(c),
+                    ..
+                }) => assert_eq!((st, c.as_str()), (status, code)),
+                other => panic!("{code}: {other:?}"),
+            }
+        }
+    }
+    #[tokio::test]
+    async fn respond_cancel_and_remove_routes() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/social/requests/9"))
+            .and(body_json(serde_json::json!({"status":"accepted"})))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/social/requests/8"))
+            .and(body_json(serde_json::json!({"status":"declined"})))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/social/requests/7"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/social/friends/3"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        c.respond_friend_request("9", true).await.unwrap();
+        c.respond_friend_request("8", false).await.unwrap();
+        c.cancel_friend_request("7").await.unwrap();
+        c.remove_friend("3").await.unwrap();
+    }
+    #[tokio::test]
+    async fn friend_route_ids_cannot_hijack_the_path() {
+        let s = MockServer::start().await;
+        let c = client(&s);
+        assert!(c.remove_friend("..").await.is_err());
+        assert!(c.cancel_friend_request("").await.is_err());
+        assert!(s.received_requests().await.unwrap().is_empty());
+    }
+    #[tokio::test]
+    async fn discover_query_and_response() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/api/social/discover"))
+            .and(query_param("q", "a b")).and(query_param("limit", "10")).and(query_param("offset", "20"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"users":[
+                {"id":"1","username":"a","mutualFriendCount":2,"mutualSpaceCount":0,"relationship":"none"}],"total":41})))
+            .expect(1).mount(&s).await;
+        let r = client(&s)
+            .discover_users(Some("a b"), Some(10), Some(20))
+            .await
+            .unwrap();
+        assert_eq!((r.total, r.users[0].mutual_friend_count), (41, 2));
+    }
+    #[tokio::test]
+    async fn discover_without_params_has_no_query() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/social/discover"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"users":[],"total":0})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        client(&s).discover_users(None, None, None).await.unwrap();
+        assert_eq!(s.received_requests().await.unwrap()[0].url.query(), None);
+    }
+    #[tokio::test]
+    async fn mutuals_route_with_optional_home_id() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/api/users/5/mutuals")).and(query_param("homeUserId", "h1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "mutualFriends":[friend_json("3")],"mutualSpaces":[{"id":"1","name":"S","icon":null,"avatarColor":null}]})))
+            .expect(1).mount(&s).await;
+        let m = client(&s).mutuals("5", Some("h1")).await.unwrap();
+        assert_eq!(
+            (m.mutual_friends.len(), m.mutual_spaces[0].id.as_str()),
+            (1, "1")
+        );
     }
 }

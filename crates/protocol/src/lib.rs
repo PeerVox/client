@@ -10,6 +10,7 @@ pub mod permissions;
 pub mod role;
 pub mod secret;
 pub mod snowflake;
+pub mod social;
 pub mod user;
 pub mod ws;
 pub use attachment::AttachmentWire;
@@ -36,6 +37,10 @@ pub use role::{
 };
 pub use secret::Secret;
 pub use snowflake::Snowflake;
+pub use social::{
+    DiscoverResponse, DiscoverUserWire, FriendDecision, FriendDecisionBody, FriendRequestWire,
+    FriendWire, MutualSpace, MutualsResponse, Relationship, SendFriendRequest, SendFriendResponse,
+};
 pub use user::{ReplicatedInstance, User};
 pub use ws::{
     CallFailure, ClientEvent, ClientKind, FederatedIdentity, Ready, ServerEvent, SpaceVoiceFlags,
