@@ -99,25 +99,25 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - **Sous-etape 3.2** (Voice) : ✅ commité — voice_join/leave/state/status, modération voix, **18 tests voice PASS, 227 tests workspace PASS**.
 - **Sous-etape 3.3** (DM call) : ✅ commité — dm_call (start/accept/reject/end), **13 tests DM call PASS, 240 tests workspace PASS**.
 - **Sous-etape 3.4** (Device selection) : ✅ commité — device selection (mic/speaker/camera), **6 tests device selection PASS, 246 tests workspace PASS**.
-- **Sous-etape 3.5** (Audio pipeline) : 🚧 à démarrer — audio pipeline (cpal/rodio).
+- **Sous-etape 3.5** (Audio pipeline) : ✅ commité — audio pipeline (cpal/rodio), **12 tests audio pipeline PASS, 258 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 3.5 (Audio pipeline)
-- Codex (w3:p4) : blocked — besoin déblocage interactif
+- Claude (w3:p3) : idle — M3 terminé, prêt pour M4
+- Codex (w3:p4) : idle — prêt pour M4
 
 **Prochaines étapes** :
-1. Assigner sous-etape 3.5 (Audio pipeline) à Claude
-2. Débloquer Codex ou assigner sous-etape 3.5 (Audio pipeline) à Claude
+1. Valider M3 (revue indépendante, commit final M3-VALIDATION)
+2. Passer à M4 (Recherche, signaux, settings)
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
 6. Committer et pousser
-7. Continuer jusqu'à fin M3
+7. Continuer jusqu'à fin M4
 
 **Validation M3** :
-- Tous les tests workspace PASS
+- Tous les tests workspace PASS (258 tests)
 - Clippy sans nouveaux warnings
 - SDK LiveKit opérationnel
 - Voice opérationnel
