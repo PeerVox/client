@@ -1,10 +1,10 @@
 use crate::error::TransportError;
 use bs_protocol::{
-    ApiErrorBody, AuthResponse, ChannelWire, CreateDmMessageRequest, CreateDmRequest,
-    CreateGroupDmRequest, CreateMessageRequest, DmChannelWire, DmMessageWire, InviteCodeResponse,
-    InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse,
-    JoinSpaceRequest, LoginRequest, MessageWithUser, RegisterRequest, RequestJoinBody, Secret,
-    SpaceWire, UpdateMessageRequest,
+    ApiErrorBody, AuthResponse, BanRequest, BanWire, ChannelWire, CreateDmMessageRequest,
+    CreateDmRequest, CreateGroupDmRequest, CreateMessageRequest, DmChannelWire, DmMessageWire,
+    InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
+    JoinRequestsResponse, JoinSpaceRequest, LoginRequest, MessageWithUser, RegisterRequest,
+    RequestJoinBody, Secret, SpaceWire, UpdateMessageRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -150,10 +150,22 @@ impl HttpClient {
         path: &str,
         body: Option<&T>,
     ) -> Result<(u16, Value), TransportError> {
-        let u = self
-            .base
-            .join(path)
-            .map_err(|e| TransportError::Decode(e.to_string()))?;
+        self.send_url_status(method, self.url(path)?, body).await
+    }
+    async fn send_url<T: Serialize>(
+        &self,
+        method: reqwest::Method,
+        u: Url,
+        body: Option<&T>,
+    ) -> Result<Value, TransportError> {
+        self.send_url_status(method, u, body).await.map(|(_, v)| v)
+    }
+    async fn send_url_status<T: Serialize>(
+        &self,
+        method: reqwest::Method,
+        u: Url,
+        body: Option<&T>,
+    ) -> Result<(u16, Value), TransportError> {
         let mut q = self.client.request(method, u);
         if let Some(b) = body {
             q = q.json(b);
@@ -164,7 +176,12 @@ impl HttpClient {
         let r = q.send().await.map_err(map_reqwest)?;
         read_response_status(r).await
     }
+    /// Chemin relatif à la base. Refuse `.`/`..` (que l'URL normaliserait, ce qui
+    /// détournerait la requête vers une autre route) ainsi que `?` et `#`.
     fn url(&self, path: &str) -> Result<Url, TransportError> {
+        if path.contains(['?', '#']) || path.split('/').any(|s| s == "." || s == "..") {
+            return Err(TransportError::Decode("segment d'URL interdit".into()));
+        }
         self.base
             .join(path)
             .map_err(|e| TransportError::Decode(e.to_string()))
@@ -252,6 +269,12 @@ impl HttpClient {
     }
     /// URL à segments encodés : un code saisi par l'utilisateur ne peut pas changer de route.
     fn url_segments(&self, segments: &[&str]) -> Result<Url, TransportError> {
+        if segments
+            .iter()
+            .any(|s| s.is_empty() || *s == "." || *s == "..")
+        {
+            return Err(TransportError::Decode("segment d'URL interdit".into()));
+        }
         let mut u = self.base.clone();
         u.path_segments_mut()
             .map_err(|_| TransportError::Decode("URL de base invalide".into()))?
@@ -341,6 +364,43 @@ impl HttpClient {
     /// `GET /api/spaces/invite/:code/preview` (route publique).
     pub async fn invite_preview(&self, code: &str) -> Result<InvitePreview, TransportError> {
         let u = self.url_segments(&["api", "spaces", "invite", code, "preview"])?;
+        decode(self.get_value(u).await?)
+    }
+    /// `DELETE /api/spaces/:id/members/:uid` → quitter l'espace (`uid` = soi-même) ou
+    /// exclure un membre (`KICK_MEMBERS`, hiérarchie des rôles). Le propriétaire ne peut
+    /// ni partir (`space_owner_cannot_leave`) ni être exclu (`cannot_target_owner`).
+    pub async fn remove_member(&self, space_id: &str, user_id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "spaces", space_id, "members", user_id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `POST /api/spaces/:id/bans` `{userId, reason?}` (`BAN_MEMBERS`) → 200.
+    pub async fn ban_member(
+        &self,
+        space_id: &str,
+        user_id: &str,
+        reason: Option<&str>,
+    ) -> Result<(), TransportError> {
+        let body = BanRequest {
+            user_id: user_id.to_owned(),
+            reason: reason.map(str::to_owned),
+        };
+        let u = self.url_segments(&["api", "spaces", space_id, "bans"])?;
+        self.send_url(reqwest::Method::POST, u, Some(&body))
+            .await
+            .map(|_| ())
+    }
+    /// `DELETE /api/spaces/:id/bans/:uid` (`BAN_MEMBERS`) ; 404 `ban_not_found` si absent.
+    pub async fn unban_member(&self, space_id: &str, user_id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "spaces", space_id, "bans", user_id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `GET /api/spaces/:id/bans` (`BAN_MEMBERS`).
+    pub async fn list_bans(&self, space_id: &str) -> Result<Vec<BanWire>, TransportError> {
+        let u = self.url_segments(&["api", "spaces", space_id, "bans"])?;
         decode(self.get_value(u).await?)
     }
     /// `GET /api/dm` → DM ouverts, activité la plus récente d'abord.
@@ -1256,5 +1316,201 @@ mod tests {
             client(&s).invite_preview("nope").await,
             Err(TransportError::Api { status: 404, .. })
         ));
+    }
+    fn ban(uid: &str) -> serde_json::Value {
+        serde_json::json!({"spaceId":"1","userId":uid,"reason":"spam","bannedBy":"2","createdAt":1,
+            "user":{"id":uid,"username":"x","status":"offline"},"moderator":null})
+    }
+    fn ok() -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true}))
+    }
+    fn err(status: u16, code: &str) -> ResponseTemplate {
+        ResponseTemplate::new(status)
+            .set_body_json(serde_json::json!({"error":"x","code":code,"statusCode":status}))
+    }
+    #[tokio::test]
+    async fn leave_and_kick_use_the_same_route() {
+        let s = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/members/7"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/members/8"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        c.remove_member("1", "7").await.unwrap(); // quitter
+        c.remove_member("1", "8").await.unwrap(); // exclure
+    }
+    #[tokio::test]
+    async fn remove_member_error_codes_are_kept() {
+        let s = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/members/7"))
+            .respond_with(err(400, "space_owner_cannot_leave"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/members/8"))
+            .respond_with(err(403, "role_hierarchy"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/members/9"))
+            .respond_with(err(404, "member_not_found"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        for (uid, st, code) in [
+            ("7", 400u16, "space_owner_cannot_leave"),
+            ("8", 403, "role_hierarchy"),
+            ("9", 404, "member_not_found"),
+        ] {
+            match c.remove_member("1", uid).await {
+                Err(TransportError::Api {
+                    status,
+                    code: Some(cd),
+                    ..
+                }) => assert_eq!((status, cd.as_str()), (st, code)),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+    #[tokio::test]
+    async fn ban_posts_user_and_reason() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/bans"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"userId":"8","reason":"spam"})))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/bans"))
+            .and(body_json(serde_json::json!({"userId":"9"})))
+            .respond_with(err(409, "already_banned"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        c.ban_member("1", "8", Some("spam")).await.unwrap();
+        assert!(matches!(c.ban_member("1", "9", None).await,
+            Err(TransportError::Api { status: 409, code: Some(cd), .. }) if cd.as_str() == "already_banned"));
+    }
+    #[tokio::test]
+    async fn unban_route_and_404() {
+        let s = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/bans/8"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/bans/9"))
+            .respond_with(err(404, "ban_not_found"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        c.unban_member("1", "8").await.unwrap();
+        assert!(matches!(
+            c.unban_member("1", "9").await,
+            Err(TransportError::Api { status: 404, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn list_bans_parses_and_handles_403() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/1/bans"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!([ban("8"), ban("9")])),
+            )
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/1/bans"))
+            .respond_with(err(403, "missing_permission"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let v = c.list_bans("1").await.unwrap();
+        assert_eq!(
+            (
+                v.len(),
+                v[0].reason.as_deref(),
+                v[0].user.as_ref().map(|u| u.id.as_str())
+            ),
+            (2, Some("spam"), Some("8"))
+        );
+        assert!(matches!(
+            c.list_bans("1").await,
+            Err(TransportError::Api { status: 403, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn membership_writes_are_not_retried_and_ids_are_encoded() {
+        let s = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/members/8"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/bans"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert!(c.remove_member("1", "8").await.is_err());
+        assert!(c.ban_member("1", "8", None).await.is_err());
+        let u = c
+            .url_segments(&["api", "spaces", "1", "members", "../x"])
+            .unwrap();
+        assert_eq!(u.path(), "/api/spaces/1/members/..%2Fx");
+    }
+    #[tokio::test]
+    async fn dot_segments_are_refused_before_any_request() {
+        // `members/..` serait normalisé en `/api/spaces/1` : un DELETE supprimerait l'espace.
+        let s = MockServer::start().await;
+        let c = client(&s);
+        assert!(matches!(
+            c.remove_member("1", "..").await,
+            Err(TransportError::Decode(_))
+        ));
+        assert!(matches!(
+            c.unban_member("1", ".").await,
+            Err(TransportError::Decode(_))
+        ));
+        assert!(matches!(
+            c.delete_message("..").await,
+            Err(TransportError::Decode(_))
+        ));
+        assert!(matches!(
+            c.get_space("a?b").await,
+            Err(TransportError::Decode(_))
+        ));
+        assert!(s.received_requests().await.unwrap().is_empty());
     }
 }

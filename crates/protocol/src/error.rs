@@ -20,6 +20,15 @@ impl ErrorCode {
     pub const PASSWORD_TOO_SHORT: &'static str = "password_too_short";
     pub const USERNAME_REQUIRED: &'static str = "username_required";
     pub const PASSWORD_REQUIRED: &'static str = "password_required";
+    pub const MISSING_PERMISSION: &'static str = "missing_permission";
+    pub const ROLE_HIERARCHY: &'static str = "role_hierarchy";
+    pub const ALREADY_BANNED: &'static str = "already_banned";
+    pub const BAN_NOT_FOUND: &'static str = "ban_not_found";
+    pub const CANNOT_TARGET_OWNER: &'static str = "cannot_target_owner";
+    pub const CANNOT_TARGET_SELF: &'static str = "cannot_target_self";
+    pub const SPACE_OWNER_CANNOT_LEAVE: &'static str = "space_owner_cannot_leave";
+    pub const MEMBER_NOT_FOUND: &'static str = "member_not_found";
+    pub const USER_ID_REQUIRED: &'static str = "user_id_required";
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -40,6 +49,15 @@ impl ErrorCode {
             Self::PASSWORD_TOO_SHORT,
             Self::USERNAME_REQUIRED,
             Self::PASSWORD_REQUIRED,
+            Self::MISSING_PERMISSION,
+            Self::ROLE_HIERARCHY,
+            Self::ALREADY_BANNED,
+            Self::BAN_NOT_FOUND,
+            Self::CANNOT_TARGET_OWNER,
+            Self::CANNOT_TARGET_SELF,
+            Self::SPACE_OWNER_CANNOT_LEAVE,
+            Self::MEMBER_NOT_FOUND,
+            Self::USER_ID_REQUIRED,
         ]
         .contains(&self.0.as_str())
     }
@@ -87,5 +105,17 @@ mod tests {
     fn status() {
         let x: ApiErrorBody = serde_json::from_str(r#"{"error":"bad","statusCode":401}"#).unwrap();
         assert_eq!(x.status_code, Some(401))
+    }
+    #[test]
+    fn moderation_codes_are_known() {
+        for c in [
+            "role_hierarchy",
+            "already_banned",
+            "ban_not_found",
+            "space_owner_cannot_leave",
+            "missing_permission",
+        ] {
+            assert!(ErrorCode(c.into()).is_known(), "{c}");
+        }
     }
 }
