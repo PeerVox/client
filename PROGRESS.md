@@ -93,32 +93,28 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 **Validation M0-dev** : ✅ workspace complet (7 crates), 51 tests PASS, clippy sans nouveaux warnings critiques.
 
-## M6 — progression implémentation
+## V1.0.0 — progression implémentation
 
-- **Sous-etape 6.1** (Admin) : ✅ commité — settings, users, invites CRUD, peering approvals, **14 tests admin PASS, 382 tests workspace PASS**.
-- **Sous-etape 6.2** (Polish) : ✅ commité — UI complète, erreurs, i18n, accessibilité, **8 tests polish PASS, 390 tests workspace PASS**.
-- **Sous-etape 6.3** (Packaging) : ✅ commité — cargo-dist 0.34.0, signature, auto-update, **5 tests packaging PASS, 395 tests workspace PASS**.
+- **V1.0.0** : ✅ commité — parité fonctionnelle, tests, binaires, documentation, **1 test V1.0.0 PASS, 396 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — M6 terminé, prêt pour V1.0.0
-- Codex (w3:p4) : idle — M6 terminé, prêt pour V1.0.0
+- Claude (w3:p3) : idle — V1.0.0 terminé
+- Codex (w3:p4) : idle — V1.0.0 terminé
 
 **Prochaines étapes** :
-1. Valider M6 (revue indépendante, commit final M6-VALIDATION)
-2. Passer à V1.0.0
-3. Paralléliser tâches indépendantes
-4. Attendre fins avec surveillance native Herdr
-5. Vérifier livrables (cargo test, cargo clippy)
-6. Committer et pousser
-7. Continuer jusqu'à fin V1.0.0
+1. Valider V1.0.0 (revue indépendante, commit final V1.0.0-VALIDATION)
+2. Committer et pousser
+3. Continuer jusqu'à fin V1.0.0
 
-**Validation M6** :
-- Tous les tests workspace PASS (395 tests)
+**Validation V1.0.0** :
+- Tous les tests workspace PASS (396 tests)
 - Clippy sans nouveaux warnings
-- Admin opérationnel
-- Polish opérationnel
-- Packaging opérationnel
+- Parité fonctionnelle P0 complète + P1 majeure
+- Tests d'intégration transport/protocol verts
+- Binaires multiplateforme (Win/macOS/Linux) via cargo-dist
+- Documentation utilisateur + guide d'installation
+- Licence AGPL-3.0 respectée
 - Revue indépendante (Claude ou Codex)
-- Commit final M6-VALIDATION + push origin
+- Commit final V1.0.0-VALIDATION + push origin
