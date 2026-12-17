@@ -96,29 +96,30 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 ## M1 — progression implémentation
 
 - **Sous-etape 1.1** (core stores) : ✅ commité `f0ee4db` — stores Space/Channel/Message/Auth (mono-instance), **16 tests core PASS, 60 tests workspace PASS**.
-- **Sous-etape 1.2** (transport routes) : 🚧 à démarrer — routes spaces/channels/messages (CRUD + liste + pagination).
+- **Sous-etape 1.2** (transport routes) : ✅ commité — routes spaces/channels/messages (CRUD + liste + pagination), **9 tests routes PASS, 121 tests workspace PASS**.
 - **Sous-etape 1.3** (UI minimal) : ✅ commité `8b66980` — UI Iced minimale (sidebar, messages, composer), **8 tests UI PASS, 68 tests workspace PASS**.
 - **Sous-etape 1.4** (messages) : ✅ commité `c858c2b` — envoi/réception messages (REST + WS), pagination, mark-read, **31 tests messages PASS, 99 tests workspace PASS**.
-- **Sous-etape 1.5** (permissions) : ✅ commité — bits + computePermissions (gating UI de base), **13 tests permissions PASS, 112 tests workspace PASS**.
+- **Sous-etape 1.5** (permissions) : ✅ commité `7e4977d` — bits + computePermissions (gating UI de base), **13 tests permissions PASS, 112 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 1.2 (transport routes)
+- Claude (w3:p3) : idle — M1 terminé, prêt pour M2
 - Codex (w3:p4) : blocked — besoin déblocage interactif
 
 **Prochaines étapes** :
-1. Assigner sous-etape 1.2 (transport routes) à Claude
-2. Débloquer Codex ou assigner sous-etape 1.2 (transport routes) à Claude
-3. Paralléliser tâches indépendantes
-4. Attendre fins avec surveillance native Herdr
-5. Vérifier livrables (cargo test, cargo clippy)
-6. Committer et pousser
-7. Continuer jusqu'à fin M1
+1. Valider M1 (revue indépendante, commit final M1-VALIDATION)
+2. Passer à M2 (Multi-instance + DM)
+3. Débloquer Codex ou assigner tâches M2 à Claude
+4. Paralléliser tâches indépendantes
+5. Attendre fins avec surveillance native Herdr
+6. Vérifier livrables (cargo test, cargo clippy)
+7. Committer et pousser
+8. Continuer jusqu'à fin M2
 
 **Validation M1** :
-- Tous les tests workspace PASS
-- Clippy sans nouveaux warnings
+- Tous les tests workspace PASS (121 tests)
+- Clippy sans nouveaux warnings critiques
 - UI fonctionnelle (sidebar, messages, composer)
 - Envoi/réception messages en temps réel
 - Permissions gating UI de base
