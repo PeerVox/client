@@ -97,25 +97,25 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 - **Sous-etape 6.1** (Admin) : ✅ commité — settings, users, invites CRUD, peering approvals, **14 tests admin PASS, 382 tests workspace PASS**.
 - **Sous-etape 6.2** (Polish) : ✅ commité — UI complète, erreurs, i18n, accessibilité, **8 tests polish PASS, 390 tests workspace PASS**.
-- **Sous-etape 6.3** (Packaging) : 🚧 à démarrer — cargo-dist 0.34.0 (Win/macOS/Linux), signature, auto-update.
+- **Sous-etape 6.3** (Packaging) : ✅ commité — cargo-dist 0.34.0, signature, auto-update, **5 tests packaging PASS, 395 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 6.3 (Packaging)
-- Codex (w3:p4) : idle — prêt pour sous-etape 6.3 (Packaging)
+- Claude (w3:p3) : idle — M6 terminé, prêt pour V1.0.0
+- Codex (w3:p4) : idle — M6 terminé, prêt pour V1.0.0
 
 **Prochaines étapes** :
-1. Assigner sous-etape 6.3 (Packaging) à Claude
-2. Assigner sous-etape 6.3 (Packaging) à Codex
+1. Valider M6 (revue indépendante, commit final M6-VALIDATION)
+2. Passer à V1.0.0
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
 6. Committer et pousser
-7. Continuer jusqu'à fin M6
+7. Continuer jusqu'à fin V1.0.0
 
 **Validation M6** :
-- Tous les tests workspace PASS
+- Tous les tests workspace PASS (395 tests)
 - Clippy sans nouveaux warnings
 - Admin opérationnel
 - Polish opérationnel
