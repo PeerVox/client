@@ -97,19 +97,19 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 - **Sous-etape 3.1** (SDK LiveKit) : ✅ commité — intégration SDK LiveKit 0.13, rooms par voice channel / DM call, **15 tests SDK LiveKit PASS, 209 tests workspace PASS**.
 - **Sous-etape 3.2** (Voice) : ✅ commité — voice_join/leave/state/status, modération voix, **18 tests voice PASS, 227 tests workspace PASS**.
-- **Sous-etape 3.3** (DM call) : 🚧 à démarrer — dm_call (start/accept/reject/end).
+- **Sous-etape 3.3** (DM call) : ✅ commité — dm_call (start/accept/reject/end), **13 tests DM call PASS, 240 tests workspace PASS**.
 - **Sous-etape 3.4** (Device selection) : 🚧 à démarrer — device selection (mic/speaker/camera).
 - **Sous-etape 3.5** (Audio pipeline) : 🚧 à démarrer — audio pipeline (cpal/rodio).
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 3.3 (DM call)
+- Claude (w3:p3) : idle — prêt pour sous-etape 3.4 (Device selection)
 - Codex (w3:p4) : blocked — besoin déblocage interactif
 
 **Prochaines étapes** :
-1. Assigner sous-etape 3.3 (DM call) à Claude
-2. Débloquer Codex ou assigner sous-etape 3.3 (DM call) à Claude
+1. Assigner sous-etape 3.4 (Device selection) à Claude
+2. Débloquer Codex ou assigner sous-etape 3.4 (Device selection) à Claude
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
