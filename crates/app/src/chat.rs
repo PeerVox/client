@@ -30,7 +30,7 @@ impl Backend for TransportBackend {
             let m = http
                 .send_message(&channel.to_string(), &content)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| crate::i18n::describe(&e))?;
             to_message(&m)
         })
     }
@@ -46,7 +46,7 @@ impl Backend for TransportBackend {
             let page = http
                 .list_messages(&channel.to_string(), before.as_deref(), Some(PAGE_SIZE))
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| crate::i18n::describe(&e))?;
             // Un élément illisible est ignoré plutôt que de perdre toute la page.
             Ok(page.iter().filter_map(|m| to_message(m).ok()).collect())
         })
@@ -62,7 +62,7 @@ impl Backend for TransportBackend {
             let win = http
                 .messages_around(&channel.to_string(), &message.to_string(), Some(PAGE_SIZE))
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| crate::i18n::describe(&e))?;
             Ok(win.iter().filter_map(|m| to_message(m).ok()).collect())
         })
     }
@@ -210,7 +210,7 @@ mod tests {
         let (tx, _rx) = mpsc::channel(4);
         let b = TransportBackend::new(HttpClient::new(&s.uri(), "t").unwrap(), tx);
         let e = b.send_message(sf(10), "c".into()).await.unwrap_err();
-        assert!(e.contains("3s"), "{e}");
+        assert!(e.contains("3 s"), "{e}"); // identique en fr et en
     }
 
     #[tokio::test]

@@ -7,6 +7,7 @@ pub mod dm_call;
 pub mod embed;
 pub mod gate;
 pub mod hierarchy;
+pub mod i18n;
 pub mod ingest;
 pub mod instances;
 pub mod invite;
@@ -32,6 +33,7 @@ pub use embed::{
 };
 pub use gate::{channel_permissions, ChannelGate};
 pub use hierarchy::{can_act_on_member, can_manage_role_at, top_role_position, HierarchyStanding};
+pub use i18n::{describe_error, Lang, Translator};
 pub use ingest::{message_from_wire, Stores};
 pub use instances::{
     host_of, ChannelOrigins, EpochGuard, EpochVerdict, FederationStore, InstanceInfo,
