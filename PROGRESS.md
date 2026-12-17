@@ -108,10 +108,24 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - Claude (w3:p3) : idle — V1.0.0-FIXES-5 terminé (aucune permission pour crates/secrets/)
 - Codex (w3:p4) : idle — V1.0.0-FIXES-5 terminé (corrections du crate secrets)
 
-**Prochaines étapes** :
-1. Valider V1.0.0-FIXES-5 (revue indépendante, commit final V1.0.0-FIXES-5-VALIDATION)
-2. Committer et pousser
-3. Continuer jusqu'à fin V1.0.0-FIXES-5
+**État actuel :**
+- Parité fonctionnelle : **NON COMPLÈTE** (DM, groupes, appels, social, invitations, présence, admin et notifications manquent dans l'interface)
+- Tests d'intégration : **NON VÉRIFIÉS**
+- cargo-audit : **NON VÉRIFIÉ**
+- Binaires multiplateforme : **NON VÉRIFIÉS**
+- Documentation utilisateur : **✅ COMPLÈTE** (CHANGELOG.md, README.md, docs/)
+- Licence AGPL-3.0 : **✅ RESPECTÉE**
+
+**Blocages corrigés :**
+- Backend keyring OS : ✅ CORRIGÉ — `Unavailable` au lieu de map mémoire (V1.0.0-FIXES-5)
+- Test `overwrite` isolé : ✅ CORRIGÉ — mock isolé par test (V1.0.0-FIXES-5)
+
+**Prochaines étapes :**
+1. Compléter la parité fonctionnelle P0/P1 (DM, groupes, appels, social, invitations, présence, admin, notifications)
+2. Vérifier les tests d'intégration transport/protocol
+3. Exécuter cargo-audit
+4. Vérifier les binaires multiplateforme (Win/macOS/Linux) via cargo-dist
+5. Valider la V1.0.0
 
 **Validation V1.0.0-FIXES-5** :
 - Tous les tests workspace PASS (404 tests)
