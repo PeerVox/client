@@ -161,3 +161,34 @@ Dernière mise à jour : 2026-12-18 (commit a44c441 intégré, tâches PRIORITY 
 - URL : https://backspace-test.thelasky.fr
 - Comptes : alice et bob
 - Identifiants : ~/.config/backspace-clientrs/test.env (hors git, jamais journalisé)
+
+## RECTIFICATION MAJEURE (2026-12-18)
+
+**Nouvelle direction :**
+- L'objectif n'est PAS de réinventer Backspace.
+- L'objectif est de porter le client upstream existant en Rust natif avec Iced.
+- Source de référence : https://github.com/TheZwiss/backspace
+- Clone local : /home/ai/projects/backspace-upstream
+
+**Nouvelle méthodologie :**
+- Utiliser le code upstream comme source de vérité
+- Étudier ses composants graphiques, styles, comportements et interactions
+- Porter les comportements existants plutôt que les réinventer
+- Conserver les ressources et conventions visuelles upstream dans la mesure autorisée par leurs licences
+- Préserver les composants Rust déjà fonctionnels
+- Ne pas recommencer le projet depuis zéro
+
+**Orchestration :**
+- Claude : portage des composants graphiques upstream vers Iced
+- Codex : backend, protocole, authentification, keyring, secrets et intégration fonctionnelle
+- Hermes : coordination et validation de la parité avec upstream
+
+**Validation :**
+- Comparer systématiquement les écrans du client Rust avec ceux du client upstream
+- Tester les deux clients sur la même instance Backspace de test
+- Ne pas valider la V1.0.0 sur la seule base des tests unitaires
+- La V1 doit offrir une expérience utilisateur et une couverture fonctionnelle comparables à celles du client upstream
+
+**Agents :**
+- Claude (w3:p3) : working — portage composants graphiques upstream
+- Codex (w3:p4) : working — intégration fonctionnelle et backend
