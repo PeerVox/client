@@ -153,5 +153,11 @@ Dernière mise à jour : 2026-12-18 (commit a44c441 intégré, tâches PRIORITY 
 
 | Agent | Tâche | Statut |
 |---|---|---|
-| Codex (w3:p4) | Social + Search (PRIORITY 2) | working |
-| Claude (w3:p3) | Voice LiveKit + Admin/Présence (PRIORITY 2) | working |
+| Codex (w3:p4) | Tests d'intégration réels (auth, WS, messages, DM, invites, présence, pièces jointes, reconnexion, appels) | working |
+| Claude (w3:p3) | Corrections fonctionnelles et graphiques (DM, invites, présence, notifications) | working |
+
+## Instance de test
+
+- URL : https://backspace-test.thelasky.fr
+- Comptes : alice et bob
+- Identifiants : ~/.config/backspace-clientrs/test.env (hors git, jamais journalisé)
