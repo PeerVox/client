@@ -9,13 +9,13 @@ n'est accepté que pour `localhost` et `127.0.0.1`).
 | Commande | Effet |
 |---|---|
 | `backspace register --instance URL --username NOM [--invite CODE] --password-stdin` | Crée un compte (code d'invitation si l'instance l'exige). |
-| `backspace login --instance URL --username NOM --password-stdin` | Se connecte et enregistre le jeton dans le trousseau du système. |
+| `backspace login --instance URL --username NOM --password-stdin` | Se connecte. **Limite actuelle : le jeton n'est gardé qu'en mémoire du processus, pas dans le trousseau du système** (voir `docs/RELEASE_CHECKLIST.md`, n° 1) ; `connect` lancé dans un autre processus ne le retrouve pas. |
 | `backspace connect --instance URL [--timeout S] [--stay]` | Ouvre la connexion WebSocket ; `--stay` la maintient. |
 | `backspace chat --instance URL` | Ouvre la fenêtre : espaces, canaux, messages, envoi, historique. |
 | `backspace logout --instance URL` | Supprime le jeton enregistré. |
 | `backspace --version` | Affiche la version. |
 
-Le mot de passe se passe sur l'entrée standard (`--password-stdin`), jamais en argument :
+Le mot de passe n'est jamais passé en argument. Dans un terminal, il est demandé sans écho ; pour un script, `--password-stdin` lit une ligne de l'entrée standard (sans le drapeau, une entrée redirigée est refusée) :
 
     printf '%s' "$MOT_DE_PASSE" | backspace login --instance https://exemple.org --username alice --password-stdin
 

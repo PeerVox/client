@@ -1,10 +1,10 @@
 use anyhow::{bail, Context, Result};
 use bs_core::Origin;
 use bs_protocol::{ClientKind, LoginRequest, RegisterRequest, Secret};
-use bs_secrets::{delete_token, get_token, init_default_store, store_token};
+use bs_secrets::{delete_token, get_token, store_token};
 use bs_transport::{spawn_ws, HttpClient, WsConfig, WsMessage};
 use std::{
-    io::{self, BufRead},
+    io::{self, BufRead, IsTerminal},
     time::Duration,
 };
 use tracing::info;
@@ -14,6 +14,7 @@ use crate::{
     config::Config,
 };
 
+/// Le trousseau est initialisé une seule fois, par `main` (un second appel échoue).
 pub async fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Commands::Login {
@@ -38,22 +39,44 @@ pub async fn run(cli: Cli) -> Result<()> {
     }
 }
 
-fn init_store() -> Result<()> {
-    init_default_store().context("Keyring indisponible")?;
-    Ok(())
+/// Lit le mot de passe sans jamais l'afficher ni le passer en argument.
+/// - terminal interactif : invite **sans écho** (même avec `--password-stdin`) ;
+/// - `--password-stdin` redirigé : une ligne de l'entrée standard ;
+/// - ni l'un ni l'autre (entrée redirigée sans le drapeau) : refus explicite plutôt que de lire
+///   en silence un secret d'une source inattendue.
+fn read_password(explicit_stdin: bool) -> Result<String> {
+    let tty = io::stdin().is_terminal();
+    read_password_with(explicit_stdin, tty, &mut io::stdin().lock(), || {
+        rpassword::prompt_password("Mot de passe : ")
+    })
 }
 
-fn read_password(_stdin: bool) -> Result<String> {
-    let mut line = String::new();
-    io::stdin()
-        .lock()
-        .read_line(&mut line)
-        .context("Erreur lecture du mot de passe")?;
-    Ok(line.trim_end().to_owned())
+fn read_password_with(
+    explicit_stdin: bool,
+    tty: bool,
+    input: &mut impl BufRead,
+    prompt: impl FnOnce() -> io::Result<String>,
+) -> Result<String> {
+    let password = if tty {
+        prompt().context("Erreur lecture du mot de passe")?
+    } else if explicit_stdin {
+        let mut line = String::new();
+        input
+            .read_line(&mut line)
+            .context("Erreur lecture du mot de passe")?;
+        // Seule la fin de ligne est retirée : les espaces font partie du mot de passe.
+        let line = line.strip_suffix('\n').unwrap_or(&line);
+        line.strip_suffix('\r').unwrap_or(line).to_owned()
+    } else {
+        bail!("mot de passe : lancez la commande dans un terminal ou ajoutez --password-stdin");
+    };
+    if password.is_empty() {
+        bail!("mot de passe vide");
+    }
+    Ok(password)
 }
 
 async fn login(instance: String, username: String, password_stdin: bool) -> Result<()> {
-    init_store()?;
     let cfg = Config::from_instance(&instance)?;
     let password = read_password(password_stdin)?;
     let http = HttpClient::new(cfg.origin.as_str(), "backspace-client/0.0.1")?;
@@ -78,7 +101,6 @@ async fn register(
     invite: Option<String>,
     password_stdin: bool,
 ) -> Result<()> {
-    init_store()?;
     let cfg = Config::from_instance(&instance)?;
     let password = read_password(password_stdin)?;
     let http = HttpClient::new(cfg.origin.as_str(), "backspace-client/0.0.1")?;
@@ -100,7 +122,6 @@ async fn register(
 }
 
 async fn connect(instance: String, timeout_secs: u64, stay: bool) -> Result<()> {
-    init_store()?;
     let cfg = Config::from_instance(&instance)?;
     let token = tokio::task::spawn_blocking(|| get_token("home"))
         .await
@@ -166,8 +187,75 @@ async fn connect(instance: String, timeout_secs: u64, stay: bool) -> Result<()> 
 
 fn logout(instance: String) -> Result<()> {
     let _origin = Origin::new(&instance)?;
-    init_store()?;
     tokio::task::block_in_place(|| delete_token("home"))?;
     info!("Déconnecté");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_prompt() -> io::Result<String> {
+        panic!("l'invite ne doit pas être appelée hors terminal")
+    }
+
+    #[test]
+    fn explicit_stdin_reads_one_line_and_keeps_spaces() {
+        let mut inp = io::Cursor::new("s3cr et \nsuite\n");
+        assert_eq!(
+            read_password_with(true, false, &mut inp, no_prompt).unwrap(),
+            "s3cr et "
+        );
+        let mut crlf = io::Cursor::new("pw\r\n");
+        assert_eq!(
+            read_password_with(true, false, &mut crlf, no_prompt).unwrap(),
+            "pw"
+        );
+        let mut no_nl = io::Cursor::new("pw");
+        assert_eq!(
+            read_password_with(true, false, &mut no_nl, no_prompt).unwrap(),
+            "pw"
+        );
+    }
+
+    #[test]
+    fn terminal_uses_the_silent_prompt_and_never_reads_stdin() {
+        for explicit in [false, true] {
+            let mut inp = io::Cursor::new("ne doit pas être lu\n");
+            let pw = read_password_with(explicit, true, &mut inp, || Ok("saisi".into())).unwrap();
+            assert_eq!(pw, "saisi");
+            assert_eq!(inp.position(), 0);
+        }
+    }
+
+    #[test]
+    fn redirected_input_without_the_flag_is_refused_without_reading() {
+        let mut inp = io::Cursor::new("secret\n");
+        let e = read_password_with(false, false, &mut inp, no_prompt).unwrap_err();
+        assert!(e.to_string().contains("--password-stdin"));
+        assert_eq!(inp.position(), 0);
+        assert!(!format!("{e:#}").contains("secret"));
+    }
+
+    #[test]
+    fn empty_password_is_refused_on_every_path() {
+        let mut inp = io::Cursor::new("\n");
+        assert!(read_password_with(true, false, &mut inp, no_prompt).is_err());
+        let mut empty = io::Cursor::new("");
+        assert!(read_password_with(true, false, &mut empty, no_prompt).is_err());
+        assert!(
+            read_password_with(false, true, &mut io::Cursor::new(""), || Ok(String::new()))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn prompt_failure_is_reported_without_a_secret() {
+        let e = read_password_with(false, true, &mut io::Cursor::new(""), || {
+            Err(io::Error::other("pas de terminal"))
+        })
+        .unwrap_err();
+        assert!(format!("{e:#}").contains("pas de terminal"));
+    }
 }
