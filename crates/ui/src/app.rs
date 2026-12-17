@@ -1,6 +1,9 @@
 //! Vue Iced : connexion, barre latérale (espaces, canaux, DM), liste de messages, composer.
 use crate::{
-    state::{AuthField, Conversation, Effect, Load, Msg, Screen, SessionSlot, State},
+    state::{
+        AuthField, Conversation, Effect, Load, Msg, Screen, SessionSlot, State, GROUP_MAX,
+        GROUP_MIN,
+    },
     time::format_ms,
 };
 use bs_core::{Backend, Connector, Credentials, Session, Stores};
@@ -265,7 +268,37 @@ pub async fn execute(effect: Effect, stores: Stores, backend: Arc<dyn Backend>) 
         },
         Effect::LeaveVoice => signal(&backend, bs_core::leave_event()),
         Effect::VoiceStatus(f) => signal(&backend, bs_core::status_event(f)),
+        Effect::CreateInvite(space) => match backend.create_invite(space).await {
+            Ok(code) => Msg::InviteCreated(code),
+            Err(e) => Msg::Failed(e),
+        },
+        Effect::JoinByCode(code) => joined(backend.join_by_code(code).await, &stores),
+        Effect::JoinPublic(space) => joined(backend.public_join(space).await, &stores),
+        Effect::Explore(q) => match backend.explore(q).await {
+            Ok(v) => Msg::ExploreLoaded(v),
+            Err(e) => Msg::Failed(e),
+        },
+        Effect::CreateGroup(users) => match backend.create_group_dm(users).await {
+            Ok(d) => {
+                stores.dms.upsert(d.clone());
+                Msg::DmOpened(d)
+            }
+            Err(e) => Msg::Failed(e),
+        },
         Effect::Authenticate(_) => Msg::Failed("authentification non exécutable ici".into()),
+    }
+}
+
+/// Insère l'espace rejoint (et ses canaux) dans les stores.
+fn joined(r: Result<bs_protocol::SpaceWire, String>, stores: &Stores) -> Msg {
+    match r {
+        Ok(w) => match w.id.parse::<Snowflake>() {
+            Ok(id) if stores.ingest_space(&w) == 0 || stores.spaces.contains(id) => {
+                Msg::SpaceJoined(id)
+            }
+            _ => Msg::Failed("espace invalide (identifiant non numérique)".into()),
+        },
+        Err(e) => Msg::Failed(e),
     }
 }
 
@@ -456,6 +489,27 @@ fn sidebar(state: &State) -> Element<'_, Msg> {
                 .on_press(Msg::SelectSpace(sp.id)),
         );
     }
+    sidebar = sidebar.push(
+        row![
+            text_input("Code ou lien d'invitation", &state.join_input)
+                .on_input(Msg::JoinInput)
+                .on_submit(Msg::JoinSubmit)
+                .size(12)
+                .width(Length::Fill),
+            button(text("Rejoindre").size(12))
+                .padding(4)
+                .on_press_maybe((!state.join_input.trim().is_empty()).then_some(Msg::JoinSubmit)),
+        ]
+        .spacing(2),
+    );
+    sidebar = sidebar.push(
+        button(text(format!(
+            "{}Explorer les espaces",
+            if state.explore.is_some() { "▸ " } else { "" }
+        )))
+        .width(Length::Fill)
+        .on_press(Msg::ShowExplore),
+    );
     if state.dm_mode {
         sidebar = sidebar.push(text("Conversations").size(14));
         let me = state.my_id();
@@ -479,32 +533,70 @@ fn sidebar(state: &State) -> Element<'_, Msg> {
                 .on_press(Msg::SelectDm(d.id)),
             );
         }
-        let friends: Vec<_> = state
-            .stores
-            .social
-            .friends()
-            .into_iter()
-            .filter(|f| state.stores.dms.one_on_one_with(f.id).is_none())
-            .collect();
-        if !friends.is_empty() {
-            sidebar = sidebar.push(text("Nouveau message à…").size(14));
-            for f in friends {
+        if let Some(pick) = &state.group_pick {
+            sidebar = sidebar.push(text("Nouveau groupe : choisissez des amis").size(14));
+            for f in state.stores.social.friends() {
+                let on = pick.contains(&f.id);
                 let name = f
                     .display_name
                     .filter(|n| !n.is_empty())
                     .unwrap_or(f.username);
                 sidebar = sidebar.push(
-                    button(text(format!(
-                        "{}{name}",
-                        status_mark(state.stores.presence.status(f.id))
-                    )))
-                    .width(Length::Fill)
-                    .on_press(Msg::OpenDmWith(f.id)),
+                    button(text(format!("{} {name}", if on { "[x]" } else { "[ ]" })))
+                        .width(Length::Fill)
+                        .on_press(Msg::GroupToggle(f.id)),
                 );
+            }
+            let ok = (GROUP_MIN..=GROUP_MAX).contains(&pick.len());
+            sidebar = sidebar.push(
+                row![
+                    button(text(format!("Créer ({})", pick.len())).size(12))
+                        .on_press_maybe(ok.then_some(Msg::GroupCreate)),
+                    button(text("Annuler").size(12)).on_press(Msg::GroupCancel),
+                ]
+                .spacing(4),
+            );
+        } else {
+            sidebar = sidebar.push(
+                button(text("Nouveau groupe").size(12))
+                    .padding(4)
+                    .on_press(Msg::GroupStart),
+            );
+            let friends: Vec<_> = state
+                .stores
+                .social
+                .friends()
+                .into_iter()
+                .filter(|f| state.stores.dms.one_on_one_with(f.id).is_none())
+                .collect();
+            if !friends.is_empty() {
+                sidebar = sidebar.push(text("Nouveau message à…").size(14));
+                for f in friends {
+                    let name = f
+                        .display_name
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or(f.username);
+                    sidebar = sidebar.push(
+                        button(text(format!(
+                            "{}{name}",
+                            status_mark(state.stores.presence.status(f.id))
+                        )))
+                        .width(Length::Fill)
+                        .on_press(Msg::OpenDmWith(f.id)),
+                    );
+                }
             }
         }
     } else if let Some(space) = state.selected_space {
-        sidebar = sidebar.push(text("Canaux").size(14));
+        sidebar = sidebar.push(
+            row![
+                text("Canaux").size(14).width(Length::Fill),
+                button(text("Inviter").size(12))
+                    .padding(4)
+                    .on_press(Msg::CreateInvite)
+            ]
+            .spacing(4),
+        );
         for ch in state.stores.channels.list_by_space(space) {
             if ch.kind == bs_core::ChannelKind::Voice {
                 sidebar = voice_channel(state, sidebar, &ch);
@@ -606,6 +698,31 @@ fn chat_view(state: &State) -> Element<'_, Msg> {
             .spacing(8),
         );
     }
+    if let Some(n) = &state.notice {
+        main = main.push(
+            row![
+                text(n.clone()).width(Length::Fill),
+                button("Fermer").on_press(Msg::DismissNotice)
+            ]
+            .spacing(8),
+        );
+    }
+    for (i, t) in state.toasts.iter().enumerate() {
+        main = main.push(
+            row![
+                text(format!("Nouveau message — {}", t.text)).width(Length::Fill),
+                button(text("Ouvrir").size(12)).on_press(Msg::OpenToast(i)),
+            ]
+            .spacing(8),
+        );
+    }
+    if state.toasts.len() > 1 {
+        main = main.push(button(text("Tout fermer").size(12)).on_press(Msg::DismissToasts));
+    }
+    if let Some(e) = &state.explore {
+        main = main.push(explore_panel(e));
+        return row![sidebar(state), container(main).width(Length::Fill)].into();
+    }
     if let Some(title) = conversation_title(state) {
         main = main.push(text(title).size(18));
     }
@@ -630,6 +747,42 @@ fn chat_view(state: &State) -> Element<'_, Msg> {
     };
     main = main.push(composer);
     row![sidebar(state), container(main).width(Length::Fill)].into()
+}
+
+fn explore_panel(e: &crate::state::Explore) -> Element<'_, Msg> {
+    let mut col = Column::new().spacing(6).width(Length::Fill);
+    col = col.push(text("Explorer les espaces").size(18)).push(
+        row![
+            text_input("Rechercher…", &e.query)
+                .on_input(Msg::ExploreQuery)
+                .on_submit(Msg::ExploreSearch)
+                .width(Length::Fill),
+            button("Rechercher").on_press(Msg::ExploreSearch),
+        ]
+        .spacing(8),
+    );
+    if e.loading {
+        col = col.push(text("Chargement…"));
+    } else if e.results.is_empty() {
+        col = col.push(text("Aucun espace public"));
+    }
+    for r in &e.results {
+        let action: Element<'_, Msg> = if r.joined {
+            button("Ouvrir").on_press(Msg::JoinPublic(r.id)).into()
+        } else if r.visibility == "public" {
+            button("Rejoindre").on_press(Msg::JoinPublic(r.id)).into()
+        } else {
+            text("sur demande").size(12).into() // la demande d'accès n'est pas gérée
+        };
+        col = col.push(
+            row![
+                text(format!("{} — {} membre(s)", r.name, r.members)).width(Length::Fill),
+                action
+            ]
+            .spacing(8),
+        );
+    }
+    scrollable(col).height(Length::Fill).into()
 }
 
 fn conversation_title(state: &State) -> Option<String> {
@@ -837,6 +990,66 @@ mod tests {
                         username: "alice".into(),
                         display_name: None,
                     }],
+                    last_activity: 0,
+                })
+            };
+            Box::pin(async move { r })
+        }
+        fn create_invite(&self, space: Snowflake) -> BoxFut<Result<String, String>> {
+            self.calls.lock().unwrap().push(format!("invite {space}"));
+            let r = if self.fail {
+                Err("refusé".to_string())
+            } else {
+                Ok("abc123".to_string())
+            };
+            Box::pin(async move { r })
+        }
+        fn join_by_code(&self, code: String) -> BoxFut<Result<bs_protocol::SpaceWire, String>> {
+            self.calls.lock().unwrap().push(format!("join {code}"));
+            let r = if self.fail {
+                Err("code invalide".to_string())
+            } else {
+                Ok(space_wire("5"))
+            };
+            Box::pin(async move { r })
+        }
+        fn public_join(&self, space: Snowflake) -> BoxFut<Result<bs_protocol::SpaceWire, String>> {
+            self.calls.lock().unwrap().push(format!("public {space}"));
+            let r = if self.fail {
+                Err("refusé".to_string())
+            } else {
+                Ok(space_wire(&space.to_string()))
+            };
+            Box::pin(async move { r })
+        }
+        fn explore(&self, q: String) -> BoxFut<Result<Vec<bs_core::ExploreEntry>, String>> {
+            self.calls.lock().unwrap().push(format!("explore {q}"));
+            let r = if self.fail {
+                Err("réseau".to_string())
+            } else {
+                Ok(vec![bs_core::ExploreEntry {
+                    id: sf(5),
+                    name: "pub".into(),
+                    members: 3,
+                    visibility: "public".into(),
+                    joined: false,
+                }])
+            };
+            Box::pin(async move { r })
+        }
+        fn create_group_dm(&self, users: Vec<Snowflake>) -> BoxFut<Result<DmChannel, String>> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("group {}", users.len()));
+            let r = if self.fail {
+                Err("amitié requise".to_string())
+            } else {
+                Ok(DmChannel {
+                    id: sf(80),
+                    name: None,
+                    is_group: true,
+                    members: vec![],
                     last_activity: 0,
                 })
             };
@@ -1309,6 +1522,114 @@ mod tests {
         s.update(Msg::ShowDms);
         s.selected_dm = None;
         let _ = view(&s); // aucune conversation choisie
+    }
+
+    fn space_wire(id: &str) -> bs_protocol::SpaceWire {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": "rejoint", "ownerId": "9",
+            "channels": [{"id":"50","spaceId": id,"name":"general","type":"text","position":0}]
+        }))
+        .unwrap()
+    }
+
+    // ---- Invitations, découverte, groupes ----
+
+    #[tokio::test]
+    async fn join_by_code_inserts_the_space_with_its_channels() {
+        let st = Stores::new();
+        let fake = Arc::new(Fake::default());
+        let b: Arc<dyn Backend> = fake.clone();
+        let m = execute(Effect::JoinByCode("abc".into()), st.clone(), b).await;
+        assert_eq!(m, Msg::SpaceJoined(sf(5)));
+        assert!(st.spaces.contains(sf(5)) && st.channels.get(sf(50)).is_some());
+        assert_eq!(fake.calls.lock().unwrap().as_slice(), ["join abc"]);
+        let ko: Arc<dyn Backend> = Arc::new(Fake {
+            fail: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            execute(Effect::JoinByCode("x".into()), st, ko).await,
+            Msg::Failed("code invalide".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn public_join_invite_explore_and_group_effects_report_results() {
+        let st = Stores::new();
+        let b: Arc<dyn Backend> = Arc::new(Fake::default());
+        assert_eq!(
+            execute(Effect::JoinPublic(sf(7)), st.clone(), b.clone()).await,
+            Msg::SpaceJoined(sf(7))
+        );
+        assert!(st.spaces.contains(sf(7)));
+        assert_eq!(
+            execute(Effect::CreateInvite(sf(7)), st.clone(), b.clone()).await,
+            Msg::InviteCreated("abc123".into())
+        );
+        assert!(
+            matches!(execute(Effect::Explore("p".into()), st.clone(), b.clone()).await, Msg::ExploreLoaded(v) if v.len() == 1)
+        );
+        let m = execute(Effect::CreateGroup(vec![sf(2), sf(3)]), st.clone(), b).await;
+        assert!(matches!(&m, Msg::DmOpened(d) if d.is_group && d.id == sf(80)));
+        assert!(st.dms.contains(sf(80)));
+        let ko: Arc<dyn Backend> = Arc::new(Fake {
+            fail: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            execute(Effect::CreateGroup(vec![sf(2), sf(3)]), st, ko).await,
+            Msg::Failed("amitié requise".into())
+        );
+    }
+
+    #[test]
+    fn invitation_panels_and_banners_build() {
+        let mut s = State::new(voice_stores(), None);
+        s.update(Msg::SelectSpace(sf(1)));
+        s.notice = Some("Code d'invitation : abc".into());
+        s.toasts = vec![
+            crate::state::Toast {
+                conversation: sf(30),
+                is_dm: true,
+                message: sf(1),
+                text: "alice : salut".into(),
+            },
+            crate::state::Toast {
+                conversation: sf(10),
+                is_dm: false,
+                message: sf(2),
+                text: "bob : yo".into(),
+            },
+        ];
+        let _ = view(&s);
+        s.update(Msg::ShowExplore);
+        s.update(Msg::ExploreLoaded(vec![
+            bs_core::ExploreEntry {
+                id: sf(5),
+                name: "a".into(),
+                members: 1,
+                visibility: "public".into(),
+                joined: false,
+            },
+            bs_core::ExploreEntry {
+                id: sf(6),
+                name: "b".into(),
+                members: 2,
+                visibility: "request".into(),
+                joined: false,
+            },
+            bs_core::ExploreEntry {
+                id: sf(1),
+                name: "c".into(),
+                members: 2,
+                visibility: "public".into(),
+                joined: true,
+            },
+        ]));
+        let _ = view(&s);
+        s.update(Msg::ShowDms);
+        s.update(Msg::GroupStart);
+        let _ = view(&s);
     }
 
     // ---- Présence et voix ----

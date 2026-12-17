@@ -2,11 +2,11 @@
 use anyhow::{bail, Result};
 use bs_core::{
     dm_message_from_wire, message_from_wire, Auth, Backend, BoxFut, Connector, Credentials,
-    DmChannel, Message, Origin, Session, Stores, PAGE_SIZE,
+    DmChannel, ExploreEntry, Message, Origin, Session, Stores, PAGE_SIZE,
 };
 use bs_protocol::{
-    ChosenStatus, ClientEvent, CreateDmRequest, LoginRequest, RegisterRequest, Secret, ServerEvent,
-    Snowflake,
+    ChosenStatus, ClientEvent, CreateDmRequest, CreateGroupDmRequest, GroupDmUserIdentity,
+    LoginRequest, RegisterRequest, Secret, ServerEvent, Snowflake, SpaceWire,
 };
 use bs_transport::{spawn_ws, ConnState, HttpClient, WsConfig, WsMessage};
 use std::{sync::Arc, time::Duration};
@@ -118,6 +118,83 @@ impl Backend for TransportBackend {
         })
     }
 
+    fn create_invite(&self, space: Snowflake) -> BoxFut<Result<String, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            http.create_invite(&space.to_string())
+                .await
+                .map_err(|e| crate::i18n::describe(&e))
+        })
+    }
+
+    fn join_by_code(&self, code: String) -> BoxFut<Result<SpaceWire, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            // La réponse de `join` ne porte pas les canaux : on relit l'espace complet.
+            let joined = http
+                .join_by_code(&code)
+                .await
+                .map_err(|e| crate::i18n::describe(&e))?;
+            http.get_space(&joined.id)
+                .await
+                .map_err(|e| crate::i18n::describe(&e))
+        })
+    }
+
+    fn public_join(&self, space: Snowflake) -> BoxFut<Result<SpaceWire, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            http.public_join(&space.to_string())
+                .await
+                .map_err(|e| crate::i18n::describe(&e))
+        })
+    }
+
+    fn explore(&self, query: String) -> BoxFut<Result<Vec<ExploreEntry>, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            let r = http
+                .explore_spaces(&query, Some(50), None)
+                .await
+                .map_err(|e| crate::i18n::describe(&e))?;
+            Ok(r.spaces
+                .iter()
+                .filter_map(|s| {
+                    Some(ExploreEntry {
+                        id: s.id.parse().ok()?,
+                        name: s.name.clone(),
+                        members: s.member_count,
+                        visibility: s.visibility.clone(),
+                        joined: s.joined,
+                    })
+                })
+                .collect())
+        })
+    }
+
+    fn create_group_dm(&self, users: Vec<Snowflake>) -> BoxFut<Result<DmChannel, String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            let req = CreateGroupDmRequest {
+                users: users
+                    .iter()
+                    .map(|u| GroupDmUserIdentity {
+                        id: u.to_string(),
+                        home_user_id: None,
+                        home_instance: None,
+                    })
+                    .collect(),
+                from_dm_channel_id: None,
+            };
+            let w = http
+                .create_group_dm(&req)
+                .await
+                .map_err(|e| crate::i18n::describe(&e))?;
+            bs_core::dm_channel_from_wire(&w)
+                .ok_or_else(|| "conversation invalide (identifiant non numérique)".to_string())
+        })
+    }
+
     fn set_status(&self, status: ChosenStatus) -> BoxFut<Result<(), String>> {
         let http = self.http.clone();
         Box::pin(async move {
@@ -213,6 +290,11 @@ pub async fn establish(origin: Origin, token: String) -> Result<Session> {
             stores.social.replace_friends(&f);
         }
         Err(e) => tracing::warn!(error = %e, "liste d'amis indisponible"),
+    }
+    // Réglages de notification (niveau, sourdine) : sans eux, tout canal est au niveau par défaut.
+    match http.list_notification_settings().await {
+        Ok(all) => stores.notifications.replace(&all),
+        Err(e) => tracing::warn!(error = %e, "réglages de notification indisponibles"),
     }
     let cancel = ws.cancel;
     Ok(Session {
@@ -499,5 +581,94 @@ mod tests {
         drop(rx);
         let b = TransportBackend::new(HttpClient::new("http://127.0.0.1:1", "t").unwrap(), tx);
         assert!(b.send_event(bs_core::leave_event()).is_err());
+    }
+
+    fn space_json(id: &str, with_channels: bool) -> serde_json::Value {
+        let ch = if with_channels {
+            serde_json::json!([{"id":"50","spaceId":id,"name":"general","type":"text","position":0}])
+        } else {
+            serde_json::json!([])
+        };
+        serde_json::json!({"id":id,"name":"s","ownerId":"9","channels":ch})
+    }
+
+    #[tokio::test]
+    async fn join_by_code_rereads_the_space_to_get_its_channels() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/join"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(space_json("5", false)))
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/5"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(space_json("5", true)))
+            .mount(&s)
+            .await;
+        let (tx, _rx) = mpsc::channel(4);
+        let b = TransportBackend::new(HttpClient::new(&s.uri(), "t").unwrap(), tx);
+        let w = b.join_by_code("abc".into()).await.unwrap();
+        assert_eq!(w.channels.len(), 1);
+        let reqs = s.received_requests().await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&reqs[0].body).unwrap(),
+            serde_json::json!({"inviteCode":"abc"})
+        );
+    }
+
+    #[tokio::test]
+    async fn invite_public_join_explore_and_group_use_the_server_routes() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/5/invite"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"inviteCode":"zz"})),
+            )
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/6/public-join"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(space_json("6", true)))
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/explore"))
+            .and(query_param("q", "ru"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "spaces":[
+                    {"id":"6","name":"rust","visibility":"public","memberCount":4,"createdAt":1,"joined":false},
+                    {"id":"bad","name":"x","visibility":"public","memberCount":1,"createdAt":1,"joined":false}
+                ],"total":2,"totalAll":2,"discoveryEnabled":true
+            })))
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/group"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+                "id":"80","ownerId":"1","createdAt":1,"members":[]
+            })))
+            .mount(&s)
+            .await;
+        let (tx, _rx) = mpsc::channel(4);
+        let b = TransportBackend::new(HttpClient::new(&s.uri(), "t").unwrap(), tx);
+        assert_eq!(b.create_invite(sf(5)).await.unwrap(), "zz");
+        assert_eq!(b.public_join(sf(6)).await.unwrap().id, "6");
+        let found = b.explore("ru".into()).await.unwrap();
+        assert_eq!(found.len(), 1, "entrée à identifiant invalide ignorée");
+        assert_eq!(
+            (found[0].id, found[0].members, found[0].joined),
+            (sf(6), 4, false)
+        );
+        let g = b.create_group_dm(vec![sf(2), sf(3)]).await.unwrap();
+        assert!(g.is_group);
+        let reqs = s.received_requests().await.unwrap();
+        let body = reqs
+            .iter()
+            .find(|r| r.url.path() == "/api/dm/group")
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body.body).unwrap(),
+            serde_json::json!({"users":[{"id":"2"},{"id":"3"}]})
+        );
     }
 }

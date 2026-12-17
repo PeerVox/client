@@ -1,5 +1,7 @@
 //! État de l'UI (modèle Elm) : pur, sans rendu, testable.
-use bs_core::{Auth, ChannelGate, DmChannel, JumpToMessage, Session, Stores, PAGE_SIZE};
+use bs_core::{
+    Auth, ChannelGate, DmChannel, ExploreEntry, JumpToMessage, Session, Stores, PAGE_SIZE,
+};
 use bs_protocol::{ChosenStatus, Snowflake, UserStatus, VoiceFlags};
 use std::{
     collections::HashSet,
@@ -41,6 +43,29 @@ impl std::fmt::Debug for SessionSlot {
         f.write_str("SessionSlot(..)")
     }
 }
+
+/// Alerte affichée dans l'application (bandeau), faute de notification système.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Toast {
+    pub conversation: Snowflake,
+    pub is_dm: bool,
+    pub message: Snowflake,
+    pub text: String,
+}
+
+/// Panneau de découverte des espaces publics.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Explore {
+    pub query: String,
+    pub results: Vec<ExploreEntry>,
+    pub loading: bool,
+}
+
+/// Plafond de bandeaux affichés ensemble.
+pub const MAX_TOASTS: usize = 3;
+/// Un groupe compte 2 à 9 amis (+ soi, 10 membres au plus).
+pub const GROUP_MIN: usize = 2;
+pub const GROUP_MAX: usize = 9;
 
 /// Écran affiché.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +158,27 @@ pub enum Msg {
     DmOpened(DmChannel),
     /// Bouton « messages plus anciens » (même effet que d'atteindre le haut de la liste).
     LoadMore,
+    /// Saisie du champ « code ou lien d'invitation ».
+    JoinInput(String),
+    JoinSubmit,
+    /// Espace rejoint (déjà inséré dans les stores) : l'ouvre.
+    SpaceJoined(Snowflake),
+    /// Demande un code d'invitation pour l'espace ouvert.
+    CreateInvite,
+    InviteCreated(String),
+    DismissNotice,
+    ShowExplore,
+    ExploreQuery(String),
+    ExploreSearch,
+    ExploreLoaded(Vec<ExploreEntry>),
+    JoinPublic(Snowflake),
+    /// Démarre la sélection d'amis pour un groupe.
+    GroupStart,
+    GroupToggle(Snowflake),
+    GroupCreate,
+    GroupCancel,
+    OpenToast(usize),
+    DismissToasts,
     /// Choisit son statut (en ligne, absent, ne pas déranger).
     SetStatus(ChosenStatus),
     /// Action réseau réussie sans suite côté état (statut, signalisation vocale).
@@ -176,6 +222,11 @@ pub enum Msg {
 /// Actions réseau demandées par l'UI ; exécutées par `app::update`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    CreateInvite(Snowflake),
+    JoinByCode(String),
+    JoinPublic(Snowflake),
+    Explore(String),
+    CreateGroup(Vec<Snowflake>),
     /// `me` : identifiant à qui reporter le statut dans le store de présence.
     SetStatus {
         me: Snowflake,
@@ -222,6 +273,13 @@ pub struct State {
     pub selected_dm: Option<Snowflake>,
     /// Le prochain rendu fait défiler la liste jusqu'au dernier message.
     pub scroll_to_end: bool,
+    pub join_input: String,
+    /// Information non bloquante (code d'invitation créé, espace rejoint).
+    pub notice: Option<String>,
+    pub toasts: Vec<Toast>,
+    pub explore: Option<Explore>,
+    /// Sélection d'amis d'un groupe en cours de création.
+    pub group_pick: Option<Vec<Snowflake>>,
     /// Le port réseau sait faire de l'audio (`Backend::media_available`) : posé à l'installation
     /// de la session.
     pub media_available: bool,
@@ -254,6 +312,11 @@ impl State {
             dm_mode: false,
             selected_dm: None,
             scroll_to_end: false,
+            join_input: String::new(),
+            notice: None,
+            toasts: Vec::new(),
+            explore: None,
+            group_pick: None,
             media_available: false,
             voice_wanted: VoiceFlags::default(),
             stores,
@@ -387,8 +450,154 @@ impl State {
         }
     }
 
+    /// Les alertes levées par les événements WS deviennent des bandeaux, sauf pour la
+    /// conversation déjà ouverte (le message est sous les yeux).
+    fn collect_alerts(&mut self) {
+        let open = self.conversation().map(Conversation::id);
+        for a in self.stores.alerts.drain() {
+            if open == Some(a.conversation) {
+                continue;
+            }
+            if self.toasts.len() == MAX_TOASTS {
+                self.toasts.remove(0);
+            }
+            self.toasts.push(Toast {
+                conversation: a.conversation,
+                is_dm: a.is_dm,
+                message: a.message,
+                text: format!("{} : {}", self.author_label(a.author), a.preview),
+            });
+        }
+    }
+
+    /// Ouvre un espace et son premier canal texte, en quittant découverte et mode DM.
+    fn open_space(&mut self, id: Snowflake) {
+        self.explore = None;
+        self.update(Msg::SelectSpace(id));
+        if let Some(ch) = self
+            .stores
+            .channels
+            .list_by_space(id)
+            .iter()
+            .find(|c| c.kind == bs_core::ChannelKind::Text)
+        {
+            self.update(Msg::SelectChannel(ch.id));
+        }
+    }
+
+    fn submit_join(&mut self) {
+        let own = self.me.as_ref().map(|a| a.instance.clone());
+        match bs_core::parse_invite(&self.join_input, own.as_ref()) {
+            Err(e) => self.error = Some(e.to_string()),
+            Ok(inv) if inv.origin.is_some() => {
+                self.error = Some(
+                    "Invitation d'une autre instance : non prise en charge (client mono-instance)"
+                        .into(),
+                )
+            }
+            Ok(inv) => {
+                self.error = None;
+                self.effects.push(Effect::JoinByCode(inv.code));
+            }
+        }
+    }
+
+    fn create_group(&mut self) {
+        let Some(pick) = self.group_pick.clone() else {
+            return;
+        };
+        if !(GROUP_MIN..=GROUP_MAX).contains(&pick.len()) {
+            self.error = Some(format!(
+                "Un groupe compte {GROUP_MIN} à {GROUP_MAX} amis (sélection : {})",
+                pick.len()
+            ));
+            return;
+        }
+        self.error = None;
+        self.effects.push(Effect::CreateGroup(pick));
+    }
+
     pub fn update(&mut self, msg: Msg) {
         match msg {
+            Msg::JoinInput(v) => self.join_input = v,
+            Msg::JoinSubmit => self.submit_join(),
+            Msg::SpaceJoined(id) => {
+                self.join_input.clear();
+                self.notice = Some("Espace rejoint".into());
+                self.open_space(id);
+            }
+            Msg::CreateInvite => {
+                if let (false, Some(space)) = (self.dm_mode, self.selected_space) {
+                    self.effects.push(Effect::CreateInvite(space));
+                }
+            }
+            Msg::InviteCreated(code) => {
+                self.notice = Some(format!("Code d'invitation : {code}"));
+            }
+            Msg::DismissNotice => self.notice = None,
+            Msg::ShowExplore => {
+                self.explore = Some(Explore {
+                    loading: true,
+                    ..Default::default()
+                });
+                self.effects.push(Effect::Explore(String::new()));
+            }
+            Msg::ExploreQuery(q) => {
+                if let Some(e) = &mut self.explore {
+                    e.query = q;
+                }
+            }
+            Msg::ExploreSearch => {
+                if let Some(e) = &mut self.explore {
+                    e.loading = true;
+                    self.effects
+                        .push(Effect::Explore(e.query.trim().to_owned()));
+                }
+            }
+            Msg::ExploreLoaded(list) => {
+                if let Some(e) = &mut self.explore {
+                    e.loading = false;
+                    e.results = list;
+                }
+            }
+            Msg::JoinPublic(id) => {
+                if self.stores.spaces.contains(id) {
+                    self.open_space(id); // déjà membre : on l'ouvre
+                } else {
+                    self.effects.push(Effect::JoinPublic(id));
+                }
+            }
+            Msg::GroupStart => {
+                self.dm_mode = true;
+                self.group_pick = Some(Vec::new());
+            }
+            Msg::GroupToggle(f) => {
+                if let Some(p) = &mut self.group_pick {
+                    if let Some(i) = p.iter().position(|x| *x == f) {
+                        p.remove(i);
+                    } else if self.stores.social.is_friend(f) && p.len() < GROUP_MAX {
+                        p.push(f);
+                    }
+                }
+            }
+            Msg::GroupCreate => self.create_group(),
+            Msg::GroupCancel => self.group_pick = None,
+            Msg::OpenToast(i) => {
+                if i < self.toasts.len() {
+                    let t = self.toasts.remove(i);
+                    if t.is_dm {
+                        self.explore = None;
+                        self.select_dm(t.conversation);
+                    } else if let Some(ch) = self.stores.channels.get(t.conversation) {
+                        self.explore = None;
+                        self.jump(JumpToMessage {
+                            channel_id: ch.id,
+                            message_id: t.message,
+                        });
+                    }
+                }
+            }
+            Msg::DismissToasts => self.toasts.clear(),
             Msg::SetStatus(st) => {
                 if let (Some(me), true) = (self.my_id(), self.my_status() != UserStatus::from(st)) {
                     self.effects.push(Effect::SetStatus { me, status: st });
@@ -448,6 +657,7 @@ impl State {
                 self.auth.username = username;
             }
             Msg::ShowDms => {
+                self.explore = None;
                 self.dm_mode = true;
                 self.error = None;
             }
@@ -463,12 +673,14 @@ impl State {
             }
             Msg::DmOpened(d) => {
                 self.error = None;
+                self.group_pick = None;
                 self.select_dm(d.id);
             }
             Msg::LoadMore => self.update(Msg::Scrolled { at_top: true }),
             Msg::SelectSpace(id) => {
                 if self.stores.spaces.contains(id) {
                     self.dm_mode = false;
+                    self.explore = None;
                 }
                 if self.stores.spaces.contains(id) && self.selected_space != Some(id) {
                     self.selected_space = Some(id);
@@ -523,6 +735,7 @@ impl State {
                 }
             }
             Msg::Tick => {
+                self.collect_alerts();
                 if let Some(c) = self.conversation().map(Conversation::id) {
                     if self.stores.unread.is_unread(c) {
                         self.mark_read(c);
@@ -588,6 +801,9 @@ impl State {
             self.error = Some("historique de ce canal inaccessible".into());
             return;
         }
+        // Un saut depuis un bandeau ou une recherche quitte la liste des DM et la découverte.
+        self.dm_mode = false;
+        self.explore = None;
         if self.selected_space != Some(ch.space_id) {
             self.selected_space = Some(ch.space_id);
             self.draft.clear();
@@ -1458,5 +1674,203 @@ mod tests {
         s.update(Msg::SelectSpace(sf(1)));
         s.update(Msg::SelectChannel(sf(12)));
         assert_eq!(s.selected_channel, None);
+    }
+
+    // ---- Invitations, découverte, groupes, bandeaux ----
+
+    #[test]
+    fn join_input_accepts_a_code_or_own_link_and_rejects_foreign_or_bad_input() {
+        let mut s = state();
+        s.update(Msg::JoinInput("  a3f1b2c4 ".into()));
+        s.update(Msg::JoinSubmit);
+        assert_eq!(s.effects, [Effect::JoinByCode("a3f1b2c4".into())]);
+        s.effects.clear();
+        s.update(Msg::JoinInput("https://x.org/join/zz99".into())); // notre instance
+        s.update(Msg::JoinSubmit);
+        assert_eq!(s.effects, [Effect::JoinByCode("zz99".into())]);
+        s.effects.clear();
+        for bad in [
+            "",
+            "   ",
+            "https://autre.org/join/zz99",
+            "code@autre.org",
+            "https://x.org/nope",
+        ] {
+            s.update(Msg::JoinInput(bad.into()));
+            s.update(Msg::JoinSubmit);
+            assert!(s.effects.is_empty(), "{bad}");
+            assert!(s.error.is_some(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn joined_space_opens_with_its_first_text_channel_and_clears_the_input() {
+        let mut s = state();
+        s.update(Msg::JoinInput("abc".into()));
+        s.stores.channels.upsert(Channel {
+            kind: ChannelKind::Voice,
+            ..chan(3, 2)
+        });
+        s.stores.channels.upsert(Channel {
+            position: 1,
+            ..chan(21, 2)
+        });
+        s.dm_mode = true;
+        s.update(Msg::SpaceJoined(sf(2)));
+        assert!(!s.dm_mode && s.join_input.is_empty());
+        assert_eq!(
+            (s.selected_space, s.selected_channel),
+            (Some(sf(2)), Some(sf(20)))
+        );
+        assert_eq!(s.notice.as_deref(), Some("Espace rejoint"));
+    }
+
+    #[test]
+    fn invite_is_requested_for_the_open_space_only() {
+        let mut s = state();
+        s.update(Msg::CreateInvite);
+        assert!(s.effects.is_empty());
+        s.update(Msg::SelectSpace(sf(1)));
+        s.update(Msg::CreateInvite);
+        assert_eq!(s.effects, [Effect::CreateInvite(sf(1))]);
+        s.update(Msg::InviteCreated("abc".into()));
+        assert_eq!(s.notice.as_deref(), Some("Code d'invitation : abc"));
+        s.update(Msg::DismissNotice);
+        assert!(s.notice.is_none());
+        s.dm_mode = true;
+        s.effects.clear();
+        s.update(Msg::CreateInvite);
+        assert!(s.effects.is_empty());
+    }
+
+    #[test]
+    fn explore_loads_searches_and_joins_public_spaces() {
+        let mut s = state();
+        s.update(Msg::ExploreQuery("x".into())); // sans panneau : ignoré
+        assert!(s.explore.is_none());
+        s.update(Msg::ShowExplore);
+        assert_eq!(s.effects, [Effect::Explore(String::new())]);
+        s.effects.clear();
+        s.update(Msg::ExploreQuery(" rust ".into()));
+        s.update(Msg::ExploreSearch);
+        assert_eq!(s.effects, [Effect::Explore("rust".into())]);
+        assert!(s.explore.as_ref().unwrap().loading);
+        s.update(Msg::ExploreLoaded(vec![]));
+        assert!(!s.explore.as_ref().unwrap().loading);
+        s.effects.clear();
+        s.update(Msg::JoinPublic(sf(9)));
+        assert_eq!(s.effects, [Effect::JoinPublic(sf(9))]);
+        s.effects.clear();
+        s.update(Msg::JoinPublic(sf(2))); // déjà membre : ouvre sans réseau
+        assert!(s.explore.is_none());
+        assert_eq!(s.selected_space, Some(sf(2)));
+        assert_eq!(
+            s.effects,
+            [Effect::LoadLatest(sf(20))],
+            "seul l'historique du canal est chargé"
+        );
+    }
+
+    fn friend(id: u64) -> bs_protocol::FriendWire {
+        serde_json::from_value(serde_json::json!({
+            "id":id.to_string(),"username":format!("f{id}"),"status":"online","addedAt":1
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn group_needs_two_to_nine_friends() {
+        let mut s = state();
+        s.stores
+            .social
+            .replace_friends(&(10..=21).map(friend).collect::<Vec<_>>());
+        s.update(Msg::GroupToggle(sf(10))); // hors mode groupe : ignoré
+        assert!(s.group_pick.is_none());
+        s.update(Msg::GroupStart);
+        assert!(s.dm_mode);
+        s.update(Msg::GroupToggle(sf(10)));
+        s.update(Msg::GroupCreate);
+        assert!(s.effects.is_empty() && s.error.is_some(), "un seul ami");
+        s.update(Msg::GroupToggle(sf(11)));
+        s.update(Msg::GroupToggle(sf(10))); // retire
+        s.update(Msg::GroupToggle(sf(10))); // remet : l'ordre suit les clics
+        s.update(Msg::GroupToggle(sf(99))); // pas un ami : ignoré
+        assert_eq!(s.group_pick, Some(vec![sf(11), sf(10)]));
+        s.update(Msg::GroupCreate);
+        assert_eq!(s.effects, [Effect::CreateGroup(vec![sf(11), sf(10)])]);
+        s.effects.clear();
+        for i in 12..=21 {
+            s.update(Msg::GroupToggle(sf(i)));
+        }
+        assert_eq!(s.group_pick.as_ref().unwrap().len(), GROUP_MAX, "plafonné");
+        s.update(Msg::GroupCancel);
+        assert!(s.group_pick.is_none());
+    }
+
+    #[test]
+    fn created_group_is_selected_and_ends_the_selection() {
+        let mut s = dm_state();
+        s.update(Msg::GroupStart);
+        let g = DmChannel {
+            is_group: true,
+            ..dm(60, 8, "x")
+        };
+        s.stores.dms.upsert(g.clone());
+        s.update(Msg::DmOpened(g));
+        assert_eq!((s.group_pick.clone(), s.selected_dm), (None, Some(sf(60))));
+    }
+
+    fn alert(conv: u64, dm: bool, msg: u64) -> bs_core::Alert {
+        bs_core::Alert {
+            conversation: sf(conv),
+            is_dm: dm,
+            message: sf(msg),
+            author: sf(8),
+            preview: "yo".into(),
+        }
+    }
+
+    #[test]
+    fn alerts_become_toasts_except_for_the_open_conversation() {
+        let mut s = dm_state();
+        s.update(Msg::SelectDm(sf(31)));
+        s.stores.alerts.push(alert(31, true, 1)); // conversation ouverte : ignorée
+        s.stores.alerts.push(alert(30, true, 2));
+        s.update(Msg::Tick);
+        assert_eq!(s.toasts.len(), 1);
+        assert_eq!(s.toasts[0].text, "#8 : yo".replace("#8", "alice"));
+        for i in 0..5 {
+            s.stores.alerts.push(alert(30, true, 10 + i));
+        }
+        s.update(Msg::Tick);
+        assert_eq!(s.toasts.len(), crate::state::MAX_TOASTS);
+        assert_eq!(
+            s.toasts.last().unwrap().message,
+            sf(14),
+            "les plus récentes restent"
+        );
+    }
+
+    #[test]
+    fn opening_a_toast_selects_the_dm_or_jumps_to_the_channel_message() {
+        let mut s = dm_state();
+        s.stores.alerts.push(alert(30, true, 2));
+        s.stores.alerts.push(alert(10, false, 100));
+        s.update(Msg::Tick);
+        assert_eq!(s.toasts.len(), 2);
+        s.update(Msg::OpenToast(0));
+        assert_eq!((s.dm_mode, s.selected_dm), (true, Some(sf(30))));
+        assert_eq!(s.toasts.len(), 1);
+        s.update(Msg::OpenToast(0)); // message 100 déjà chargé : saut direct
+        assert_eq!(
+            (s.dm_mode, s.selected_channel, s.highlight),
+            (false, Some(sf(10)), Some(sf(100)))
+        );
+        assert!(s.toasts.is_empty());
+        s.update(Msg::OpenToast(3)); // indice invalide : sans effet
+        s.stores.alerts.push(alert(10, false, 100));
+        s.update(Msg::Tick);
+        s.update(Msg::DismissToasts);
+        assert!(s.toasts.is_empty());
     }
 }

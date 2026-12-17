@@ -23,6 +23,7 @@ pub struct Stores {
     pub voice: VoiceStore,
     pub dm_calls: DmCallStore,
     pub dms: crate::dm::DmStore,
+    pub alerts: crate::notify::AlertQueue,
     pub social: SocialStore,
     pub presence: PresenceStore,
     pub notifications: NotificationStore,
@@ -84,25 +85,9 @@ impl Stores {
         self.spaces.clear();
         self.channels.clear();
         for v in &ready.spaces {
-            let Ok(w) = serde_json::from_value::<SpaceWire>(v.clone()) else {
-                skipped += 1;
-                continue;
-            };
-            let (Some(id), Some(owner_id)) = (sf(&w.id), sf(&w.owner_id)) else {
-                skipped += 1;
-                continue;
-            };
-            self.spaces.upsert(Space {
-                id,
-                name: w.name,
-                owner_id,
-                created_at: w.created_at,
-            });
-            for c in &w.channels {
-                match channel_from_wire(c) {
-                    Some(c) => self.channels.upsert(c),
-                    None => skipped += 1,
-                }
+            match serde_json::from_value::<SpaceWire>(v.clone()) {
+                Ok(w) => skipped += self.ingest_space(&w),
+                Err(_) => skipped += 1,
             }
         }
         let unread = ready
@@ -127,6 +112,70 @@ impl Stores {
         let _ = self.ingest_ready_layout(ready);
         self.ingest_ready_calls(ready);
         skipped
+    }
+
+    /// Ajoute ou met à jour un espace et ses canaux (`ready`, rejoindre un espace).
+    /// Retourne le nombre d'éléments ignorés (identifiant invalide, type de canal inconnu).
+    pub fn ingest_space(&self, w: &SpaceWire) -> usize {
+        let (Some(id), Some(owner_id)) = (sf(&w.id), sf(&w.owner_id)) else {
+            return 1;
+        };
+        self.spaces.upsert(Space {
+            id,
+            name: w.name.clone(),
+            owner_id,
+            created_at: w.created_at,
+        });
+        let mut skipped = 0;
+        for c in &w.channels {
+            match channel_from_wire(c) {
+                Some(c) => self.channels.upsert(c),
+                None => skipped += 1,
+            }
+        }
+        skipped
+    }
+
+    /// Lève une alerte si le message en mérite une : pas de soi-même, niveau du canal (DM :
+    /// toujours), mention directe, puis passerelle Ne pas déranger.
+    fn raise_alert(&self, m: &Message, is_dm: bool) {
+        use crate::notify::{
+            is_alert_allowed, is_message_alert, mentions_user, Alert, AlertKind, ChannelPolicy,
+            MessageAlertInput, MessageMentions,
+        };
+        let Some(me) = self.social.me() else { return };
+        let policy = if is_dm {
+            ChannelPolicy::default()
+        } else {
+            let Some(ch) = self.channels.get(m.channel_id) else {
+                return;
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64);
+            self.notifications.policy(ch.space_id, ch.id, now)
+        };
+        let content = m.content.as_deref().unwrap_or_default();
+        let input = MessageAlertInput {
+            authored_by_self: m.user_id == me,
+            is_dm,
+            all_channels: false,
+            policy,
+            mentions: MessageMentions {
+                direct: mentions_user(content, &me.to_string()),
+                ..Default::default()
+            },
+        };
+        let status = self.presence.status(me);
+        if is_message_alert(&input) && is_alert_allowed(AlertKind::Message, Some(status)) {
+            self.alerts.push(Alert {
+                conversation: m.channel_id,
+                is_dm,
+                message: m.id,
+                author: m.user_id,
+                preview: content.chars().take(80).collect(),
+            });
+        }
     }
 
     /// `spaceLayout` / `folders` / `layoutUpdatedAt` du ready, en LWW (jamais effacés par un
@@ -191,6 +240,11 @@ impl Stores {
             ServerEvent::MessageCreated(m) | ServerEvent::MessageUpdated(m) => {
                 match message_from_wire(m) {
                     Some(msg) => {
+                        if matches!(ev, ServerEvent::MessageCreated(_))
+                            && !self.messages.contains(msg.id)
+                        {
+                            self.raise_alert(&msg, false);
+                        }
                         self.messages.upsert(msg);
                         true
                     }
@@ -216,6 +270,9 @@ impl Stores {
                     Some(msg) => {
                         if matches!(ev, ServerEvent::DmMessageCreated(_)) {
                             self.dms.touch(msg.channel_id, msg.created_at);
+                            if !self.messages.contains(msg.id) {
+                                self.raise_alert(&msg, true);
+                            }
                         }
                         self.messages.upsert(msg);
                         true
@@ -982,5 +1039,109 @@ mod tests {
         assert!(st.dms.contains(sfn(5)));
         assert!(st.apply_event(&ev(json!({"type":"dm_channel_closed","dmChannelId":"5"}))));
         assert!(!st.dms.contains(sfn(5)));
+    }
+
+    fn alert_stores() -> Stores {
+        let st = Stores::new();
+        st.social.set_me(Some(sfn(1)));
+        st.spaces.upsert(Space {
+            id: sfn(5),
+            name: "s".into(),
+            owner_id: sfn(9),
+            created_at: 0,
+        });
+        st.channels.upsert(Channel {
+            id: sfn(10),
+            space_id: sfn(5),
+            name: "c".into(),
+            kind: ChannelKind::Text,
+            position: 0,
+            permissions: None,
+        });
+        st
+    }
+    fn chan_msg(id: u64, user: u64, content: &str) -> ServerEvent {
+        ev(json!({"type":"message_created","message":
+            {"id":id.to_string(),"channelId":"10","userId":user.to_string(),"content":content,"createdAt":1}}))
+    }
+    fn dm_msg(id: u64, user: u64, content: &str) -> ServerEvent {
+        ev(json!({"type":"dm_message_created","message":
+            {"id":id.to_string(),"dmChannelId":"3","userId":user.to_string(),"content":content,"createdAt":1}}))
+    }
+
+    #[test]
+    fn dm_from_someone_else_raises_an_alert_but_not_my_own_or_a_replay() {
+        let st = alert_stores();
+        st.apply_event(&dm_msg(20, 2, "salut"));
+        st.apply_event(&dm_msg(21, 1, "moi")); // soi-même
+        st.apply_event(&dm_msg(20, 2, "salut")); // même événement rejoué
+        let a = st.alerts.drain();
+        assert_eq!(a.len(), 1);
+        assert!(a[0].is_dm && a[0].conversation == sfn(3) && a[0].author == sfn(2));
+        assert_eq!(a[0].preview, "salut");
+        assert!(st.alerts.drain().is_empty(), "drain vide la file");
+    }
+
+    #[test]
+    fn channel_alert_follows_the_level_and_mentions() {
+        let st = alert_stores();
+        // Niveau par défaut `mentions` : message ordinaire muet, mention directe alerte.
+        st.apply_event(&chan_msg(30, 2, "bonjour"));
+        assert!(st.alerts.drain().is_empty());
+        st.apply_event(&chan_msg(31, 2, "hé <@1> !"));
+        assert_eq!(st.alerts.drain().len(), 1);
+        // `<@1>` dans un bloc de code ne compte pas ; une mention d'un autre non plus.
+        st.apply_event(&chan_msg(32, 2, "`<@1>` et <@3>"));
+        assert!(st.alerts.drain().is_empty());
+        // Niveau `all` : tout alerte ; `nothing` : même une mention se tait.
+        let set = |lvl: &str, at: u32| {
+            st.apply_event(&ev(json!({"type":"notification_settings_updated","setting":
+                {"spaceId":"5","channelId":"10","level":lvl,"muted":false,"mutedUntil":null,"updatedAt":at}})))
+        };
+        set("all", 1);
+        st.apply_event(&chan_msg(33, 2, "bonjour"));
+        assert_eq!(st.alerts.drain().len(), 1);
+        set("nothing", 2);
+        st.apply_event(&chan_msg(34, 2, "<@1>"));
+        assert!(st.alerts.drain().is_empty());
+    }
+
+    #[test]
+    fn do_not_disturb_holds_every_alert() {
+        let st = alert_stores();
+        st.presence.set(sfn(1), UserStatus::Dnd);
+        st.apply_event(&dm_msg(40, 2, "urgent"));
+        assert!(st.alerts.drain().is_empty());
+        st.presence.set(sfn(1), UserStatus::Idle); // absent n'est pas DND
+        st.apply_event(&dm_msg(41, 2, "ok"));
+        assert_eq!(st.alerts.drain().len(), 1);
+    }
+
+    #[test]
+    fn alert_queue_is_bounded_and_unknown_channel_is_ignored() {
+        let st = alert_stores();
+        for i in 0..60 {
+            st.apply_event(&dm_msg(100 + i, 2, "x"));
+        }
+        let a = st.alerts.drain();
+        assert_eq!(a.len(), 50);
+        assert_eq!(a[0].message, sfn(110), "les plus anciennes sont écartées");
+        st.apply_event(&ev(json!({"type":"message_created","message":
+            {"id":"900","channelId":"77","userId":"2","content":"<@1>","createdAt":1}})));
+        assert!(st.alerts.drain().is_empty());
+    }
+
+    #[test]
+    fn ingest_space_adds_the_space_and_counts_skipped_items() {
+        let st = Stores::new();
+        let w: SpaceWire = serde_json::from_value(json!({"id":"5","name":"s","ownerId":"9",
+            "channels":[{"id":"10","spaceId":"5","name":"g","type":"text","position":0},
+                        {"id":"11","spaceId":"5","name":"f","type":"forum","position":1}]}))
+        .unwrap();
+        assert_eq!(st.ingest_space(&w), 1);
+        assert!(st.spaces.contains(sfn(5)) && st.channels.get(sfn(10)).is_some());
+        let bad: SpaceWire =
+            serde_json::from_value(json!({"id":"x","name":"s","ownerId":"9"})).unwrap();
+        assert_eq!(st.ingest_space(&bad), 1);
     }
 }

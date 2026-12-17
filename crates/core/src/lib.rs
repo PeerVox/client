@@ -25,7 +25,7 @@ pub mod unread;
 pub mod update;
 pub mod voice;
 pub use auth::{Auth, AuthStore};
-pub use backend::{Backend, BoxFut, Connector, Credentials, Session, PAGE_SIZE};
+pub use backend::{Backend, BoxFut, Connector, Credentials, ExploreEntry, Session, PAGE_SIZE};
 pub use channel::{Channel, ChannelKind, ChannelStore};
 pub use dm::{
     dm_channel_from_value, dm_channel_from_wire, dm_message_from_wire, DmChannel, DmMember, DmStore,
@@ -49,8 +49,8 @@ pub use jump::{jump_to_message, relative_position, JumpToMessage};
 pub use layout::{LwwOutcome, SpaceLayout, SpaceLayoutStore};
 pub use message::{Message, MessageStore};
 pub use notify::{
-    is_alert_allowed, is_message_alert, mentions_user, AlertKind, ChannelPolicy, MessageAlertInput,
-    MessageMentions, NotificationSetting, NotificationStore,
+    is_alert_allowed, is_message_alert, mentions_user, Alert, AlertKind, AlertQueue, ChannelPolicy,
+    MessageAlertInput, MessageMentions, NotificationSetting, NotificationStore,
 };
 pub use origin::{Origin, OriginError};
 pub use presence::{PresenceStatus, PresenceStore};

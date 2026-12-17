@@ -56,6 +56,9 @@ impl SocialStore {
     pub fn new() -> Self {
         Self::default()
     }
+    pub fn me(&self) -> Option<Snowflake> {
+        self.0.read().unwrap().me
+    }
     pub fn set_me(&self, me: Option<Snowflake>) {
         self.0.write().unwrap().me = me;
     }

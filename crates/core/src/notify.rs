@@ -229,6 +229,40 @@ pub fn is_alert_allowed(_kind: AlertKind, own_status: Option<UserStatus>) -> boo
     own_status != Some(UserStatus::Dnd)
 }
 
+/// Message qui mérite d'attirer l'attention (règles de niveau et DND déjà appliquées).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alert {
+    /// Canal ou DM du message (clé de `MessageStore`).
+    pub conversation: Snowflake,
+    pub is_dm: bool,
+    pub message: Snowflake,
+    pub author: Snowflake,
+    /// Début du texte (80 caractères au plus).
+    pub preview: String,
+}
+
+/// File des alertes levées par les événements WS, vidée par l'UI. Bornée : une UI à l'arrêt
+/// ne fait pas grossir la mémoire.
+#[derive(Clone, Default)]
+pub struct AlertQueue(Arc<std::sync::Mutex<std::collections::VecDeque<Alert>>>);
+
+impl AlertQueue {
+    const CAP: usize = 50;
+    pub fn push(&self, a: Alert) {
+        let mut q = self.0.lock().unwrap();
+        if q.len() == Self::CAP {
+            q.pop_front();
+        }
+        q.push_back(a);
+    }
+    pub fn drain(&self) -> Vec<Alert> {
+        self.0.lock().unwrap().drain(..).collect()
+    }
+    pub fn clear(&self) {
+        self.0.lock().unwrap().clear();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

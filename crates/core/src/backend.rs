@@ -1,12 +1,23 @@
 //! Port vers le réseau : `ui` ne dépend pas de `transport` (ADR-0002).
 use crate::{Auth, DmChannel, Message, Stores};
-use bs_protocol::{ChosenStatus, ClientEvent, Secret, Snowflake};
+use bs_protocol::{ChosenStatus, ClientEvent, Secret, Snowflake, SpaceWire};
 use std::{future::Future, pin::Pin, sync::Arc};
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// Taille de page de l'historique (défaut serveur : 50, borné à 1-100).
 pub const PAGE_SIZE: u32 = 50;
+
+/// Espace proposé par la découverte (`GET /api/spaces/explore`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExploreEntry {
+    pub id: Snowflake,
+    pub name: String,
+    pub members: u64,
+    /// `public` (rejoindre directement) ou `request` (sur demande).
+    pub visibility: String,
+    pub joined: bool,
+}
 
 pub trait Backend: Send + Sync + 'static {
     /// `POST /api/channels/:id/messages`.
@@ -35,6 +46,16 @@ pub trait Backend: Send + Sync + 'static {
     ) -> BoxFut<Result<Vec<Message>, String>>;
     /// `POST /api/dm {userId}` : ouvre (ou rouvre) le DM 1-to-1 avec un utilisateur local.
     fn open_dm(&self, user: Snowflake) -> BoxFut<Result<DmChannel, String>>;
+    /// `POST /api/spaces/:id/invite` : code d'invitation de l'espace.
+    fn create_invite(&self, space: Snowflake) -> BoxFut<Result<String, String>>;
+    /// `POST /api/spaces/join {inviteCode}` ; renvoie l'espace avec ses canaux.
+    fn join_by_code(&self, code: String) -> BoxFut<Result<SpaceWire, String>>;
+    /// `POST /api/spaces/:id/public-join` ; renvoie l'espace avec ses canaux.
+    fn public_join(&self, space: Snowflake) -> BoxFut<Result<SpaceWire, String>>;
+    /// `GET /api/spaces/explore?q=`.
+    fn explore(&self, query: String) -> BoxFut<Result<Vec<ExploreEntry>, String>>;
+    /// `POST /api/dm/group` : groupe de 2 à 9 amis (+ soi).
+    fn create_group_dm(&self, users: Vec<Snowflake>) -> BoxFut<Result<DmChannel, String>>;
     /// `PATCH /api/users/@me {status}` : statut choisi (online, idle, dnd).
     fn set_status(&self, status: ChosenStatus) -> BoxFut<Result<(), String>>;
     /// Envoie un événement client WS (`voice_join`, `voice_leave`, `voice_status`…). Échoue si
