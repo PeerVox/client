@@ -16,6 +16,8 @@ pub struct Message {
     pub content: Option<String>,
     pub created_at: i64,
     pub edited_at: Option<i64>,
+    /// `type == 'system'` : ligne écrite par l'instance (poke…), non éditable.
+    pub is_system: bool,
 }
 
 #[derive(Default)]
@@ -116,6 +118,7 @@ mod tests {
             content: Some(format!("m{id}")),
             created_at: 0,
             edited_at: None,
+            is_system: false,
         }
     }
 

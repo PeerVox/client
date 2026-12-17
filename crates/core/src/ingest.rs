@@ -2,7 +2,9 @@
 use crate::{
     Channel, ChannelKind, ChannelStore, Message, MessageStore, Space, SpaceStore, UnreadStore,
 };
-use bs_protocol::{ChannelWire, MessageWithUser, Ready, ServerEvent, Snowflake, SpaceWire};
+use bs_protocol::{
+    ChannelWire, MessageWithUser, PermissionBits, Ready, ServerEvent, Snowflake, SpaceWire,
+};
 use std::collections::BTreeMap;
 
 /// Tous les stores de chat, partageables (clones = même état).
@@ -26,6 +28,7 @@ pub fn message_from_wire(m: &MessageWithUser) -> Option<Message> {
         content: m.content.clone(),
         created_at: m.created_at,
         edited_at: m.edited_at,
+        is_system: m.kind.as_deref() == Some("system"),
     })
 }
 
@@ -44,8 +47,8 @@ fn channel_from_wire(c: &ChannelWire) -> Option<Channel> {
         permissions: c
             .my_permissions
             .as_deref()
-            .and_then(|p| p.parse().ok())
-            .unwrap_or(0),
+            .and_then(PermissionBits::parse)
+            .map(PermissionBits::bits),
     })
 }
 
@@ -173,7 +176,8 @@ mod tests {
         assert_eq!(st.spaces.list().len(), 1);
         let ch = st.channels.list_by_space(sfn(1));
         assert_eq!(ch.len(), 2);
-        assert_eq!(st.channels.get(sfn(10)).unwrap().permissions, 1024);
+        assert_eq!(st.channels.get(sfn(10)).unwrap().permissions, Some(1024));
+        assert_eq!(st.channels.get(sfn(11)).unwrap().permissions, None); // absent : inconnu
         assert_eq!(st.unread.count(sfn(10)), 4);
     }
 
@@ -194,6 +198,7 @@ mod tests {
         let st = Stores::new();
         let m = |content: &str| json!({"id":"5","channelId":"10","userId":"7","content":content,"createdAt":9});
         assert!(st.apply_event(&ev(json!({"type":"message_created","message":m("a")}))));
+        assert!(!st.messages.get(sfn(5)).unwrap().is_system);
         assert!(st.apply_event(&ev(json!({"type":"message_updated","message":{"id":"5","channelId":"10","userId":"7","content":"b","editedAt":10}}))));
         let got = st.messages.get(sfn(5)).unwrap();
         assert_eq!(
@@ -212,6 +217,13 @@ mod tests {
         assert!(!st.apply_event(&ev(
             json!({"type":"message_deleted","messageId":"5","channelId":"10"})
         )));
+    }
+
+    #[test]
+    fn system_message_is_flagged() {
+        let st = Stores::new();
+        st.apply_event(&ev(json!({"type":"message_created","message":{"id":"6","channelId":"10","userId":"7","content":"poke","type":"system"}})));
+        assert!(st.messages.get(sfn(6)).unwrap().is_system);
     }
 
     #[test]

@@ -20,9 +20,9 @@ pub struct Channel {
     pub name: String,
     pub kind: ChannelKind,
     pub position: i32,
-    /// `myPermissions` (chaîne décimale BigInt côté serveur, masque 64 bits,
-    /// `permissions.ts:295`) ; 0 si absent.
-    pub permissions: u64,
+    /// `myPermissions` : permissions du viewer sur ce canal, overrides appliqués,
+    /// calculées par le serveur. `None` si absent ou illisible (inconnu).
+    pub permissions: Option<u64>,
 }
 
 #[derive(Default)]
@@ -110,7 +110,7 @@ mod tests {
             name: format!("c{id}"),
             kind: ChannelKind::Text,
             position: pos,
-            permissions: 0,
+            permissions: None,
         }
     }
 

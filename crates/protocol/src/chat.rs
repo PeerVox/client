@@ -48,6 +48,9 @@ pub struct MessageWithUser {
     pub created_at: i64,
     #[serde(default)]
     pub edited_at: Option<i64>,
+    /// `type?: 'user' | 'system'` (types.ts:476) ; absent = message utilisateur.
+    #[serde(rename = "type", default)]
+    pub kind: Option<String>,
     #[serde(default)]
     pub user: Option<User>,
     #[serde(flatten)]
@@ -94,6 +97,11 @@ mod tests {
         .unwrap();
         assert_eq!(m.content.as_deref(), Some("hi"));
         assert_eq!(m.user.unwrap().username, "u");
+        let m: MessageWithUser = serde_json::from_str(
+            r#"{"id":"5","channelId":"10","userId":"7","content":null,"type":"system"}"#,
+        )
+        .unwrap();
+        assert_eq!(m.kind.as_deref(), Some("system"));
         let m: MessageWithUser =
             serde_json::from_str(r#"{"id":"5","channelId":"10","userId":"7","content":null}"#)
                 .unwrap();

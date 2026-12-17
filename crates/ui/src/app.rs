@@ -159,19 +159,23 @@ pub fn view(state: &State) -> Element<'_, Msg> {
         );
     }
     main = main.push(messages(state));
-    main = main.push(
+    let composer: Element<'_, Msg> = if state.selected_channel.is_some() && !state.can_send() {
+        // SEND_MESSAGES absent (override ou rôle) : composer masqué.
+        text("Vous n'avez pas la permission d'écrire dans ce canal").into()
+    } else {
         row![
             text_input("Écrire un message…", &state.draft)
                 .on_input(Msg::DraftChanged)
                 .on_submit(Msg::Send)
                 .width(Length::Fill),
             button("Envoyer").on_press_maybe(
-                (state.selected_channel.is_some() && !state.draft.trim().is_empty())
-                    .then_some(Msg::Send)
+                (state.can_send() && !state.draft.trim().is_empty()).then_some(Msg::Send)
             ),
         ]
-        .spacing(8),
-    );
+        .spacing(8)
+        .into()
+    };
+    main = main.push(composer);
     row![sidebar, container(main).width(Length::Fill)].into()
 }
 
@@ -202,18 +206,18 @@ fn messages(state: &State) -> Element<'_, Msg> {
         col = col.push(t);
     }
     for m in list {
+        let author = if m.is_system {
+            "Système".to_string()
+        } else {
+            state.author_label(m.user_id)
+        };
         let edited = if m.edited_at.is_some() {
             " (modifié)"
         } else {
             ""
         };
         col = col.push(column![
-            text(format!(
-                "{} — {}{edited}",
-                state.author_label(m.user_id),
-                format_ms(m.created_at)
-            ))
-            .size(12),
+            text(format!("{} — {}{edited}", author, format_ms(m.created_at))).size(12),
             text(m.content.unwrap_or_default()),
         ]);
     }
@@ -242,6 +246,7 @@ mod tests {
             content: Some("x".into()),
             created_at: 0,
             edited_at: None,
+            is_system: false,
         }
     }
 

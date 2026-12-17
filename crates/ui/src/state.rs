@@ -1,5 +1,5 @@
 //! État de l'UI (modèle Elm) : pur, sans rendu, testable.
-use bs_core::{Auth, Stores, PAGE_SIZE};
+use bs_core::{Auth, ChannelGate, Stores, PAGE_SIZE};
 use bs_protocol::Snowflake;
 use std::collections::HashSet;
 
@@ -115,7 +115,9 @@ impl State {
             Msg::DraftChanged(s) => self.draft = s,
             Msg::Send => {
                 let content = self.draft.trim();
-                if let (Some(channel), false) = (self.selected_channel, content.is_empty()) {
+                if let (Some(channel), false, true) =
+                    (self.selected_channel, content.is_empty(), self.can_send())
+                {
                     self.effects.push(Effect::SendMessage {
                         channel,
                         content: content.to_owned(),
@@ -164,6 +166,33 @@ impl State {
         }
     }
 
+    /// Permissions du canal ouvert (`None` : aucun canal ouvert).
+    pub fn gate(&self) -> Option<ChannelGate> {
+        let ch = self.stores.channels.get(self.selected_channel?)?;
+        Some(ChannelGate::for_channel(&ch))
+    }
+
+    /// Le composer est utilisable : canal ouvert et `SEND_MESSAGES` (ou permissions inconnues).
+    pub fn can_send(&self) -> bool {
+        self.gate().is_some_and(|g| g.can_send())
+    }
+
+    /// Identifiant de l'utilisateur connecté.
+    pub fn my_id(&self) -> Option<Snowflake> {
+        self.me.as_ref()?.user.id.parse().ok()
+    }
+
+    /// Suppression proposée (auteur ou `MANAGE_MESSAGES`). Aucun bouton ne l'utilise
+    /// encore : l'édition/suppression n'est pas implémentée en M1.
+    pub fn can_delete(&self, m: &bs_core::Message) -> bool {
+        matches!((self.gate(), self.my_id()), (Some(g), Some(me)) if g.can_delete(m, me))
+    }
+
+    /// Édition proposée (auteur, message non système).
+    pub fn can_edit(&self, m: &bs_core::Message) -> bool {
+        matches!((self.gate(), self.my_id()), (Some(g), Some(me)) if g.can_edit(m, me))
+    }
+
     /// File un accusé de lecture et efface le compteur localement (optimiste ;
     /// le serveur confirme par `channel_ack`/`channel_unread_count`).
     fn mark_read(&mut self, channel: Snowflake) {
@@ -202,6 +231,7 @@ mod tests {
             content: Some("hi".into()),
             created_at: 0,
             edited_at: None,
+            is_system: false,
         }
     }
     fn chan(id: u64, space: u64) -> Channel {
@@ -211,7 +241,7 @@ mod tests {
             name: "c".into(),
             kind: ChannelKind::Text,
             position: 0,
-            permissions: 0,
+            permissions: None,
         }
     }
 
@@ -422,5 +452,45 @@ mod tests {
         let s = state();
         assert_eq!(s.author_label(sf(7)), "moi");
         assert_eq!(s.author_label(sf(8)), "#8");
+    }
+
+    #[test]
+    fn composer_gated_by_send_messages() {
+        use bs_protocol::permissions::bit;
+        let mut s = state();
+        assert!(!s.can_send()); // aucun canal ouvert
+        open(&mut s, 1, 10);
+        assert!(s.can_send()); // permissions inconnues : le serveur tranche
+        let mut c = s.stores.channels.get(sf(10)).unwrap();
+        c.permissions = Some(bit::VIEW_CHANNEL | bit::READ_MESSAGE_HISTORY);
+        s.stores.channels.upsert(c.clone());
+        assert!(!s.can_send());
+        s.update(Msg::DraftChanged("yo".into()));
+        s.effects.clear();
+        s.update(Msg::Send); // refusé côté client, rien n'est mis en file
+        assert!(s.effects.is_empty());
+        assert_eq!(s.draft, "yo"); // le brouillon est conservé
+        c.permissions = Some(bit::VIEW_CHANNEL | bit::SEND_MESSAGES);
+        s.stores.channels.upsert(c);
+        s.update(Msg::Send);
+        assert_eq!(s.effects.len(), 1);
+    }
+
+    #[test]
+    fn edit_delete_follow_author_and_manage_messages() {
+        use bs_protocol::permissions::bit;
+        let mut s = state();
+        open(&mut s, 1, 10);
+        let mut c = s.stores.channels.get(sf(10)).unwrap();
+        c.permissions = Some(bit::VIEW_CHANNEL | bit::SEND_MESSAGES);
+        s.stores.channels.upsert(c.clone());
+        let mine = msg(1, 10); // auteur 7 = moi
+        let mut theirs = msg(2, 10);
+        theirs.user_id = sf(8);
+        assert!(s.can_edit(&mine) && s.can_delete(&mine));
+        assert!(!s.can_edit(&theirs) && !s.can_delete(&theirs));
+        c.permissions = Some(bit::MANAGE_MESSAGES);
+        s.stores.channels.upsert(c);
+        assert!(s.can_delete(&theirs) && !s.can_edit(&theirs));
     }
 }

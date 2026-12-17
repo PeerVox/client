@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod chat;
 pub mod error;
+pub mod permissions;
 pub mod secret;
 pub mod snowflake;
 pub mod user;
@@ -8,6 +9,7 @@ pub mod ws;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
 pub use chat::{ChannelWire, CreateMessageRequest, MessageWithUser, ReadState, SpaceWire};
 pub use error::{ApiErrorBody, ErrorCode};
+pub use permissions::PermissionBits;
 pub use secret::Secret;
 pub use snowflake::Snowflake;
 pub use user::{ReplicatedInstance, User};
