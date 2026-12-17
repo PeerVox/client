@@ -112,7 +112,9 @@ async fn connect(instance: String, timeout_secs: u64, stay: bool) -> Result<()> 
 
     let mut ws_cfg = WsConfig::new(url);
     ws_cfg.client_kind = ClientKind::Desktop;
-    ws_cfg.auth_timeout = Duration::from_secs(timeout_secs);
+    // auth_timeout reste à 10s (imposé par serveur handler.ts:2029-2031)
+    // timeout_secs contrôle le délai global de connexion, pas auth_timeout
+    ws_cfg.auth_timeout = Duration::from_secs(10);
 
     let mut h = spawn_ws(ws_cfg, Secret::new(token));
 
@@ -133,6 +135,11 @@ async fn connect(instance: String, timeout_secs: u64, stay: bool) -> Result<()> 
             },
             _ = h.state.changed() => {
                 if let bs_transport::ConnState::Closed(reason) = h.state.borrow().clone() {
+                    // Supprimer le token après échec d'auth WS
+                    if format!("{reason:?}").contains("AuthFailed") {
+                        tokio::task::block_in_place(|| delete_token("home"))?;
+                        bail!("Échec d'authentification WS : {reason:?}");
+                    }
                     bail!("Connexion fermée : {reason:?}");
                 }
             }
