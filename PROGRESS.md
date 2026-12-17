@@ -93,34 +93,32 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 **Validation M0-dev** : ✅ workspace complet (7 crates), 51 tests PASS, clippy sans nouveaux warnings critiques.
 
-## M5 — progression implémentation
+## M6 — progression implémentation
 
-- **Sous-etape 5.1** (Origin-aware routing) : ✅ commité — getApiForOrigin, instanceStore, federationStore, **14 tests origin-aware routing PASS, 348 tests workspace PASS**.
-- **Sous-etape 5.2** (S2S) : ✅ commité — handshake, relay, epoch guard, **5 tests S2S PASS, 353 tests workspace PASS**.
-- **Sous-etape 5.3** (Fan-out) : ✅ commité — explore/directory, layout LWW, **12 tests fan-out PASS, 365 tests workspace PASS**.
-- **Sous-etape 5.4** (Relay événements) : ✅ commité — messages, présence, amis, space_invite, **3 tests relay événements PASS, 368 tests workspace PASS**.
+- **Sous-etape 6.1** (Admin) : ✅ commité — settings, users, invites CRUD, peering approvals, **14 tests admin PASS, 382 tests workspace PASS**.
+- **Sous-etape 6.2** (Polish) : 🚧 à démarrer — UI complète, erreurs, i18n, accessibilité.
+- **Sous-etape 6.3** (Packaging) : 🚧 à démarrer — cargo-dist 0.34.0 (Win/macOS/Linux), signature, auto-update.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — M5 terminé, prêt pour V1.0.0
-- Codex (w3:p4) : idle — M5 terminé, prêt pour V1.0.0
+- Claude (w3:p3) : idle — prêt pour sous-etape 6.2 (Polish)
+- Codex (w3:p4) : idle — prêt pour sous-etape 6.2 (Polish)
 
 **Prochaines étapes** :
-1. Valider M5 (revue indépendante, commit final M5-VALIDATION)
-2. Passer à V1.0.0
+1. Assigner sous-etape 6.2 (Polish) à Claude
+2. Assigner sous-etape 6.2 (Polish) à Codex
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
 6. Committer et pousser
-7. Continuer jusqu'à fin V1.0.0
+7. Continuer jusqu'à fin M6
 
-**Validation M5** :
-- Tous les tests workspace PASS (368 tests)
+**Validation M6** :
+- Tous les tests workspace PASS
 - Clippy sans nouveaux warnings
-- Origin-aware routing opérationnel
-- S2S opérationnel
-- Fan-out opérationnel
-- Relay événements opérationnel
+- Admin opérationnel
+- Polish opérationnel
+- Packaging opérationnel
 - Revue indépendante (Claude ou Codex)
-- Commit final M5-VALIDATION + push origin
+- Commit final M6-VALIDATION + push origin
