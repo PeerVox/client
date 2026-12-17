@@ -18,6 +18,19 @@ pub struct ChannelWire {
     /// `myPermissions` : chaîne décimale (BigInt côté serveur).
     #[serde(default)]
     pub my_permissions: Option<String>,
+    /// `categoryId` : catégorie d'affichage (`null` : hors catégorie).
+    #[serde(default)]
+    pub category_id: Option<String>,
+}
+
+/// `ChannelCategory` (types.ts:284) : regroupement de canaux dans la barre latérale.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryWire {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub position: i32,
 }
 
 /// `SpaceWithChannelsAndMembers` (types.ts:228-234) réduit à ce que M1 lit :
@@ -32,6 +45,9 @@ pub struct SpaceWire {
     pub created_at: i64,
     #[serde(default)]
     pub channels: Vec<ChannelWire>,
+    /// Catégories de canaux (`GET /api/spaces/:id`, `ready`).
+    #[serde(default)]
+    pub categories: Vec<CategoryWire>,
     /// Rôles (`GET /api/spaces/:id` et `ready`) ; `permissions` absent sans `MANAGE_ROLES`.
     #[serde(default)]
     pub roles: Vec<crate::role::RoleWire>,

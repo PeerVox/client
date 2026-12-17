@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 pub struct Stores {
     pub spaces: SpaceStore,
     pub channels: ChannelStore,
+    pub categories: crate::category::CategoryStore,
     pub messages: MessageStore,
     pub unread: UnreadStore,
     pub voice: VoiceStore,
@@ -84,6 +85,7 @@ impl Stores {
         let mut skipped = 0;
         self.spaces.clear();
         self.channels.clear();
+        self.categories.clear();
         for v in &ready.spaces {
             match serde_json::from_value::<SpaceWire>(v.clone()) {
                 Ok(w) => skipped += self.ingest_space(&w),
@@ -133,6 +135,25 @@ impl Stores {
                 None => skipped += 1,
             }
         }
+        let cats = w
+            .categories
+            .iter()
+            .filter_map(|c| {
+                Some(crate::category::Category {
+                    id: sf(&c.id)?,
+                    space_id: id,
+                    name: c.name.clone(),
+                    position: c.position,
+                })
+            })
+            .collect();
+        self.categories.replace_space(
+            id,
+            cats,
+            w.channels
+                .iter()
+                .filter_map(|c| Some((sf(&c.id)?, c.category_id.as_deref().and_then(sf)))),
+        );
         skipped
     }
 
@@ -1143,5 +1164,19 @@ mod tests {
         let bad: SpaceWire =
             serde_json::from_value(json!({"id":"x","name":"s","ownerId":"9"})).unwrap();
         assert_eq!(st.ingest_space(&bad), 1);
+    }
+
+    #[test]
+    fn space_categories_and_channel_attachment_are_ingested() {
+        let st = Stores::new();
+        let w: SpaceWire = serde_json::from_value(json!({"id":"5","name":"s","ownerId":"9",
+            "categories":[{"id":"70","name":"Général","position":0},{"id":"bad","name":"x"}],
+            "channels":[{"id":"10","spaceId":"5","name":"a","type":"text","position":0,"categoryId":"70"},
+                        {"id":"11","spaceId":"5","name":"b","type":"text","position":1,"categoryId":null}]}))
+        .unwrap();
+        assert_eq!(st.ingest_space(&w), 0);
+        assert_eq!(st.categories.list_by_space(sfn(5)).len(), 1);
+        assert_eq!(st.categories.category_of(sfn(10)), Some(sfn(70)));
+        assert_eq!(st.categories.category_of(sfn(11)), None);
     }
 }

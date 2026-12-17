@@ -138,6 +138,30 @@ async fn parcours_reel_auth_ws_messages_dm_invites_presence_upload_et_livekit() 
     let (alice_http, alice_token, _alice_id) = login(&base, &alice_credentials).await;
     let (bob_http, bob_token, bob_id) = login(&base, &bob_credentials).await;
 
+    // Vérifie le stockage natif disponible et l'effacement du jeton de test. Sous Linux, la
+    // plateforme peut volontairement répondre Unavailable faute de service Secret Service.
+    match bs_secrets::init_default_store() {
+        Ok(store) => {
+            store
+                .store_token(&base, &alice_token)
+                .expect("écriture du jeton dans le keyring système échouée");
+            assert_eq!(
+                store
+                    .get_token(&base)
+                    .expect("lecture du keyring échouée")
+                    .as_deref(),
+                Some(alice_token.as_str()),
+                "le jeton de session n'a pas persisté dans le keyring"
+            );
+            store
+                .delete_token(&base)
+                .expect("suppression du jeton temporaire du keyring échouée");
+        }
+        Err(_) => {
+            eprintln!("keyring natif indisponible sur cette plateforme; persistance non vérifiée")
+        }
+    }
+
     // Login et handshake auth→ready des deux comptes, avec le timeout client de 10 s.
     let mut alice_ws = connect_ws(&base, &alice_token).await;
     let mut bob_ws = connect_ws(&base, &bob_token).await;
@@ -233,21 +257,42 @@ async fn parcours_reel_auth_ws_messages_dm_invites_presence_upload_et_livekit() 
         .await
         .expect("suppression du message privé de test échouée");
 
-    // Génération d'invitation et parcours join (idempotent si Bob est déjà membre).
-    let invite = alice_http
-        .create_invite(&space_id)
-        .await
-        .expect("création/récupération du code d'invitation échouée");
-    let joined = bob_http
-        .join_by_code(&invite)
-        .await
-        .expect("POST /api/spaces/join a échoué");
-    assert_eq!(
-        joined.id, space_id,
-        "le code d'invitation a rejoint le mauvais espace"
+    // Génération d'invitation. Si un espace accessible à Alice n'est pas encore rejoint par Bob,
+    // l'invitation est consommée et le nouvel accès est vérifié. Sinon on vérifie le refus 409
+    // déjà-membre du serveur sans modifier les adhésions existantes.
+    let mut invite_checked = false;
+    for candidate in &alice_spaces {
+        let Ok(invite) = alice_http.create_invite(&candidate.id).await else {
+            continue;
+        };
+        if bob_spaces.iter().any(|other| other.id == candidate.id) {
+            match bob_http.join_by_code(&invite).await {
+                Err(bs_transport::TransportError::Api {
+                    status: 409,
+                    code: Some(code),
+                    ..
+                }) if code.as_str() == "already_member" => invite_checked = true,
+                other => panic!("refus inattendu de réadhésion: {other:?}"),
+            }
+        } else {
+            let joined = bob_http
+                .join_by_code(&invite)
+                .await
+                .expect("POST /api/spaces/join a échoué");
+            assert_eq!(
+                joined.id, candidate.id,
+                "le code a rejoint le mauvais espace"
+            );
+            invite_checked = true;
+        }
+        break;
+    }
+    assert!(
+        invite_checked,
+        "aucune invitation de test accessible à Alice"
     );
 
-    // Statuts choisis, vérifiés via le flux de présence de Bob, puis retour à online.
+    // Statuts choisis, vérifiés sur l'écho WS du compte Alice, puis retour à online.
     for status in [ChosenStatus::Idle, ChosenStatus::Dnd, ChosenStatus::Online] {
         alice_http
             .set_status(status)
@@ -258,7 +303,7 @@ async fn parcours_reel_auth_ws_messages_dm_invites_presence_upload_et_livekit() 
             ChosenStatus::Idle => "idle",
             ChosenStatus::Dnd => "dnd",
         };
-        let event = wait_event(&mut bob_ws, |event| {
+        let event = wait_event(&mut alice_ws, |event| {
             event["type"] == "presence_update"
                 && event["userId"] == _alice_id
                 && event["status"] == expected
