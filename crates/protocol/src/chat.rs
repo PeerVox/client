@@ -58,6 +58,9 @@ pub struct MessageWithUser {
     pub user: Option<User>,
     #[serde(default)]
     pub attachments: Vec<crate::attachment::AttachmentWire>,
+    /// Embeds déjà résolus ; les suivants arrivent par `embeds_resolved`.
+    #[serde(default)]
+    pub embeds: Vec<crate::embed::EmbedWire>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

@@ -80,6 +80,7 @@ mod tests {
             created_at: 0,
             edited_at: None,
             is_system: system,
+            embeds: vec![],
         }
     }
     fn gate(p: Option<u64>) -> ChannelGate {

@@ -4,6 +4,7 @@ pub mod auth;
 pub mod backend;
 pub mod channel;
 pub mod dm_call;
+pub mod embed;
 pub mod gate;
 pub mod hierarchy;
 pub mod ingest;
@@ -23,6 +24,9 @@ pub use backend::{Backend, BoxFut, PAGE_SIZE};
 pub use channel::{Channel, ChannelKind, ChannelStore};
 pub use dm_call::{
     accept_event, end_event, reject_event, start_event, CallError, CallState, DmCall, DmCallStore,
+};
+pub use embed::{
+    embed_from_wire, embed_view, embeds_from_wire, safe_http_url, Embed, EmbedKind, EmbedView,
 };
 pub use gate::{channel_permissions, ChannelGate};
 pub use hierarchy::{can_act_on_member, can_manage_role_at, top_role_position, HierarchyStanding};

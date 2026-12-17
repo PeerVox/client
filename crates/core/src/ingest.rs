@@ -40,6 +40,7 @@ pub fn message_from_wire(m: &MessageWithUser) -> Option<Message> {
         created_at: m.created_at,
         edited_at: m.edited_at,
         is_system: m.kind.as_deref() == Some("system"),
+        embeds: crate::embed::embeds_from_wire(&m.embeds),
     })
 }
 
@@ -323,6 +324,17 @@ impl Stores {
                     .and_then(sf)
                     .is_some_and(|d| self.dm_calls.remove(Some(d), None))
             }
+            ServerEvent::EmbedsResolved {
+                message_id,
+                channel_id,
+                embeds,
+            } => match (sf(message_id), sf(channel_id)) {
+                (Some(m), Some(c)) => {
+                    self.messages
+                        .set_embeds(m, c, crate::embed::embeds_from_wire(embeds))
+                }
+                _ => false,
+            },
             ServerEvent::NotificationSettingsUpdated(w) => self.notifications.apply(w),
             ServerEvent::PresenceUpdate {
                 user_id, status, ..
@@ -742,5 +754,32 @@ mod tests {
             bs_protocol::NotificationLevel::Nothing
         );
         assert!(!st.apply_event(&e("all", 4)), "plus ancien");
+    }
+
+    #[test]
+    fn embeds_come_with_the_message_and_resolve_later() {
+        let st = Stores::new();
+        st.apply_event(&ev(json!({"type":"message_created","message":{"id":"5","channelId":"10","userId":"7","content":"https://x.org","embeds":[]}})));
+        assert!(st.messages.get(sfn(5)).unwrap().embeds.is_empty());
+        let resolved = json!({"type":"embeds_resolved","messageId":"5","channelId":"10","embeds":[{"url":"https://x.org","embedType":"generic","title":"X"},{"url":"javascript:1"}]});
+        assert!(st.apply_event(&ev(resolved.clone())));
+        let e = st.messages.get(sfn(5)).unwrap().embeds;
+        assert_eq!(
+            (e.len(), e[0].title.as_deref()),
+            (1, Some("X")),
+            "l'embed dangereux est ignoré"
+        );
+        assert!(!st.apply_event(&ev(resolved)), "inchangé");
+        // Mauvais canal ou message inconnu : ignoré.
+        assert!(!st.apply_event(&ev(
+            json!({"type":"embeds_resolved","messageId":"5","channelId":"11","embeds":[]})
+        )));
+        assert!(!st.apply_event(&ev(
+            json!({"type":"embeds_resolved","messageId":"99","channelId":"10","embeds":[]})
+        )));
+        // DM : pas de store de messages DM, rien à mettre à jour.
+        assert!(!st.apply_event(&ev(
+            json!({"type":"dm_embeds_resolved","messageId":"5","dmChannelId":"3","embeds":[]})
+        )));
     }
 }

@@ -324,6 +324,7 @@ mod tests {
             created_at: 0,
             edited_at: None,
             is_system: false,
+            embeds: vec![],
         }
     }
     fn chan(id: u64, space: u64) -> Channel {

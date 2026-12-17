@@ -1,5 +1,6 @@
 use crate::{
     chat::{MessageWithUser, ReactionWire},
+    embed::EmbedWire,
     error::ErrorCode,
     notification::NotificationSettingWire,
     secret::Secret,
@@ -298,6 +299,18 @@ pub enum ServerEvent {
         phase: String,
         failures: Vec<CallFailure>,
     },
+    /// `embeds_resolved` (types.ts:806) : embeds résolus après coup d'un message d'espace.
+    EmbedsResolved {
+        message_id: String,
+        channel_id: String,
+        embeds: Vec<EmbedWire>,
+    },
+    /// `dm_embeds_resolved` (types.ts:807).
+    DmEmbedsResolved {
+        message_id: String,
+        dm_channel_id: String,
+        embeds: Vec<EmbedWire>,
+    },
     /// `notification_settings_updated` (types.ts:804) : poussé à toutes les sessions de
     /// l'utilisateur sur cette instance ; un réglage sans choix restant signifie « supprimé ».
     NotificationSettingsUpdated(Box<NotificationSettingWire>),
@@ -458,6 +471,16 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 terminal: field(&v, "terminal")?,
                 phase: field(&v, "phase")?,
                 failures: field(&v, "failures")?,
+            }),
+            "embeds_resolved" => Ok(Self::EmbedsResolved {
+                message_id: field(&v, "messageId")?,
+                channel_id: field(&v, "channelId")?,
+                embeds: field(&v, "embeds")?,
+            }),
+            "dm_embeds_resolved" => Ok(Self::DmEmbedsResolved {
+                message_id: field(&v, "messageId")?,
+                dm_channel_id: field(&v, "dmChannelId")?,
+                embeds: field(&v, "embeds")?,
             }),
             "notification_settings_updated" => Ok(Self::NotificationSettingsUpdated(Box::new(
                 field(&v, "setting")?,
@@ -900,5 +923,19 @@ mod tests {
             serde_json::from_str::<ServerEvent>(r#"{"type":"notification_settings_updated"}"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn embeds_resolved_events() {
+        assert!(matches!(
+            ev(r#"{"type":"embeds_resolved","messageId":"5","channelId":"10","embeds":[{"url":"https://x","embedType":"generic","title":"t"}]}"#),
+            ServerEvent::EmbedsResolved { embeds, .. } if embeds[0].title.as_deref() == Some("t")
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"dm_embeds_resolved","messageId":"5","dmChannelId":"3","embeds":[]}"#),
+            ServerEvent::DmEmbedsResolved { dm_channel_id, .. } if dm_channel_id == "3"
+        ));
+        let m = r#"{"type":"message_created","message":{"id":"5","channelId":"10","userId":"7","embeds":[{"url":"https://x"}]}}"#;
+        assert!(matches!(ev(m), ServerEvent::MessageCreated(x) if x.embeds.len() == 1));
     }
 }

@@ -2,6 +2,7 @@ pub mod attachment;
 pub mod auth;
 pub mod chat;
 pub mod dm;
+pub mod embed;
 pub mod error;
 pub mod invite;
 pub mod livekit;
@@ -26,6 +27,7 @@ pub use dm::{
     CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, DmChannelWire, DmMessageWire,
     GroupDmUserIdentity,
 };
+pub use embed::EmbedWire;
 pub use error::{ApiErrorBody, ErrorCode};
 pub use invite::{
     InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,

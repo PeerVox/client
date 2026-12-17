@@ -18,6 +18,8 @@ pub struct Message {
     pub edited_at: Option<i64>,
     /// `type == 'system'` : ligne écrite par l'instance (poke…), non éditable.
     pub is_system: bool,
+    /// Aperçus de liens résolus par le serveur (jamais saisis par le client).
+    pub embeds: Vec<crate::embed::Embed>,
 }
 
 #[derive(Default)]
@@ -41,6 +43,24 @@ impl MessageStore {
         }
         g.by_channel.entry(m.channel_id).or_default().push(m.id);
         g.by_id.insert(m.id, m);
+    }
+
+    /// Remplace les embeds d'un message du canal `channel` ; `false` si le message est
+    /// inconnu, d'un autre canal, ou si rien ne change.
+    pub fn set_embeds(
+        &self,
+        id: Snowflake,
+        channel: Snowflake,
+        embeds: Vec<crate::embed::Embed>,
+    ) -> bool {
+        let mut g = self.0.write().unwrap();
+        match g.by_id.get_mut(&id) {
+            Some(m) if m.channel_id == channel && m.embeds != embeds => {
+                m.embeds = embeds;
+                true
+            }
+            _ => false,
+        }
     }
 
     pub fn remove(&self, id: Snowflake) -> Option<Message> {
@@ -135,6 +155,7 @@ mod tests {
             created_at: 0,
             edited_at: None,
             is_system: false,
+            embeds: vec![],
         }
     }
 

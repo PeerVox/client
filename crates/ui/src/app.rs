@@ -290,6 +290,7 @@ mod tests {
             created_at: 0,
             edited_at: None,
             is_system: false,
+            embeds: vec![],
         }
     }
 
