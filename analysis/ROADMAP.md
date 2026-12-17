@@ -102,6 +102,25 @@ Approche : jalons incrémentaux, chaque jalon = preuves de fonctionnement (tests
 - Documentation utilisateur + guide d'installation.
 - Licence AGPL-3.0 respectée.
 
+**État actuel :**
+- Parité fonctionnelle : **NON COMPLÈTE** (DM, groupes, appels, social, invitations, présence, admin et notifications manquent dans l'interface)
+- Tests d'intégration : **NON VÉRIFIÉS**
+- cargo-audit : **NON VÉRIFIÉ**
+- Binaires multiplateforme : **NON VÉRIFIÉS**
+- Documentation utilisateur : **✅ COMPLÈTE** (CHANGELOG.md, README.md, docs/)
+- Licence AGPL-3.0 : **✅ RESPECTÉE**
+
+**Blocages corrigés :**
+- Backend keyring OS : **✅ CORRIGÉ** — `Unavailable` au lieu de map mémoire (V1.0.0-FIXES-5)
+- Test `overwrite` isolé : **✅ CORRIGÉ** — mock isolé par test (V1.0.0-FIXES-5)
+
+**Prochaines étapes :**
+1. Compléter la parité fonctionnelle P0/P1 (DM, groupes, appels, social, invitations, présence, admin, notifications)
+2. Vérifier les tests d'intégration transport/protocol
+3. Exécuter cargo-audit
+4. Vérifier les binaires multiplateforme (Win/macOS/Linux) via cargo-dist
+5. Valider la V1.0.0
+
 ## Jalons de validation (règle Herdr)
 
 - Chaque jalon M0→M6 exige des **preuves de fonctionnement** (tests + exécution réelle) avant validation par Hermes.
