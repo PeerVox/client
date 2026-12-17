@@ -64,6 +64,7 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Aucun contournement de la CI ni merge sans autorisation utilisateur.
 - **Réattribution des tâches bloquées par permissions** : lorsqu'un agent est bloqué par ses permissions, réattribuer la tâche à un agent disposant des autorisations nécessaires, sans contourner les restrictions.
 - **Stratégie après deux tentatives** : après deux tentatives infructueuses équivalentes, changer de stratégie, déléguer ou signaler le blocage. Ne jamais répéter indéfiniment une recherche.
+- **Délégation exclusive via Herdr** : Hermes ne délègue PAS via ses sous-agents internes. Hermes délègue exclusivement via Herdr aux sessions Claude Code et Codex déjà ouvertes dans le workspace. Maximum deux développeurs actifs simultanément (Claude et Codex).
 
 ## Autonomie
 
