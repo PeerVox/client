@@ -885,6 +885,17 @@ impl HttpClient {
         )
         .map_err(|e| TransportError::Decode(e.to_string()))
     }
+    /// Epoch (`instanceId`, UUID d'incarnation) annoncé par `/api/instance/info`.
+    /// `None` si absent ou vide (serveur ancien) : jamais une erreur.
+    pub async fn instance_epoch(&self) -> Result<Option<String>, TransportError> {
+        Ok(self
+            .instance_info()
+            .await?
+            .get("instanceId")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned))
+    }
     pub async fn instance_info(&self) -> Result<Value, TransportError> {
         let u = self
             .base
@@ -1036,6 +1047,30 @@ mod tests {
             .instance_info()
             .await
             .is_ok())
+    }
+    #[tokio::test]
+    async fn instance_epoch_reads_instance_id() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/instance/info"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"instanceId":"e1"})),
+            )
+            .mount(&s)
+            .await;
+        assert_eq!(
+            client(&s).instance_epoch().await.unwrap().as_deref(),
+            Some("e1")
+        );
+        let s2 = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/instance/info"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"name":"old"})),
+            )
+            .mount(&s2)
+            .await;
+        assert_eq!(client(&s2).instance_epoch().await.unwrap(), None);
     }
     fn msg(id: &str, content: &str) -> serde_json::Value {
         serde_json::json!({"id":id,"channelId":"10","userId":"7","content":content,"createdAt":1,

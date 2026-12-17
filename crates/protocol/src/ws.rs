@@ -305,6 +305,22 @@ pub enum ServerEvent {
     PeeringNotificationReceived {
         kind: String,
     },
+    /// `federation_peer_rejected` (types.ts:809) : un pair est refusé / à surveiller.
+    FederationPeerRejected {
+        peer_origin: String,
+        peer_label: Option<String>,
+        reason: String,
+        reason_code: Option<String>,
+    },
+    /// `federation_peer_active` (types.ts:810).
+    FederationPeerActive {
+        peer_origin: String,
+    },
+    /// `federation_peer_reset_detected` (types.ts:812) : l'epoch d'un pair a changé
+    /// (réinstallation). Réservé aux admins côté serveur.
+    FederationPeerResetDetected {
+        origin: String,
+    },
     /// `embeds_resolved` (types.ts:806) : embeds résolus après coup d'un message d'espace.
     EmbedsResolved {
         message_id: String,
@@ -481,6 +497,18 @@ impl<'de> Deserialize<'de> for ServerEvent {
             "peering_subscription_changed" => Ok(Self::PeeringSubscriptionChanged),
             "peering_notification_received" => Ok(Self::PeeringNotificationReceived {
                 kind: field(&v, "kind")?,
+            }),
+            "federation_peer_rejected" => Ok(Self::FederationPeerRejected {
+                peer_origin: field(&v, "peerOrigin")?,
+                peer_label: opt(&v, "peerLabel"),
+                reason: field(&v, "reason")?,
+                reason_code: opt(&v, "reasonCode"),
+            }),
+            "federation_peer_active" => Ok(Self::FederationPeerActive {
+                peer_origin: field(&v, "peerOrigin")?,
+            }),
+            "federation_peer_reset_detected" => Ok(Self::FederationPeerResetDetected {
+                origin: field(&v, "origin")?,
             }),
             "embeds_resolved" => Ok(Self::EmbedsResolved {
                 message_id: field(&v, "messageId")?,
@@ -947,6 +975,22 @@ mod tests {
         ));
         let m = r#"{"type":"message_created","message":{"id":"5","channelId":"10","userId":"7","embeds":[{"url":"https://x"}]}}"#;
         assert!(matches!(ev(m), ServerEvent::MessageCreated(x) if x.embeds.len() == 1));
+    }
+
+    #[test]
+    fn federation_peer_events() {
+        assert!(matches!(
+            ev(r#"{"type":"federation_peer_rejected","peerOrigin":"https://p.example","reason":"x","reasonCode":"peer_reset_detected","affectedContexts":[]}"#),
+            ServerEvent::FederationPeerRejected { reason_code: Some(c), peer_label: None, .. } if c == "peer_reset_detected"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"federation_peer_active","peerOrigin":"https://p.example"}"#),
+            ServerEvent::FederationPeerActive { peer_origin } if peer_origin == "https://p.example"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"federation_peer_reset_detected","origin":"https://p.example"}"#),
+            ServerEvent::FederationPeerResetDetected { origin } if origin == "https://p.example"
+        ));
     }
 
     #[test]

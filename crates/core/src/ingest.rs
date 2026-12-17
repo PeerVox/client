@@ -336,6 +336,24 @@ impl Stores {
                 }
                 _ => false,
             },
+            ServerEvent::FederationPeerActive { peer_origin } => self
+                .federation
+                .set_peer(peer_origin, crate::instances::PeerNotice::Active),
+            ServerEvent::FederationPeerRejected {
+                peer_origin,
+                reason,
+                reason_code,
+                ..
+            } => self.federation.set_peer(
+                peer_origin,
+                crate::instances::PeerNotice::Rejected {
+                    reason: reason.clone(),
+                    code: reason_code.clone(),
+                },
+            ),
+            ServerEvent::FederationPeerResetDetected { origin } => self
+                .federation
+                .set_peer(origin, crate::instances::PeerNotice::ResetDetected),
             ServerEvent::PeeringSubscriptionChanged => {
                 self.federation.mark_subscriptions_stale();
                 true
@@ -801,5 +819,24 @@ mod tests {
             json!({"type":"peering_notification_received","kind":"approved"})
         )));
         assert_eq!(st.federation.stale(), (true, true));
+    }
+
+    #[test]
+    fn federation_peer_events_update_store() {
+        let st = Stores::new();
+        let o = "https://p.example";
+        assert!(st.apply_event(&ev(json!({"type":"federation_peer_active","peerOrigin":o}))));
+        assert!(!st.apply_event(&ev(json!({"type":"federation_peer_active","peerOrigin":o}))));
+        assert!(st.apply_event(&ev(
+            json!({"type":"federation_peer_reset_detected","origin":o})
+        )));
+        assert!(st.apply_event(&ev(json!({"type":"federation_peer_rejected","peerOrigin":o,"reason":"r","reasonCode":"auth_failures","affectedContexts":[]}))));
+        assert_eq!(
+            st.federation.peer(o),
+            Some(crate::instances::PeerNotice::Rejected {
+                reason: "r".into(),
+                code: Some("auth_failures".into())
+            })
+        );
     }
 }

@@ -203,6 +203,74 @@ impl InstanceStore {
     }
 }
 
+/// Verdict d'une observation d'epoch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EpochVerdict {
+    /// Pas de base de confiance : l'epoch observé devient la base (populate-if-null).
+    Learned,
+    /// Identique à la base.
+    Same,
+    /// Observation vide (serveur ancien) : ni détection ni apprentissage.
+    Unknown,
+    /// Nouvelle incarnation déjà signalée : rien de plus à faire.
+    AlreadyFlagged,
+    /// Différent de la base : instance réinstallée sur le même domaine.
+    Reset { dead: String, observed: String },
+}
+
+/// Garde d'epoch par origine (`federationReset.ts`). L'epoch est un signal de **détection**,
+/// jamais d'autorisation : un reset ne remplace pas la base (aucune re-confiance
+/// automatique) ; une même incarnation revue ne re-déclenche rien.
+#[derive(Clone, Default)]
+pub struct EpochGuard(Arc<RwLock<HashMap<String, EpochState>>>);
+
+#[derive(Default)]
+struct EpochState {
+    baseline: Option<String>,
+    observed_reset: Option<String>,
+}
+
+impl EpochGuard {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// `None` si l'origine est invalide. `Reset` n'est rendu qu'à la première observation
+    /// d'une nouvelle incarnation ; les suivantes rendent `AlreadyFlagged`.
+    pub fn observe(&self, origin: &str, epoch: Option<&str>) -> Option<EpochVerdict> {
+        let k = key(origin)?;
+        let Some(e) = epoch.filter(|e| !e.is_empty()) else {
+            return Some(EpochVerdict::Unknown);
+        };
+        let mut g = self.0.write().unwrap();
+        let st = g.entry(k).or_default();
+        Some(match &st.baseline {
+            None => {
+                st.baseline = Some(e.to_owned());
+                EpochVerdict::Learned
+            }
+            Some(b) if b == e => EpochVerdict::Same,
+            Some(_) if st.observed_reset.as_deref() == Some(e) => EpochVerdict::AlreadyFlagged,
+            Some(b) => {
+                let dead = b.clone();
+                st.observed_reset = Some(e.to_owned());
+                EpochVerdict::Reset {
+                    dead,
+                    observed: e.to_owned(),
+                }
+            }
+        })
+    }
+    pub fn baseline(&self, origin: &str) -> Option<String> {
+        self.0.read().unwrap().get(&key(origin)?)?.baseline.clone()
+    }
+    /// Re-confiance explicite (action de l'utilisateur) : oublie base et reset observé.
+    pub fn forget(&self, origin: &str) {
+        if let Some(k) = key(origin) {
+            self.0.write().unwrap().remove(&k);
+        }
+    }
+}
+
 /// Clients par origine. `C` est un client API quelconque (`HttpClient`, double de test…).
 pub struct OriginRouter<C> {
     home: C,
@@ -273,8 +341,20 @@ impl ChannelOrigins {
     }
 }
 
+/// État d'un pair annoncé par le serveur (`federation_peer_*`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PeerNotice {
+    Active,
+    Rejected {
+        reason: String,
+        code: Option<String>,
+    },
+    ResetDetected,
+}
+
 #[derive(Default)]
 struct FedInner {
+    peers: HashMap<String, PeerNotice>,
     subscriptions: Vec<PeeringSubscription>,
     notifications: Vec<PeeringNotification>,
     subscriptions_stale: bool,
@@ -336,6 +416,14 @@ impl FederationStore {
             .iter()
             .filter(|n| n.read_at.is_none())
             .count()
+    }
+    /// `true` si l'état du pair a changé. Origine invalide → ignoré.
+    pub fn set_peer(&self, origin: &str, notice: PeerNotice) -> bool {
+        let Some(k) = key(origin) else { return false };
+        self.0.write().unwrap().peers.insert(k, notice.clone()) != Some(notice)
+    }
+    pub fn peer(&self, origin: &str) -> Option<PeerNotice> {
+        self.0.read().unwrap().peers.get(&key(origin)?).cloned()
     }
     pub fn mark_subscriptions_stale(&self) {
         self.0.write().unwrap().subscriptions_stale = true;
@@ -483,6 +571,48 @@ mod tests {
             (c.origin_of(b), c.origin_of(a)),
             ("".into(), "https://p.example".to_owned())
         );
+    }
+
+    #[test]
+    fn epoch_guard_detects_without_retrusting() {
+        let g = EpochGuard::new();
+        let o = "https://p.example";
+        assert_eq!(g.observe(o, None), Some(EpochVerdict::Unknown));
+        assert_eq!(g.observe(o, Some("")), Some(EpochVerdict::Unknown));
+        assert_eq!(g.baseline(o), None);
+        assert_eq!(g.observe(o, Some("a")), Some(EpochVerdict::Learned));
+        assert_eq!(
+            g.observe("https://P.example/", Some("a")),
+            Some(EpochVerdict::Same)
+        );
+        assert_eq!(
+            g.observe(o, Some("b")),
+            Some(EpochVerdict::Reset {
+                dead: "a".into(),
+                observed: "b".into()
+            })
+        );
+        assert_eq!(g.observe(o, Some("b")), Some(EpochVerdict::AlreadyFlagged));
+        assert_eq!(g.baseline(o).as_deref(), Some("a"));
+        // Une troisième incarnation redéclenche, la base d'origine reste le mort.
+        assert!(
+            matches!(g.observe(o, Some("c")), Some(EpochVerdict::Reset { dead, .. }) if dead == "a")
+        );
+        // Epoch absent après reset : pas de détection.
+        assert_eq!(g.observe(o, None), Some(EpochVerdict::Unknown));
+        g.forget(o);
+        assert_eq!(g.observe(o, Some("b")), Some(EpochVerdict::Learned));
+        assert_eq!(g.observe("", Some("x")), None);
+    }
+
+    #[test]
+    fn peer_notices() {
+        let f = FederationStore::new();
+        assert!(f.set_peer("https://p.example", PeerNotice::Active));
+        assert!(!f.set_peer("https://p.example/", PeerNotice::Active));
+        assert!(f.set_peer("https://p.example", PeerNotice::ResetDetected));
+        assert_eq!(f.peer("https://p.example"), Some(PeerNotice::ResetDetected));
+        assert!(!f.set_peer("", PeerNotice::Active));
     }
 
     #[test]

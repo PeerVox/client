@@ -33,8 +33,8 @@ pub use gate::{channel_permissions, ChannelGate};
 pub use hierarchy::{can_act_on_member, can_manage_role_at, top_role_position, HierarchyStanding};
 pub use ingest::{message_from_wire, Stores};
 pub use instances::{
-    host_of, ChannelOrigins, FederationStore, InstanceInfo, InstanceStatus, InstanceStore,
-    OriginAwareRouting, OriginRouter,
+    host_of, ChannelOrigins, EpochGuard, EpochVerdict, FederationStore, InstanceInfo,
+    InstanceStatus, InstanceStore, OriginAwareRouting, OriginRouter, PeerNotice,
 };
 pub use invite::{parse_invite, Invite, InviteError};
 pub use jump::{jump_to_message, relative_position, JumpToMessage};
