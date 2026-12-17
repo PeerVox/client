@@ -97,24 +97,23 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 - **V1.0.0** : ✅ commité — parité fonctionnelle, tests, binaires, documentation, **1 test V1.0.0 PASS, 396 tests workspace PASS**.
 - **V1.0.0-FIXES** : ✅ commité — correction des blocages identifiés par l'audit, **5 tests corrections PASS, 401 tests workspace PASS**.
+- **V1.0.0-FIXES-2** : ✅ commité — correction des blocages restants identifiés par le contrôle, **401 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — V1.0.0-FIXES terminé
-- Codex (w3:p4) : idle — V1.0.0-FIXES terminé
+- Claude (w3:p3) : idle — V1.0.0-FIXES-2 terminé
+- Codex (w3:p4) : idle — V1.0.0-FIXES-2 terminé
 
 **Prochaines étapes** :
-1. Valider V1.0.0-FIXES (revue indépendante, commit final V1.0.0-FIXES-VALIDATION)
+1. Valider V1.0.0-FIXES-2 (revue indépendante, commit final V1.0.0-FIXES-2-VALIDATION)
 2. Committer et pousser
-3. Continuer jusqu'à fin V1.0.0-FIXES
+3. Continuer jusqu'à fin V1.0.0-FIXES-2
 
-**Validation V1.0.0-FIXES** :
+**Validation V1.0.0-FIXES-2** :
 - Tous les tests workspace PASS (401 tests)
 - Clippy sans nouveaux warnings
-- Jetons persistés de façon sécurisée
-- Mot de passe lu sans écho terminal
-- Tests workspace stables
-- Parité utilisateur P0/P1 complète
+- Jetons stockés dans le keyring OS (corrigé)
+- Test overwrite déterministe (corrigé)
 - Revue indépendante (Claude ou Codex)
-- Commit final V1.0.0-FIXES-VALIDATION + push origin
+- Commit final V1.0.0-FIXES-2-VALIDATION + push origin
