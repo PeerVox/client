@@ -2,6 +2,7 @@ pub mod auth;
 pub mod chat;
 pub mod dm;
 pub mod error;
+pub mod invite;
 pub mod permissions;
 pub mod secret;
 pub mod snowflake;
@@ -17,6 +18,10 @@ pub use dm::{
     GroupDmUserIdentity,
 };
 pub use error::{ApiErrorBody, ErrorCode};
+pub use invite::{
+    InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
+    JoinRequestsResponse, JoinSpaceRequest, RequestJoinBody,
+};
 pub use permissions::PermissionBits;
 pub use secret::Secret;
 pub use snowflake::Snowflake;

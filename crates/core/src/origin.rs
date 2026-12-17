@@ -3,7 +3,7 @@ use url::Url;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Origin(String);
 
-#[derive(thiserror::Error, Debug)]
+#[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub enum OriginError {
     #[error("URL invalide : {0}")]
     Invalid(String),

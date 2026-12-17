@@ -1,8 +1,10 @@
 use crate::error::TransportError;
 use bs_protocol::{
     ApiErrorBody, AuthResponse, ChannelWire, CreateDmMessageRequest, CreateDmRequest,
-    CreateGroupDmRequest, CreateMessageRequest, DmChannelWire, DmMessageWire, LoginRequest,
-    MessageWithUser, RegisterRequest, Secret, SpaceWire, UpdateMessageRequest,
+    CreateGroupDmRequest, CreateMessageRequest, DmChannelWire, DmMessageWire, InviteCodeResponse,
+    InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse,
+    JoinSpaceRequest, LoginRequest, MessageWithUser, RegisterRequest, RequestJoinBody, Secret,
+    SpaceWire, UpdateMessageRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -247,6 +249,99 @@ impl HttpClient {
             }
         }
         Ok(u)
+    }
+    /// URL à segments encodés : un code saisi par l'utilisateur ne peut pas changer de route.
+    fn url_segments(&self, segments: &[&str]) -> Result<Url, TransportError> {
+        let mut u = self.base.clone();
+        u.path_segments_mut()
+            .map_err(|_| TransportError::Decode("URL de base invalide".into()))?
+            .pop_if_empty()
+            .extend(segments);
+        Ok(u)
+    }
+    /// `POST /api/spaces/:id/invite` → code d'invitation (existant ou nouveau ; `CREATE_INVITE`).
+    pub async fn create_invite(&self, space_id: &str) -> Result<String, TransportError> {
+        let v = self
+            .send_value::<()>(
+                reqwest::Method::POST,
+                &format!("api/spaces/{space_id}/invite"),
+                None,
+            )
+            .await?;
+        Ok(decode::<InviteCodeResponse>(v)?.invite_code)
+    }
+    /// `POST /api/spaces/join` `{inviteCode}` → 200 espace rejoint (sans canaux).
+    pub async fn join_by_code(&self, code: &str) -> Result<SpaceWire, TransportError> {
+        let body = JoinSpaceRequest {
+            invite_code: code.to_owned(),
+        };
+        decode(
+            self.send_value(reqwest::Method::POST, "api/spaces/join", Some(&body))
+                .await?,
+        )
+    }
+    /// `POST /api/spaces/:id/public-join` → 200 espace complet (espaces `public`).
+    pub async fn public_join(&self, space_id: &str) -> Result<SpaceWire, TransportError> {
+        decode(
+            self.send_value::<()>(
+                reqwest::Method::POST,
+                &format!("api/spaces/{space_id}/public-join"),
+                None,
+            )
+            .await?,
+        )
+    }
+    /// `POST /api/spaces/:id/request-join` `{message?}` → 201 demande (espaces `request` ; 5/min).
+    pub async fn request_join(
+        &self,
+        space_id: &str,
+        message: Option<&str>,
+    ) -> Result<JoinRequestWire, TransportError> {
+        let body = RequestJoinBody {
+            message: message.map(str::to_owned),
+        };
+        decode(
+            self.send_value(
+                reqwest::Method::POST,
+                &format!("api/spaces/{space_id}/request-join"),
+                Some(&body),
+            )
+            .await?,
+        )
+    }
+    /// `GET /api/spaces/:id/join-requests?status=` (propriétaire ou `MANAGE_SPACE`).
+    pub async fn list_join_requests(
+        &self,
+        space_id: &str,
+        status: Option<&str>,
+    ) -> Result<Vec<JoinRequestWire>, TransportError> {
+        let mut u = self.url_segments(&["api", "spaces", space_id, "join-requests"])?;
+        if let Some(s) = status {
+            u.query_pairs_mut().append_pair("status", s);
+        }
+        Ok(decode::<JoinRequestsResponse>(self.get_value(u).await?)?.requests)
+    }
+    /// `PATCH /api/spaces/:id/join-requests/:requestId` `{action}` → demande mise à jour.
+    pub async fn decide_join_request(
+        &self,
+        space_id: &str,
+        request_id: &str,
+        decision: JoinDecision,
+    ) -> Result<JoinRequestWire, TransportError> {
+        let body = JoinDecisionBody { action: decision };
+        decode(
+            self.send_value(
+                reqwest::Method::PATCH,
+                &format!("api/spaces/{space_id}/join-requests/{request_id}"),
+                Some(&body),
+            )
+            .await?,
+        )
+    }
+    /// `GET /api/spaces/invite/:code/preview` (route publique).
+    pub async fn invite_preview(&self, code: &str) -> Result<InvitePreview, TransportError> {
+        let u = self.url_segments(&["api", "spaces", "invite", code, "preview"])?;
+        decode(self.get_value(u).await?)
     }
     /// `GET /api/dm` → DM ouverts, activité la plus récente d'abord.
     pub async fn list_dms(&self) -> Result<Vec<DmChannelWire>, TransportError> {
@@ -954,6 +1049,212 @@ mod tests {
         assert!(matches!(
             c.send_dm_message("1", "a").await,
             Err(TransportError::RateLimited { retry_after: 5 })
+        ));
+    }
+    fn sp(id: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"name":"S","ownerId":"2","createdAt":1,"channels":[]})
+    }
+    fn jr(status: &str) -> serde_json::Value {
+        serde_json::json!({"id":"9","spaceId":"1","userId":"7","message":null,"status":status,
+            "decidedBy":null,"createdAt":1,"decidedAt":null})
+    }
+    #[tokio::test]
+    async fn create_invite_returns_code() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/invite"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"inviteCode":"a3f1b2c4"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert_eq!(client(&s).create_invite("1").await.unwrap(), "a3f1b2c4");
+    }
+    #[tokio::test]
+    async fn create_invite_maps_missing_permission() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/invite"))
+            .respond_with(
+                ResponseTemplate::new(403)
+                    .set_body_json(serde_json::json!({"error":"x","code":"forbidden"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(matches!(
+            client(&s).create_invite("1").await,
+            Err(TransportError::Api { status: 403, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn join_by_code_posts_invite_code() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/join"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"inviteCode":"ab12"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(sp("1")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert_eq!(client(&s).join_by_code("ab12").await.unwrap().id, "1");
+    }
+    #[tokio::test]
+    async fn join_by_code_unknown_is_404_and_not_retried() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/join"))
+            .respond_with(
+                ResponseTemplate::new(404)
+                    .set_body_json(serde_json::json!({"error":"x","code":"invite_not_found"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(matches!(
+            client(&s).join_by_code("zz").await,
+            Err(TransportError::Api { status: 404, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn public_join_route() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/public-join"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(sp("1")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert_eq!(client(&s).public_join("1").await.unwrap().name, "S");
+    }
+    #[tokio::test]
+    async fn request_join_sends_optional_message_and_reads_201() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/request-join"))
+            .and(body_json(serde_json::json!({"message":"coucou"})))
+            .respond_with(ResponseTemplate::new(201).set_body_json(jr("pending")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/request-join"))
+            .and(body_json(serde_json::json!({})))
+            .respond_with(ResponseTemplate::new(201).set_body_json(jr("pending")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(
+            c.request_join("1", Some("coucou")).await.unwrap().status,
+            "pending"
+        );
+        c.request_join("1", None).await.unwrap();
+    }
+    #[tokio::test]
+    async fn list_join_requests_with_status_filter() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/1/join-requests"))
+            .and(query_param("status", "pending"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"requests":[jr("pending")]})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let v = client(&s)
+            .list_join_requests("1", Some("pending"))
+            .await
+            .unwrap();
+        assert_eq!(v.len(), 1);
+    }
+    #[tokio::test]
+    async fn decide_join_request_patches_action() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/spaces/1/join-requests/9"))
+            .and(body_json(serde_json::json!({"action":"accept"})))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(jr("accepted")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/spaces/1/join-requests/9"))
+            .and(body_json(serde_json::json!({"action":"decline"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(jr("declined")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(
+            c.decide_join_request("1", "9", JoinDecision::Accept)
+                .await
+                .unwrap()
+                .status,
+            "accepted"
+        );
+        assert_eq!(
+            c.decide_join_request("1", "9", JoinDecision::Decline)
+                .await
+                .unwrap()
+                .status,
+            "declined"
+        );
+    }
+    #[tokio::test]
+    async fn invite_preview_encodes_code_and_retries_gets() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/invite/a3f1b2c4/preview"))
+            .respond_with(ResponseTemplate::new(503))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET")).and(path("/api/spaces/invite/a3f1b2c4/preview"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!(
+                {"spaceId":"1","spaceName":"S","description":null,"icon":null,"avatarColor":null,"memberCount":4,"instanceName":"I","visibility":"request"})))
+            .expect(1).mount(&s).await;
+        let p = client(&s).invite_preview("a3f1b2c4").await.unwrap();
+        assert_eq!(
+            (p.member_count, p.visibility.as_deref()),
+            (4, Some("request"))
+        );
+        // un code contenant « / » reste un seul segment (jamais une autre route)
+        let u = client(&s)
+            .url_segments(&["api", "spaces", "invite", "a/b?x#y", "preview"])
+            .unwrap();
+        assert_eq!(u.path(), "/api/spaces/invite/a%2Fb%3Fx%23y/preview");
+        assert_eq!(u.query(), None);
+    }
+    #[tokio::test]
+    async fn invite_preview_404() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/invite/nope/preview"))
+            .respond_with(
+                ResponseTemplate::new(404)
+                    .set_body_json(serde_json::json!({"error":"x","code":"invite_not_found"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(matches!(
+            client(&s).invite_preview("nope").await,
+            Err(TransportError::Api { status: 404, .. })
         ));
     }
 }
