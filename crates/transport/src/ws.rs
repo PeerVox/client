@@ -56,6 +56,8 @@ pub enum WsMessage {
 }
 
 pub struct WsHandle {
+    /// Événements client à envoyer (ex. `channel_ack`) ; perdus si la connexion est coupée.
+    pub outbound: mpsc::Sender<ClientEvent>,
     pub state: watch::Receiver<ConnState>,
     pub events: mpsc::Receiver<WsMessage>,
     pub cancel: CancellationToken,
@@ -72,10 +74,13 @@ pub fn classify_auth_error(message: &str) -> bool {
 pub fn spawn_ws(cfg: WsConfig, token: Secret<String>) -> WsHandle {
     let (tx_state, state) = watch::channel(ConnState::Connecting);
     let (tx_events, events) = mpsc::channel(256);
+    let (outbound, rx_out) = mpsc::channel(64);
     let cancel = CancellationToken::new();
     let c = cancel.clone();
-    let join = tokio::spawn(async move { supervise(cfg, token, tx_state, tx_events, c).await });
+    let join =
+        tokio::spawn(async move { supervise(cfg, token, tx_state, tx_events, rx_out, c).await });
     WsHandle {
+        outbound,
         state,
         events,
         cancel,
@@ -88,6 +93,7 @@ async fn supervise(
     token: Secret<String>,
     state: watch::Sender<ConnState>,
     events: mpsc::Sender<WsMessage>,
+    mut outbound: mpsc::Receiver<ClientEvent>,
     cancel: CancellationToken,
 ) {
     let mut attempt = 0u32;
@@ -101,7 +107,7 @@ async fn supervise(
         } else {
             ConnState::Reconnecting { attempt }
         });
-        let result = run_connection(&cfg, &token, &state, &events, &cancel).await;
+        let result = run_connection(&cfg, &token, &state, &events, &mut outbound, &cancel).await;
         if let Some(reason) = result {
             let _ = state.send(ConnState::Closed(CloseReason::AuthFailed(reason)));
             return;
@@ -123,6 +129,7 @@ async fn run_connection(
     token: &Secret<String>,
     state: &watch::Sender<ConnState>,
     events: &mpsc::Sender<WsMessage>,
+    outbound: &mut mpsc::Receiver<ClientEvent>,
     cancel: &CancellationToken,
 ) -> Option<String> {
     let (mut ws, _) = tokio::select! {
@@ -178,6 +185,13 @@ async fn run_connection(
     loop {
         tokio::select! {
             _ = cancel.cancelled() => return None,
+            Some(ev) = outbound.recv() => {
+                if let Ok(text) = serde_json::to_string(&ev) {
+                    if ws.send(Message::Text(text.into())).await.is_err() {
+                        return None;
+                    }
+                }
+            }
             _ = tick.tick() => {
                 if last_seen.elapsed() >= cfg.dead_after {
                     return None;

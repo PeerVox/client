@@ -33,6 +33,8 @@ pub async fn run(cli: Cli) -> Result<()> {
             stay,
         } => connect(instance, timeout, stay).await,
         Commands::Logout { instance } => logout(instance),
+        // Traité par `main` (Iced doit tourner hors du runtime).
+        Commands::Chat { .. } => bail!("la commande chat doit être lancée via main"),
     }
 }
 
@@ -117,9 +119,16 @@ async fn connect(instance: String, timeout_secs: u64, stay: bool) -> Result<()> 
     ws_cfg.auth_timeout = Duration::from_secs(10);
 
     let mut h = spawn_ws(ws_cfg, Secret::new(token));
+    // Délai global d'attente du `ready` (distinct de auth_timeout, imposé à 10 s).
+    let deadline = tokio::time::sleep(Duration::from_secs(timeout_secs));
+    tokio::pin!(deadline);
 
     loop {
         tokio::select! {
+            _ = &mut deadline => {
+                h.cancel.cancel();
+                bail!("Délai de {timeout_secs}s dépassé en attendant ready");
+            }
             msg = h.events.recv() => match msg {
                 Some(WsMessage::Ready(r)) => {
                     info!(username = %r.user.username, spaces = r.spaces.len(), dms = r.dm_channels.len(), "Connecté");

@@ -1,4 +1,4 @@
-use crate::{error::ErrorCode, secret::Secret, user::User};
+use crate::{chat::MessageWithUser, error::ErrorCode, secret::Secret, user::User};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -18,6 +18,12 @@ pub enum ClientEvent {
         client: Option<ClientKind>,
     },
     Ping,
+    /// `channel_ack` (types.ts:710) : lu jusqu'à `message_id` (snowflake numérique).
+    #[serde(rename_all = "camelCase")]
+    ChannelAck {
+        channel_id: String,
+        message_id: String,
+    },
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,6 +57,22 @@ pub enum ServerEvent {
     Ready(Box<Ready>),
     Pong,
     Error(WsError),
+    /// `message_created` (types.ts:741).
+    MessageCreated(Box<MessageWithUser>),
+    /// `message_updated` (types.ts:742).
+    MessageUpdated(Box<MessageWithUser>),
+    /// `message_deleted` (types.ts:743).
+    MessageDeleted {
+        message_id: String,
+        channel_id: String,
+    },
+    /// `channel_unread_count` (types.ts:740) : compteurs par canal.
+    ChannelUnreadCount(BTreeMap<String, u32>),
+    /// `channel_ack` reçu (sync multi-sessions, types.ts:757).
+    ChannelAck {
+        channel_id: String,
+        message_id: String,
+    },
     Unknown,
 }
 impl<'de> Deserialize<'de> for ServerEvent {
@@ -65,9 +87,36 @@ impl<'de> Deserialize<'de> for ServerEvent {
             "error" => serde_json::from_value(v)
                 .map(Self::Error)
                 .map_err(serde::de::Error::custom),
+            "message_created" | "message_updated" => {
+                let m = Box::new(field(&v, "message")?);
+                Ok(if kind == "message_created" {
+                    Self::MessageCreated(m)
+                } else {
+                    Self::MessageUpdated(m)
+                })
+            }
+            "message_deleted" => Ok(Self::MessageDeleted {
+                message_id: field(&v, "messageId")?,
+                channel_id: field(&v, "channelId")?,
+            }),
+            "channel_unread_count" => Ok(Self::ChannelUnreadCount(field(&v, "counts")?)),
+            "channel_ack" => Ok(Self::ChannelAck {
+                channel_id: field(&v, "channelId")?,
+                message_id: field(&v, "messageId")?,
+            }),
             _ => Ok(Self::Unknown),
         }
     }
+}
+fn field<T: serde::de::DeserializeOwned, E: serde::de::Error>(
+    v: &Value,
+    key: &str,
+) -> Result<T, E> {
+    let f = v
+        .get(key)
+        .cloned()
+        .ok_or_else(|| E::custom(format!("champ manquant : {key}")))?;
+    serde_json::from_value(f).map_err(E::custom)
 }
 #[cfg(test)]
 mod tests {
@@ -122,5 +171,50 @@ mod tests {
             serde_json::from_str::<ServerEvent>(r#"{"type":"pong"}"#).unwrap(),
             ServerEvent::Pong
         ))
+    }
+    fn ev(j: &str) -> ServerEvent {
+        serde_json::from_str(j).unwrap()
+    }
+    #[test]
+    fn channel_ack_client_shape() {
+        let j = serde_json::to_string(&ClientEvent::ChannelAck {
+            channel_id: "1".into(),
+            message_id: "2".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            j,
+            r#"{"type":"channel_ack","channelId":"1","messageId":"2"}"#
+        );
+    }
+    #[test]
+    fn message_events_parse() {
+        let m = r#""message":{"id":"5","channelId":"10","userId":"7","content":"a"}"#;
+        assert!(
+            matches!(ev(&format!(r#"{{"type":"message_created",{m}}}"#)), ServerEvent::MessageCreated(x) if x.id == "5")
+        );
+        assert!(matches!(
+            ev(&format!(r#"{{"type":"message_updated",{m}}}"#)),
+            ServerEvent::MessageUpdated(_)
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"message_deleted","messageId":"5","channelId":"10"}"#),
+            ServerEvent::MessageDeleted { message_id, .. } if message_id == "5"
+        ));
+    }
+    #[test]
+    fn unread_and_ack_events_parse() {
+        assert!(matches!(
+            ev(r#"{"type":"channel_unread_count","counts":{"10":3}}"#),
+            ServerEvent::ChannelUnreadCount(c) if c["10"] == 3
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"channel_ack","channelId":"1","messageId":"2"}"#),
+            ServerEvent::ChannelAck { .. }
+        ));
+    }
+    #[test]
+    fn malformed_known_event_is_an_error() {
+        assert!(serde_json::from_str::<ServerEvent>(r#"{"type":"message_created"}"#).is_err());
     }
 }

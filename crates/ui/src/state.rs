@@ -1,12 +1,16 @@
 //! État de l'UI (modèle Elm) : pur, sans rendu, testable.
-use bs_core::{Auth, ChannelStore, MessageStore, SpaceStore};
+use bs_core::{Auth, Stores, PAGE_SIZE};
 use bs_protocol::Snowflake;
+use std::collections::HashSet;
 
 /// État de chargement de la zone messages.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Load {
     Idle,
+    /// Première page d'un canal : la liste est remplacée par « Chargement… ».
     Loading,
+    /// Page plus ancienne : la liste reste affichée.
+    LoadingOlder,
 }
 
 /// Événements de l'UI.
@@ -16,31 +20,43 @@ pub enum Msg {
     SelectChannel(Snowflake),
     DraftChanged(String),
     Send,
-    /// Défilement de la liste ; `at_top` = haut atteint (pagination arrière, M1.4).
+    /// Défilement de la liste ; `at_top` = haut atteint (pagination arrière).
     Scrolled {
         at_top: bool,
     },
-    /// Les stores ont été remplis : fin du chargement.
-    Loaded,
+    /// Cadence régulière : rafraîchit la vue (les stores sont alimentés par le WS)
+    /// et accuse réception des messages arrivés dans le canal ouvert.
+    Tick,
+    /// Message envoyé (déjà inséré dans le store).
+    Sent,
+    SendFailed {
+        content: String,
+        error: String,
+    },
+    /// Page d'historique reçue et insérée (`count` messages).
+    PageLoaded {
+        channel: Snowflake,
+        count: usize,
+    },
     Failed(String),
     DismissError,
 }
 
-/// Actions réseau demandées par l'UI ; exécutées par M1.4 qui vide `State::effects`.
+/// Actions réseau demandées par l'UI ; exécutées par `app::update`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// `POST /channels/:id/messages`
+    /// `POST /api/channels/:id/messages`
     SendMessage { channel: Snowflake, content: String },
-    /// `PUT /channels/:id/read`
+    /// `channel_ack` jusqu'au dernier message du canal.
     MarkRead(Snowflake),
-    /// Page de messages plus anciens.
+    /// Messages les plus récents (canal jamais chargé).
+    LoadLatest(Snowflake),
+    /// Page plus ancienne que le plus vieux message connu.
     LoadOlder(Snowflake),
 }
 
 pub struct State {
-    pub spaces: SpaceStore,
-    pub channels: ChannelStore,
-    pub messages: MessageStore,
+    pub stores: Stores,
     pub me: Option<Auth>,
     pub selected_space: Option<Snowflake>,
     pub selected_channel: Option<Snowflake>,
@@ -48,19 +64,14 @@ pub struct State {
     pub load: Load,
     pub error: Option<String>,
     pub effects: Vec<Effect>,
+    /// Canaux dont tout l'historique est chargé (page plus courte que `PAGE_SIZE`).
+    pub exhausted: HashSet<Snowflake>,
 }
 
 impl State {
-    pub fn new(
-        spaces: SpaceStore,
-        channels: ChannelStore,
-        messages: MessageStore,
-        me: Option<Auth>,
-    ) -> Self {
+    pub fn new(stores: Stores, me: Option<Auth>) -> Self {
         Self {
-            spaces,
-            channels,
-            messages,
+            stores,
             me,
             selected_space: None,
             selected_channel: None,
@@ -68,13 +79,14 @@ impl State {
             load: Load::Idle,
             error: None,
             effects: Vec::new(),
+            exhausted: HashSet::new(),
         }
     }
 
     pub fn update(&mut self, msg: Msg) {
         match msg {
             Msg::SelectSpace(id) => {
-                if self.spaces.contains(id) && self.selected_space != Some(id) {
+                if self.stores.spaces.contains(id) && self.selected_space != Some(id) {
                     self.selected_space = Some(id);
                     self.selected_channel = None;
                     self.draft.clear();
@@ -83,13 +95,21 @@ impl State {
             Msg::SelectChannel(id) => {
                 // Le canal doit exister et appartenir à l'espace sélectionné.
                 let ok = self
+                    .stores
                     .channels
                     .get(id)
                     .is_some_and(|c| Some(c.space_id) == self.selected_space);
                 if ok && self.selected_channel != Some(id) {
                     self.selected_channel = Some(id);
-                    self.load = Load::Loading;
-                    self.effects.push(Effect::MarkRead(id));
+                    if self.stores.messages.latest_id(id).is_some() {
+                        self.load = Load::Idle;
+                        self.mark_read(id);
+                    } else if self.exhausted.contains(&id) {
+                        self.load = Load::Idle; // canal vide déjà chargé
+                    } else {
+                        self.load = Load::Loading;
+                        self.effects.push(Effect::LoadLatest(id));
+                    }
                 }
             }
             Msg::DraftChanged(s) => self.draft = s,
@@ -105,12 +125,36 @@ impl State {
             }
             Msg::Scrolled { at_top } => {
                 if let (true, Some(c), Load::Idle) = (at_top, self.selected_channel, &self.load) {
-                    self.effects.push(Effect::LoadOlder(c));
+                    if !self.exhausted.contains(&c) {
+                        self.load = Load::LoadingOlder;
+                        self.effects.push(Effect::LoadOlder(c));
+                    }
                 }
             }
-            Msg::Loaded => {
-                self.load = Load::Idle;
-                self.error = None;
+            Msg::Tick => {
+                if let Some(c) = self.selected_channel {
+                    if self.stores.unread.is_unread(c) {
+                        self.mark_read(c);
+                    }
+                }
+            }
+            Msg::Sent => {}
+            Msg::SendFailed { content, error } => {
+                // Rend le texte à l'utilisateur pour qu'il puisse renvoyer.
+                if self.draft.is_empty() {
+                    self.draft = content;
+                }
+                self.error = Some(error);
+            }
+            Msg::PageLoaded { channel, count } => {
+                if count < PAGE_SIZE as usize {
+                    self.exhausted.insert(channel);
+                }
+                if self.selected_channel == Some(channel) {
+                    self.load = Load::Idle;
+                    self.error = None;
+                    self.mark_read(channel);
+                }
             }
             Msg::Failed(e) => {
                 self.load = Load::Idle;
@@ -120,8 +164,17 @@ impl State {
         }
     }
 
+    /// File un accusé de lecture et efface le compteur localement (optimiste ;
+    /// le serveur confirme par `channel_ack`/`channel_unread_count`).
+    fn mark_read(&mut self, channel: Snowflake) {
+        if self.stores.messages.latest_id(channel).is_some() {
+            self.stores.unread.clear_channel(channel);
+            self.effects.push(Effect::MarkRead(channel));
+        }
+    }
+
     /// Nom affiché pour l'auteur : le serveur n'envoie que `userId` dans
-    /// `Message` ; seul l'utilisateur connecté est résolu en M1.3.
+    /// `Message` ; seul l'utilisateur connecté est résolu pour l'instant.
     pub fn author_label(&self, user_id: Snowflake) -> String {
         match &self.me {
             Some(a) if a.user.id.parse::<Snowflake>().ok() == Some(user_id) => {
@@ -141,41 +194,42 @@ mod tests {
     fn sf(n: u64) -> Snowflake {
         Snowflake::parse(&n.to_string()).unwrap()
     }
+    fn msg(id: u64, ch: u64) -> Message {
+        Message {
+            id: sf(id),
+            channel_id: sf(ch),
+            user_id: sf(7),
+            content: Some("hi".into()),
+            created_at: 0,
+            edited_at: None,
+        }
+    }
+    fn chan(id: u64, space: u64) -> Channel {
+        Channel {
+            id: sf(id),
+            space_id: sf(space),
+            name: "c".into(),
+            kind: ChannelKind::Text,
+            position: 0,
+            permissions: 0,
+        }
+    }
 
+    /// Espaces 1 et 2 ; canal 10 (espace 1, un message), 20 (espace 2), 11 (espace 1, jamais chargé).
     fn state() -> State {
-        let (sp, ch, ms) = (SpaceStore::new(), ChannelStore::new(), MessageStore::new());
+        let st = Stores::new();
         for id in [1, 2] {
-            sp.upsert(Space {
+            st.spaces.upsert(Space {
                 id: sf(id),
                 name: format!("s{id}"),
                 owner_id: sf(9),
                 created_at: 0,
             });
         }
-        ch.upsert(Channel {
-            id: sf(10),
-            space_id: sf(1),
-            name: "a".into(),
-            kind: ChannelKind::Text,
-            position: 0,
-            permissions: 0,
-        });
-        ch.upsert(Channel {
-            id: sf(20),
-            space_id: sf(2),
-            name: "b".into(),
-            kind: ChannelKind::Text,
-            position: 0,
-            permissions: 0,
-        });
-        ms.upsert(Message {
-            id: sf(100),
-            channel_id: sf(10),
-            user_id: sf(7),
-            content: Some("hi".into()),
-            created_at: 0,
-            edited_at: None,
-        });
+        st.channels.upsert(chan(10, 1));
+        st.channels.upsert(chan(11, 1));
+        st.channels.upsert(chan(20, 2));
+        st.messages.upsert(msg(100, 10));
         let user: User =
             serde_json::from_str(r#"{"id":"7","username":"moi","status":"online"}"#).unwrap();
         let me = Auth {
@@ -183,20 +237,54 @@ mod tests {
             user,
             instance: Origin::new("https://x.org").unwrap(),
         };
-        State::new(sp, ch, ms, Some(me))
+        State::new(st, Some(me))
+    }
+    fn open(s: &mut State, space: u64, ch: u64) {
+        s.update(Msg::SelectSpace(sf(space)));
+        s.update(Msg::SelectChannel(sf(ch)));
     }
 
     #[test]
-    fn select_space_then_channel_queues_mark_read() {
+    fn select_loaded_channel_marks_read_without_loading() {
         let mut s = state();
         s.update(Msg::SelectChannel(sf(10))); // espace non choisi : ignoré
         assert_eq!(s.selected_channel, None);
-        s.update(Msg::SelectSpace(sf(1)));
-        s.update(Msg::SelectChannel(sf(10)));
-        assert_eq!(s.selected_channel, Some(sf(10)));
-        assert_eq!(s.load, Load::Loading);
+        s.stores.unread.merge([(sf(10), 3)]);
+        open(&mut s, 1, 10);
+        assert_eq!((s.selected_channel, &s.load), (Some(sf(10)), &Load::Idle));
         assert_eq!(s.effects, [Effect::MarkRead(sf(10))]);
-        s.update(Msg::Loaded);
+        assert!(!s.stores.unread.is_unread(sf(10))); // optimiste
+    }
+
+    #[test]
+    fn select_unloaded_channel_loads_latest_then_marks_read() {
+        let mut s = state();
+        open(&mut s, 1, 11);
+        assert_eq!(s.load, Load::Loading);
+        assert_eq!(s.effects, [Effect::LoadLatest(sf(11))]);
+        s.effects.clear();
+        s.stores.messages.upsert(msg(300, 11)); // l'exécuteur a inséré la page
+        s.update(Msg::PageLoaded {
+            channel: sf(11),
+            count: 1,
+        });
+        assert_eq!(s.load, Load::Idle);
+        assert_eq!(s.effects, [Effect::MarkRead(sf(11))]);
+        assert!(s.exhausted.contains(&sf(11))); // 1 < PAGE_SIZE : historique complet
+    }
+
+    #[test]
+    fn empty_channel_is_not_reloaded_once_exhausted() {
+        let mut s = state();
+        open(&mut s, 1, 11);
+        s.update(Msg::PageLoaded {
+            channel: sf(11),
+            count: 0,
+        });
+        s.update(Msg::SelectChannel(sf(10)));
+        s.effects.clear();
+        s.update(Msg::SelectChannel(sf(11)));
+        assert!(s.effects.is_empty());
         assert_eq!(s.load, Load::Idle);
     }
 
@@ -213,8 +301,7 @@ mod tests {
     #[test]
     fn changing_space_resets_channel_and_draft() {
         let mut s = state();
-        s.update(Msg::SelectSpace(sf(1)));
-        s.update(Msg::SelectChannel(sf(10)));
+        open(&mut s, 1, 10);
         s.update(Msg::DraftChanged("x".into()));
         s.update(Msg::SelectSpace(sf(2)));
         assert_eq!((s.selected_channel, s.draft.as_str()), (None, ""));
@@ -226,8 +313,7 @@ mod tests {
         s.update(Msg::DraftChanged("  yo ".into()));
         s.update(Msg::Send); // aucun canal : rien
         assert_eq!(s.draft, "  yo ");
-        s.update(Msg::SelectSpace(sf(1)));
-        s.update(Msg::SelectChannel(sf(10)));
+        open(&mut s, 1, 10);
         s.update(Msg::DraftChanged("  yo ".into())); // le changement d'espace a vidé le brouillon
         s.effects.clear();
         s.update(Msg::Send);
@@ -245,27 +331,86 @@ mod tests {
     }
 
     #[test]
-    fn scrolled_to_top_only_when_idle() {
+    fn send_failure_restores_draft_and_shows_error() {
         let mut s = state();
-        s.update(Msg::Scrolled { at_top: true });
+        s.update(Msg::SendFailed {
+            content: "yo".into(),
+            error: "429".into(),
+        });
+        assert_eq!((s.draft.as_str(), s.error.as_deref()), ("yo", Some("429")));
+        s.update(Msg::DraftChanged("autre".into()));
+        s.update(Msg::SendFailed {
+            content: "yo2".into(),
+            error: "x".into(),
+        });
+        assert_eq!(s.draft, "autre"); // ne pas écraser une nouvelle saisie
+    }
+
+    #[test]
+    fn scroll_top_loads_older_once_until_page_arrives() {
+        let mut s = state();
+        s.update(Msg::Scrolled { at_top: true }); // aucun canal
         assert!(s.effects.is_empty());
-        s.update(Msg::SelectSpace(sf(1)));
-        s.update(Msg::SelectChannel(sf(10)));
+        open(&mut s, 1, 10);
         s.effects.clear();
-        s.update(Msg::Scrolled { at_top: true }); // encore Loading
+        s.update(Msg::Scrolled { at_top: false });
         assert!(s.effects.is_empty());
-        s.update(Msg::Loaded);
-        s.update(Msg::Scrolled { at_top: false }); // milieu de liste : rien
-        assert!(s.effects.is_empty());
+        s.update(Msg::Scrolled { at_top: true });
+        assert_eq!(
+            (s.effects.clone(), &s.load),
+            (vec![Effect::LoadOlder(sf(10))], &Load::LoadingOlder)
+        );
+        s.update(Msg::Scrolled { at_top: true }); // déjà en cours : pas de doublon
+        assert_eq!(s.effects.len(), 1);
+        s.update(Msg::PageLoaded {
+            channel: sf(10),
+            count: PAGE_SIZE as usize,
+        });
+        assert_eq!(s.load, Load::Idle);
+        assert!(!s.exhausted.contains(&sf(10)));
+        s.effects.clear();
         s.update(Msg::Scrolled { at_top: true });
         assert_eq!(s.effects, [Effect::LoadOlder(sf(10))]);
+        s.update(Msg::PageLoaded {
+            channel: sf(10),
+            count: 3,
+        }); // page courte : fin d'historique
+        s.effects.clear();
+        s.update(Msg::Scrolled { at_top: true });
+        assert!(s.effects.is_empty());
+    }
+
+    #[test]
+    fn tick_acks_new_messages_in_open_channel_only() {
+        let mut s = state();
+        open(&mut s, 1, 10);
+        s.effects.clear();
+        s.update(Msg::Tick);
+        assert!(s.effects.is_empty());
+        s.stores.unread.merge([(sf(10), 1), (sf(11), 4)]);
+        s.update(Msg::Tick);
+        assert_eq!(s.effects, [Effect::MarkRead(sf(10))]);
+        assert!(s.stores.unread.is_unread(sf(11))); // canal non ouvert : reste non lu
+        s.update(Msg::Tick); // plus de non-lu : pas de nouvel accusé
+        assert_eq!(s.effects.len(), 1);
+    }
+
+    #[test]
+    fn page_for_other_channel_does_not_touch_load_state() {
+        let mut s = state();
+        open(&mut s, 1, 10);
+        s.update(Msg::Scrolled { at_top: true });
+        s.update(Msg::PageLoaded {
+            channel: sf(20),
+            count: 50,
+        });
+        assert_eq!(s.load, Load::LoadingOlder);
     }
 
     #[test]
     fn error_set_and_dismissed() {
         let mut s = state();
-        s.update(Msg::SelectSpace(sf(1)));
-        s.update(Msg::SelectChannel(sf(10)));
+        open(&mut s, 1, 11);
         s.update(Msg::Failed("boom".into()));
         assert_eq!((s.error.as_deref(), &s.load), (Some("boom"), &Load::Idle));
         s.update(Msg::DismissError);

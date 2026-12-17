@@ -76,6 +76,18 @@ impl MessageStore {
         v
     }
 
+    /// Plus petit id du canal (curseur `before` de la pagination arrière).
+    pub fn oldest_id(&self, channel_id: Snowflake) -> Option<Snowflake> {
+        let g = self.0.read().unwrap();
+        g.by_channel.get(&channel_id)?.iter().min().copied()
+    }
+
+    /// Plus grand id du canal (cible du `channel_ack`).
+    pub fn latest_id(&self, channel_id: Snowflake) -> Option<Snowflake> {
+        let g = self.0.read().unwrap();
+        g.by_channel.get(&channel_id)?.iter().max().copied()
+    }
+
     pub fn clear(&self) {
         *self.0.write().unwrap() = Inner::default();
     }
@@ -140,5 +152,10 @@ mod tests {
         s.remove(sf(10));
         assert_eq!(s.list_by_channel(sf(1)).len(), 1);
         assert!(s.list_by_channel(sf(3)).is_empty());
+        assert_eq!(
+            (s.oldest_id(sf(1)), s.latest_id(sf(1))),
+            (Some(sf(9)), Some(sf(9)))
+        );
+        assert_eq!(s.latest_id(sf(3)), None);
     }
 }

@@ -1,10 +1,12 @@
 pub mod auth;
+pub mod chat;
 pub mod error;
 pub mod secret;
 pub mod snowflake;
 pub mod user;
 pub mod ws;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
+pub use chat::{ChannelWire, CreateMessageRequest, MessageWithUser, ReadState, SpaceWire};
 pub use error::{ApiErrorBody, ErrorCode};
 pub use secret::Secret;
 pub use snowflake::Snowflake;

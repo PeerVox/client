@@ -10,7 +10,5 @@ name = "bs_core"
 [dependencies]
 url.workspace = true
 thiserror.workspace = true
-bs-protocol = { path = "../protocol", package = "backspace-protocol" }
-
-[dev-dependencies]
 serde_json.workspace = true
+bs-protocol = { path = "../protocol", package = "backspace-protocol" }

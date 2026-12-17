@@ -351,6 +351,7 @@ dependencies = [
  "backspace-protocol",
  "backspace-secrets",
  "backspace-transport",
+ "backspace-ui",
  "clap",
  "serde_json",
  "tokio",
@@ -358,6 +359,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "wiremock",
 ]
 
 [[package]]
@@ -416,6 +418,7 @@ dependencies = [
  "backspace-protocol",
  "iced",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -1691,6 +1694,7 @@ dependencies = [
  "iced_core",
  "log",
  "rustc-hash 2.1.5",
+ "tokio",
  "wasm-bindgen-futures",
  "wasmtimer",
 ]

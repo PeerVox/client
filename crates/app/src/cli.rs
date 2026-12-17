@@ -33,6 +33,11 @@ pub enum Commands {
         #[arg(long)]
         stay: bool,
     },
+    /// Ouvre l'interface graphique (espaces, canaux, messages).
+    Chat {
+        #[arg(long)]
+        instance: String,
+    },
     Logout {
         #[arg(long)]
         instance: String,
@@ -87,5 +92,11 @@ mod tests {
             "secret"
         ])
         .is_err())
+    }
+    #[test]
+    fn parses_chat() {
+        assert!(
+            Cli::try_parse_from(["backspace", "chat", "--instance", "https://example.com"]).is_ok()
+        )
     }
 }
