@@ -1,4 +1,5 @@
 //! Alimentation des stores depuis `ready` et les événements WS.
+use crate::dm_call::{CallState, DmCall, DmCallStore};
 use crate::{
     Channel, ChannelKind, ChannelStore, Message, MessageStore, Space, SpaceStore, UnreadStore,
     VoiceStore,
@@ -17,6 +18,7 @@ pub struct Stores {
     pub messages: MessageStore,
     pub unread: UnreadStore,
     pub voice: VoiceStore,
+    pub dm_calls: DmCallStore,
 }
 
 fn sf(s: &str) -> Option<Snowflake> {
@@ -100,6 +102,7 @@ impl Stores {
             .unwrap_or_default();
         self.unread.replace(counts(&unread));
         self.ingest_ready_voice(ready);
+        self.ingest_ready_calls(ready);
         skipped
     }
 
@@ -110,6 +113,40 @@ impl Stores {
             &serde_json::from_value(get("voiceUserStates")).unwrap_or_default(),
             &serde_json::from_value(get("spaceVoiceStates")).unwrap_or_default(),
         );
+    }
+
+    /// `ready.activeCalls` : les appels en cours remplacent l'état local.
+    fn ingest_ready_calls(&self, ready: &Ready) {
+        self.dm_calls.clear();
+        let me = sf(&ready.user.id);
+        let Some(arr) = ready.extra.get("activeCalls").and_then(|v| v.as_array()) else {
+            return;
+        };
+        for c in arr {
+            let text = |k: &str| c.get(k).and_then(|v| v.as_str()).map(str::to_owned);
+            let (dm_id, federated_id) = (
+                text("dmChannelId").and_then(|d| sf(&d)),
+                text("federatedCallId"),
+            );
+            let Some(caller_id) = text("callerId").and_then(|d| sf(&d)) else {
+                continue;
+            };
+            if dm_id.is_none() && federated_id.is_none() {
+                continue;
+            }
+            self.dm_calls.upsert(DmCall {
+                dm_id,
+                federated_id,
+                caller_id,
+                caller_name: String::new(),
+                state: if text("state").as_deref() == Some("active") {
+                    CallState::Active
+                } else {
+                    CallState::Ringing
+                },
+                outgoing: Some(caller_id) == me,
+            });
+        }
     }
 
     /// Applique un événement ; `true` si un store a changé.
@@ -211,6 +248,69 @@ impl Stores {
                 (Some(u), Some(c)) => self.voice.leave(u, c),
                 _ => false,
             },
+            ServerEvent::DmCallIncoming {
+                dm_channel_id,
+                federated_call_id,
+                caller_id,
+                caller_name,
+                ..
+            } => match sf(caller_id) {
+                Some(caller_id) => {
+                    let dm_id = dm_channel_id.as_deref().and_then(sf);
+                    if dm_id.is_none() && federated_call_id.is_none() {
+                        return false;
+                    }
+                    self.dm_calls.upsert(DmCall {
+                        dm_id,
+                        federated_id: federated_call_id.clone(),
+                        caller_id,
+                        caller_name: caller_name.clone(),
+                        state: CallState::Ringing,
+                        outgoing: false,
+                    });
+                    true
+                }
+                None => false,
+            },
+            ServerEvent::DmCallAccepted {
+                dm_channel_id,
+                federated_call_id,
+                ..
+            } => self.dm_calls.activate(
+                dm_channel_id.as_deref().and_then(sf),
+                federated_call_id.as_deref(),
+            ),
+            ServerEvent::DmCallRejected {
+                dm_channel_id,
+                federated_call_id,
+            }
+            | ServerEvent::DmCallEnded {
+                dm_channel_id,
+                federated_call_id,
+            } => self.dm_calls.remove(
+                dm_channel_id.as_deref().and_then(sf),
+                federated_call_id.as_deref(),
+            ),
+            ServerEvent::DmCallUndeliverable {
+                dm_channel_id,
+                federated_call_id,
+                terminal: true,
+                ..
+            } => self.dm_calls.remove(
+                dm_channel_id.as_deref().and_then(sf),
+                Some(federated_call_id),
+            ),
+            // Refus serveur d'un `dm_call_start`/`dm_call_accept` : le client abandonne l'appel.
+            ServerEvent::Error(e)
+                if e.code.as_ref().is_some_and(|c| {
+                    matches!(c.as_str(), "dm_call_in_progress" | "dm_call_not_found")
+                }) =>
+            {
+                e.dm_channel_id
+                    .as_deref()
+                    .and_then(sf)
+                    .is_some_and(|d| self.dm_calls.remove(Some(d), None))
+            }
             ServerEvent::SpaceVoiceState {
                 space_id,
                 voice_states,
@@ -428,5 +528,90 @@ mod tests {
         assert!(st.voice.get(sfn(7)).is_none());
         assert_eq!(st.voice.get(sfn(9)).unwrap().channel_id, sfn(11));
         assert_eq!(st.voice.get(sfn(8)).unwrap().channel_id, sfn(31));
+    }
+
+    #[test]
+    fn dm_call_lifecycle_from_events() {
+        let st = Stores::new();
+        assert!(st.apply_event(&ev(
+            json!({"type":"dm_call_incoming","dmChannelId":"3","callerId":"7","callerName":"alice"})
+        )));
+        let c = st.dm_calls.find(Some(sfn(3)), None).unwrap();
+        assert_eq!(
+            (c.state, c.outgoing, c.caller_name.as_str()),
+            (CallState::Ringing, false, "alice")
+        );
+        assert!(st.apply_event(&ev(json!({"type":"dm_call_accepted","dmChannelId":"3"}))));
+        assert_eq!(
+            st.dm_calls.find(Some(sfn(3)), None).unwrap().state,
+            CallState::Active
+        );
+        assert!(
+            !st.apply_event(&ev(json!({"type":"dm_call_accepted","dmChannelId":"3"}))),
+            "accept tardif : rien ne change"
+        );
+        assert!(st.apply_event(&ev(json!({"type":"dm_call_ended","dmChannelId":"3"}))));
+        assert!(st.dm_calls.list().is_empty());
+        assert!(!st.apply_event(&ev(json!({"type":"dm_call_ended","dmChannelId":"3"}))));
+    }
+
+    #[test]
+    fn dm_call_rejected_and_federated_calls() {
+        let st = Stores::new();
+        st.apply_event(&ev(json!({"type":"dm_call_incoming","dmChannelId":null,"federatedCallId":"f1","callerId":"7","callerName":"a"})));
+        assert!(st.dm_calls.find(None, Some("f1")).is_some());
+        assert!(st.apply_event(&ev(
+            json!({"type":"dm_call_rejected","dmChannelId":null,"federatedCallId":"f1"})
+        )));
+        assert!(st.dm_calls.list().is_empty());
+        // Sans aucun identifiant exploitable : ignoré.
+        assert!(!st.apply_event(&ev(
+            json!({"type":"dm_call_incoming","dmChannelId":null,"callerId":"7","callerName":"a"})
+        )));
+    }
+
+    #[test]
+    fn dm_call_undeliverable_terminal_only_and_refusals_clear_outgoing() {
+        let st = Stores::new();
+        st.dm_calls.upsert(DmCall {
+            dm_id: None,
+            federated_id: Some("f1".into()),
+            caller_id: sfn(7),
+            caller_name: String::new(),
+            state: CallState::Ringing,
+            outgoing: true,
+        });
+        let undeliv = |terminal: bool| {
+            ev(
+                json!({"type":"dm_call_undeliverable","dmChannelId":null,"federatedCallId":"f1","terminal":terminal,"phase":"start","failures":[]}),
+            )
+        };
+        assert!(!st.apply_event(&undeliv(false)));
+        assert!(st.apply_event(&undeliv(true)));
+        st.dm_calls.begin_outgoing(sfn(3), sfn(1), "moi");
+        assert!(st.apply_event(&ev(
+            json!({"type":"error","message":"x","code":"dm_call_in_progress","dmChannelId":"3"})
+        )));
+        assert!(st.dm_calls.list().is_empty());
+        // Autre erreur : l'appel reste.
+        st.dm_calls.begin_outgoing(sfn(3), sfn(1), "moi");
+        assert!(!st.apply_event(&ev(
+            json!({"type":"error","message":"x","code":"forbidden","dmChannelId":"3"})
+        )));
+        assert_eq!(st.dm_calls.list().len(), 1);
+    }
+
+    #[test]
+    fn ready_active_calls_replace_state() {
+        let st = Stores::new();
+        st.dm_calls.begin_outgoing(sfn(99), sfn(1), "x");
+        st.ingest_ready(&ready(json!({"activeCalls":[
+            {"dmChannelId":"3","callerId":"7","participants":["7"],"startedAt":1,"state":"active"},
+            {"dmChannelId":null,"federatedCallId":"f1","callerId":"8","participants":[],"startedAt":2,"state":"ringing"},
+            {"dmChannelId":null,"callerId":"8","participants":[],"startedAt":2,"state":"ringing"}]})));
+        assert_eq!(st.dm_calls.list().len(), 2);
+        let c = st.dm_calls.find(Some(sfn(3)), None).unwrap();
+        assert_eq!((c.state, c.outgoing), (CallState::Active, true)); // l'utilisateur du ready a l'id 7
+        assert!(!st.dm_calls.find(None, Some("f1")).unwrap().outgoing);
     }
 }

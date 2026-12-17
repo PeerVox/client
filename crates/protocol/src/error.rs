@@ -33,6 +33,8 @@ impl ErrorCode {
     pub const VOICE_CONNECT_FORBIDDEN: &'static str = "voice_connect_forbidden";
     pub const NOT_DM_MEMBER: &'static str = "not_dm_member";
     pub const CHANNEL_NOT_FOUND: &'static str = "channel_not_found";
+    pub const DM_CALL_IN_PROGRESS: &'static str = "dm_call_in_progress";
+    pub const DM_CALL_NOT_FOUND: &'static str = "dm_call_not_found";
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -66,6 +68,8 @@ impl ErrorCode {
             Self::VOICE_CONNECT_FORBIDDEN,
             Self::NOT_DM_MEMBER,
             Self::CHANNEL_NOT_FOUND,
+            Self::DM_CALL_IN_PROGRESS,
+            Self::DM_CALL_NOT_FOUND,
         ]
         .contains(&self.0.as_str())
     }
@@ -126,6 +130,8 @@ mod tests {
             "voice_connect_forbidden",
             "not_dm_member",
             "channel_not_found",
+            "dm_call_in_progress",
+            "dm_call_not_found",
         ] {
             assert!(ErrorCode(c.into()).is_known(), "{c}");
         }

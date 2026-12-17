@@ -38,5 +38,6 @@ pub use secret::Secret;
 pub use snowflake::Snowflake;
 pub use user::{ReplicatedInstance, User};
 pub use ws::{
-    ClientEvent, ClientKind, Ready, ServerEvent, SpaceVoiceFlags, VoiceAction, VoiceFlags, WsError,
+    CallFailure, ClientEvent, ClientKind, FederatedIdentity, Ready, ServerEvent, SpaceVoiceFlags,
+    VoiceAction, VoiceFlags, WsError,
 };

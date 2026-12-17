@@ -79,6 +79,51 @@ pub enum ClientEvent {
     VoiceDisconnect {
         user_id: String,
     },
+    /// `dm_call_start` (types.ts:712) : appel d'un DM (WS uniquement, aucune route REST).
+    #[serde(rename_all = "camelCase")]
+    DmCallStart {
+        dm_channel_id: String,
+    },
+    /// `dm_call_accept` (types.ts:713) : `dmChannelId` toujours émis (`null` si appel fédéré sans DM local).
+    #[serde(rename_all = "camelCase")]
+    DmCallAccept {
+        dm_channel_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        federated_call_id: Option<String>,
+    },
+    /// `dm_call_reject` (types.ts:714).
+    #[serde(rename_all = "camelCase")]
+    DmCallReject {
+        dm_channel_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        federated_call_id: Option<String>,
+    },
+    /// `dm_call_end` (types.ts:715).
+    #[serde(rename_all = "camelCase")]
+    DmCallEnd {
+        dm_channel_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        federated_call_id: Option<String>,
+    },
+}
+/// Identité fédérée (`FederatedIdentity`, types.ts:676).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FederatedIdentity {
+    pub home_user_id: String,
+    pub home_instance: String,
+}
+/// Échec de relais d'appel (`DmCallUndeliverableFailure`, types.ts:686).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallFailure {
+    pub reason: String,
+    #[serde(default)]
+    pub peer_origin: Option<String>,
+    #[serde(default)]
+    pub peer_label: Option<String>,
+    #[serde(default)]
+    pub affected_user_ids: Vec<String>,
 }
 /// Indicateurs d'un participant vocal (`voice_status_update`, `ready.voiceUserStates`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -213,6 +258,40 @@ pub enum ServerEvent {
         channel_id: String,
         reason: Option<String>,
     },
+    /// `dm_call_incoming` (types.ts:760). Le jeton LiveKit éventuel (appels fédérés) est un secret.
+    DmCallIncoming {
+        dm_channel_id: Option<String>,
+        federated_call_id: Option<String>,
+        caller_id: String,
+        caller_name: String,
+        call_origin: Option<String>,
+        livekit_url: Option<String>,
+        livekit_token: Option<Secret<String>>,
+    },
+    /// `dm_call_accepted` (types.ts:764) : émis à chaque accept, retardataires inclus.
+    DmCallAccepted {
+        dm_channel_id: Option<String>,
+        federated_call_id: Option<String>,
+        answered_by: Option<FederatedIdentity>,
+    },
+    /// `dm_call_rejected` (types.ts:767).
+    DmCallRejected {
+        dm_channel_id: Option<String>,
+        federated_call_id: Option<String>,
+    },
+    /// `dm_call_ended` (types.ts:768).
+    DmCallEnded {
+        dm_channel_id: Option<String>,
+        federated_call_id: Option<String>,
+    },
+    /// `dm_call_undeliverable` (types.ts:769) : `terminal` = l'état local doit être détruit.
+    DmCallUndeliverable {
+        dm_channel_id: Option<String>,
+        federated_call_id: String,
+        terminal: bool,
+        phase: String,
+        failures: Vec<CallFailure>,
+    },
     /// `space_voice_state` (types.ts:771) : instantané de la voix d'un espace.
     SpaceVoiceState {
         space_id: String,
@@ -301,6 +380,35 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 user_id: field(&v, "userId")?,
                 channel_id: field(&v, "channelId")?,
                 reason: opt(&v, "reason"),
+            }),
+            "dm_call_incoming" => Ok(Self::DmCallIncoming {
+                dm_channel_id: opt(&v, "dmChannelId"),
+                federated_call_id: opt(&v, "federatedCallId"),
+                caller_id: field(&v, "callerId")?,
+                caller_name: field(&v, "callerName")?,
+                call_origin: opt(&v, "callOrigin"),
+                livekit_url: opt(&v, "livekitUrl"),
+                livekit_token: opt::<String>(&v, "livekitToken").map(Secret::new),
+            }),
+            "dm_call_accepted" => Ok(Self::DmCallAccepted {
+                dm_channel_id: opt(&v, "dmChannelId"),
+                federated_call_id: opt(&v, "federatedCallId"),
+                answered_by: opt(&v, "answeredBy"),
+            }),
+            "dm_call_rejected" => Ok(Self::DmCallRejected {
+                dm_channel_id: opt(&v, "dmChannelId"),
+                federated_call_id: opt(&v, "federatedCallId"),
+            }),
+            "dm_call_ended" => Ok(Self::DmCallEnded {
+                dm_channel_id: opt(&v, "dmChannelId"),
+                federated_call_id: opt(&v, "federatedCallId"),
+            }),
+            "dm_call_undeliverable" => Ok(Self::DmCallUndeliverable {
+                dm_channel_id: opt(&v, "dmChannelId"),
+                federated_call_id: field(&v, "federatedCallId")?,
+                terminal: field(&v, "terminal")?,
+                phase: field(&v, "phase")?,
+                failures: field(&v, "failures")?,
             }),
             "space_voice_state" => Ok(Self::SpaceVoiceState {
                 space_id: field(&v, "spaceId")?,
@@ -562,6 +670,78 @@ mod tests {
             ev(r#"{"type":"space_voice_state","spaceId":"1","voiceStates":{"5":["7"]},"voiceChannelElapsedSeconds":{},"voiceUserStates":{"7":{"isMuted":true,"isDeafened":false,"isCameraOn":false,"isScreenSharing":false}},"spaceVoiceStates":{"1:7":{"spaceMuted":true,"spaceDeafened":false,"permissionMuted":false}}}"#),
             ServerEvent::SpaceVoiceState { voice_states, user_states, space_flags, .. }
                 if voice_states["5"] == ["7"] && user_states["7"].is_muted && space_flags["1:7"].space_muted
+        ));
+    }
+
+    #[test]
+    fn dm_call_client_event_shapes() {
+        let j = |e| serde_json::to_string(&e).unwrap();
+        assert_eq!(
+            j(ClientEvent::DmCallStart {
+                dm_channel_id: "3".into()
+            }),
+            r#"{"type":"dm_call_start","dmChannelId":"3"}"#
+        );
+        assert_eq!(
+            j(ClientEvent::DmCallAccept {
+                dm_channel_id: Some("3".into()),
+                federated_call_id: None
+            }),
+            r#"{"type":"dm_call_accept","dmChannelId":"3"}"#
+        );
+        assert_eq!(
+            j(ClientEvent::DmCallReject {
+                dm_channel_id: None,
+                federated_call_id: Some("f1".into())
+            }),
+            r#"{"type":"dm_call_reject","dmChannelId":null,"federatedCallId":"f1"}"#
+        );
+        assert_eq!(
+            j(ClientEvent::DmCallEnd {
+                dm_channel_id: Some("3".into()),
+                federated_call_id: None
+            }),
+            r#"{"type":"dm_call_end","dmChannelId":"3"}"#
+        );
+    }
+    #[test]
+    fn dm_call_server_events_parse() {
+        let e = ev(
+            r#"{"type":"dm_call_incoming","dmChannelId":"3","callerId":"7","callerName":"alice","livekitToken":"jwt.secret","livekitUrl":"wss://lk"}"#,
+        );
+        assert!(
+            matches!(&e, ServerEvent::DmCallIncoming { dm_channel_id: Some(d), caller_name, livekit_url: Some(_), .. } if d == "3" && caller_name == "alice")
+        );
+        assert!(
+            !format!("{e:?}").contains("jwt.secret"),
+            "jeton masqué dans Debug"
+        );
+        assert!(matches!(
+            ev(r#"{"type":"dm_call_incoming","dmChannelId":null,"federatedCallId":"f1","callerId":"7","callerName":"a"}"#),
+            ServerEvent::DmCallIncoming { dm_channel_id: None, federated_call_id: Some(f), livekit_token: None, .. } if f == "f1"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"dm_call_accepted","dmChannelId":"3","answeredBy":{"homeUserId":"u","homeInstance":"h.example"}}"#),
+            ServerEvent::DmCallAccepted { answered_by: Some(a), .. } if a.home_instance == "h.example"
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"dm_call_accepted","dmChannelId":"3"}"#),
+            ServerEvent::DmCallAccepted {
+                answered_by: None,
+                ..
+            }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"dm_call_rejected","dmChannelId":"3"}"#),
+            ServerEvent::DmCallRejected { .. }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"dm_call_ended","dmChannelId":"3"}"#),
+            ServerEvent::DmCallEnded { .. }
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"dm_call_undeliverable","dmChannelId":null,"federatedCallId":"f1","terminal":true,"phase":"start","failures":[{"reason":"peer_rejected","peerOrigin":"https://p","affectedUserIds":["9"]}]}"#),
+            ServerEvent::DmCallUndeliverable { terminal: true, failures, .. } if failures[0].reason == "peer_rejected" && failures[0].affected_user_ids == ["9"]
         ));
     }
 }
