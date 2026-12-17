@@ -1,6 +1,6 @@
 //! Port vers le réseau : `ui` ne dépend pas de `transport` (ADR-0002).
 use crate::{Auth, DmChannel, Message, Stores};
-use bs_protocol::{Secret, Snowflake};
+use bs_protocol::{ChosenStatus, ClientEvent, Secret, Snowflake};
 use std::{future::Future, pin::Pin, sync::Arc};
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -35,6 +35,14 @@ pub trait Backend: Send + Sync + 'static {
     ) -> BoxFut<Result<Vec<Message>, String>>;
     /// `POST /api/dm {userId}` : ouvre (ou rouvre) le DM 1-to-1 avec un utilisateur local.
     fn open_dm(&self, user: Snowflake) -> BoxFut<Result<DmChannel, String>>;
+    /// `PATCH /api/users/@me {status}` : statut choisi (online, idle, dnd).
+    fn set_status(&self, status: ChosenStatus) -> BoxFut<Result<(), String>>;
+    /// Envoie un événement client WS (`voice_join`, `voice_leave`, `voice_status`…). Échoue si
+    /// la connexion est coupée ou saturée : un événement perdu n'est pas rejoué.
+    fn send_event(&self, event: ClientEvent) -> Result<(), String>;
+    /// Un moteur audio/vidéo est disponible. Sans lui, rejoindre un salon vocal annoncerait une
+    /// présence que personne n'entend : l'UI ne le propose pas.
+    fn media_available(&self) -> bool;
     /// `channel_ack` WS, au mieux (non bloquant, perdu si hors ligne).
     fn ack(&self, channel: Snowflake, message: Snowflake);
 }

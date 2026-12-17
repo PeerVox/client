@@ -4,7 +4,7 @@ use crate::{
     time::format_ms,
 };
 use bs_core::{Backend, Connector, Credentials, Session, Stores};
-use bs_protocol::{Secret, Snowflake};
+use bs_protocol::{ChosenStatus, Secret, Snowflake, UserStatus};
 use iced::{
     widget::{button, column, container, row, scrollable, text, text_input, Column},
     Element, Length, Task,
@@ -66,6 +66,7 @@ impl App {
         self.state = State::new(s.stores, Some(s.auth));
         self.state.auth.instance = instance;
         self.state.auth.username = username;
+        self.state.media_available = s.backend.media_available();
         self.backend = Some(s.backend);
         self.shutdown = Some(s.shutdown);
         self.state.open_first();
@@ -250,7 +251,28 @@ pub async fn execute(effect: Effect, stores: Stores, backend: Arc<dyn Backend>) 
             }
             Msg::Sent
         }
+        Effect::SetStatus { me, status } => match backend.set_status(status).await {
+            Ok(()) => {
+                // Le serveur ne renvoie pas forcément `presence_update` à l'émetteur.
+                stores.presence.set(me, status.into());
+                Msg::Done
+            }
+            Err(e) => Msg::Failed(e),
+        },
+        Effect::JoinVoice(ch) => match bs_core::join_event(&stores.channels, ch) {
+            Ok(ev) => signal(&backend, ev),
+            Err(e) => Msg::Failed(format!("{e:?}")),
+        },
+        Effect::LeaveVoice => signal(&backend, bs_core::leave_event()),
+        Effect::VoiceStatus(f) => signal(&backend, bs_core::status_event(f)),
         Effect::Authenticate(_) => Msg::Failed("authentification non exécutable ici".into()),
+    }
+}
+
+fn signal(backend: &Arc<dyn Backend>, ev: bs_protocol::ClientEvent) -> Msg {
+    match backend.send_event(ev) {
+        Ok(()) => Msg::Done,
+        Err(e) => Msg::Failed(e),
     }
 }
 
@@ -387,6 +409,23 @@ fn sidebar(state: &State) -> Element<'_, Msg> {
             .spacing(4),
         );
     }
+    if state.me.is_some() {
+        let me = state.my_status();
+        let mut st = row![].spacing(2);
+        for (label, chosen) in [
+            ("En ligne", ChosenStatus::Online),
+            ("Absent", ChosenStatus::Idle),
+            ("NPD", ChosenStatus::Dnd),
+        ] {
+            let current = me == UserStatus::from(chosen);
+            st = st.push(
+                button(text(format!("{}{label}", if current { "▸ " } else { "" })).size(11))
+                    .padding(3)
+                    .on_press(Msg::SetStatus(chosen)),
+            );
+        }
+        sidebar = sidebar.push(st);
+    }
     let dm_unread = state
         .stores
         .dms
@@ -455,15 +494,22 @@ fn sidebar(state: &State) -> Element<'_, Msg> {
                     .filter(|n| !n.is_empty())
                     .unwrap_or(f.username);
                 sidebar = sidebar.push(
-                    button(text(name))
-                        .width(Length::Fill)
-                        .on_press(Msg::OpenDmWith(f.id)),
+                    button(text(format!(
+                        "{}{name}",
+                        status_mark(state.stores.presence.status(f.id))
+                    )))
+                    .width(Length::Fill)
+                    .on_press(Msg::OpenDmWith(f.id)),
                 );
             }
         }
     } else if let Some(space) = state.selected_space {
         sidebar = sidebar.push(text("Canaux").size(14));
         for ch in state.stores.channels.list_by_space(space) {
+            if ch.kind == bs_core::ChannelKind::Voice {
+                sidebar = voice_channel(state, sidebar, &ch);
+                continue;
+            }
             let mark = if state.selected_channel == Some(ch.id) {
                 "▸ "
             } else {
@@ -481,6 +527,68 @@ fn sidebar(state: &State) -> Element<'_, Msg> {
         }
     }
     scrollable(sidebar).height(Length::Fill).into()
+}
+
+/// Pastille de présence ; `offline` : cercle vide.
+fn status_mark(s: UserStatus) -> &'static str {
+    match s {
+        UserStatus::Online => "● ",
+        UserStatus::Idle => "◐ ",
+        UserStatus::Dnd => "⊘ ",
+        UserStatus::Offline => "○ ",
+    }
+}
+
+/// Salon vocal : participants (états du serveur) et, si l'on y est, les commandes.
+/// Le bouton de connexion est inerte sans moteur audio (`State::join_voice` explique pourquoi).
+fn voice_channel<'a>(
+    state: &'a State,
+    mut sidebar: Column<'a, Msg>,
+    ch: &bs_core::Channel,
+) -> Column<'a, Msg> {
+    let users = state.stores.voice.channel_users(ch.id);
+    let here = state.my_voice_channel() == Some(ch.id);
+    let count = if users.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", users.len())
+    };
+    sidebar = sidebar.push(
+        button(text(format!(
+            "{}♪ {}{count}",
+            if here { "▸ " } else { "" },
+            ch.name
+        )))
+        .width(Length::Fill)
+        .on_press_maybe((!here).then_some(Msg::JoinVoice(ch.id))),
+    );
+    for u in &users {
+        let flags = match (u.deafened, u.muted) {
+            (true, _) => " (sourd)",
+            (false, true) => " (muet)",
+            _ => "",
+        };
+        sidebar =
+            sidebar.push(text(format!("    {}{flags}", state.author_label(u.user_id))).size(12));
+    }
+    if here {
+        let w = state.voice_wanted;
+        sidebar = sidebar.push(
+            row![
+                button(text(if w.is_muted { "Muet ✓" } else { "Muet" }).size(11))
+                    .padding(3)
+                    .on_press(Msg::ToggleMute),
+                button(text(if w.is_deafened { "Sourd ✓" } else { "Sourd" }).size(11))
+                    .padding(3)
+                    .on_press(Msg::ToggleDeafen),
+                button(text("Quitter").size(11))
+                    .padding(3)
+                    .on_press(Msg::LeaveVoice),
+            ]
+            .spacing(2),
+        );
+    }
+    sidebar
 }
 
 fn chat_view(state: &State) -> Element<'_, Msg> {
@@ -616,7 +724,7 @@ mod tests {
     use crate::state::{AuthField, Screen};
     use bs_core::{BoxFut, DmChannel, DmMember, Message};
     use bs_core::{Credentials, Session};
-    use bs_protocol::Secret;
+    use bs_protocol::{ChosenStatus, Secret};
     use std::sync::Mutex;
 
     fn sf(n: u64) -> Snowflake {
@@ -638,6 +746,7 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         fail: bool,
+        media: bool,
         page: Vec<Message>,
         calls: Mutex<Vec<String>>,
     }
@@ -732,6 +841,29 @@ mod tests {
                 })
             };
             Box::pin(async move { r })
+        }
+        fn set_status(&self, st: ChosenStatus) -> BoxFut<Result<(), String>> {
+            self.calls.lock().unwrap().push(format!("status {st:?}"));
+            let r = if self.fail {
+                Err("refusé".to_string())
+            } else {
+                Ok(())
+            };
+            Box::pin(async move { r })
+        }
+        fn send_event(&self, ev: bs_protocol::ClientEvent) -> Result<(), String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push(format!("event {}", serde_json::to_string(&ev).unwrap()));
+            if self.fail {
+                Err("coupée".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn media_available(&self) -> bool {
+            self.media
         }
         fn ack(&self, c: Snowflake, m: Snowflake) {
             self.calls.lock().unwrap().push(format!("ack {c} {m}"));
@@ -1177,5 +1309,151 @@ mod tests {
         s.update(Msg::ShowDms);
         s.selected_dm = None;
         let _ = view(&s); // aucune conversation choisie
+    }
+
+    // ---- Présence et voix ----
+
+    fn voice_stores() -> Stores {
+        let st = seeded_stores();
+        st.channels.upsert(bs_core::Channel {
+            id: sf(11),
+            space_id: sf(1),
+            name: "vocal".into(),
+            kind: bs_core::ChannelKind::Voice,
+            position: 1,
+            permissions: None,
+        });
+        st
+    }
+
+    #[tokio::test]
+    async fn set_status_updates_the_presence_store_only_on_success() {
+        let st = Stores::new();
+        let ok = Arc::new(Fake::default());
+        let b: Arc<dyn Backend> = ok.clone();
+        let m = execute(
+            Effect::SetStatus {
+                me: sf(7),
+                status: ChosenStatus::Dnd,
+            },
+            st.clone(),
+            b,
+        )
+        .await;
+        assert_eq!(m, Msg::Done);
+        assert_eq!(st.presence.status(sf(7)), bs_protocol::UserStatus::Dnd);
+        assert_eq!(ok.calls.lock().unwrap().as_slice(), ["status Dnd"]);
+        let ko: Arc<dyn Backend> = Arc::new(Fake {
+            fail: true,
+            ..Default::default()
+        });
+        let m = execute(
+            Effect::SetStatus {
+                me: sf(7),
+                status: ChosenStatus::Idle,
+            },
+            st.clone(),
+            ko,
+        )
+        .await;
+        assert_eq!(m, Msg::Failed("refusé".into()));
+        assert_eq!(
+            st.presence.status(sf(7)),
+            bs_protocol::UserStatus::Dnd,
+            "inchangé"
+        );
+    }
+
+    #[tokio::test]
+    async fn voice_effects_send_the_signaling_events() {
+        let st = voice_stores();
+        let fake = Arc::new(Fake::default());
+        let b: Arc<dyn Backend> = fake.clone();
+        assert_eq!(
+            execute(Effect::JoinVoice(sf(11)), st.clone(), b.clone()).await,
+            Msg::Done
+        );
+        assert_eq!(
+            execute(Effect::LeaveVoice, st.clone(), b.clone()).await,
+            Msg::Done
+        );
+        let flags = bs_protocol::VoiceFlags {
+            is_muted: true,
+            is_deafened: true,
+            ..Default::default()
+        };
+        execute(Effect::VoiceStatus(flags), st.clone(), b).await;
+        {
+            let calls = fake.calls.lock().unwrap();
+            assert_eq!(calls[0], r#"event {"type":"voice_join","channelId":"11"}"#);
+            assert_eq!(calls[1], r#"event {"type":"voice_leave"}"#);
+            assert!(
+                calls[2].contains(r#""isMuted":true"#) && calls[2].contains(r#""isDeafened":true"#)
+            );
+        }
+        // Salon texte : refusé avant tout envoi.
+        let b: Arc<dyn Backend> = fake.clone();
+        assert!(matches!(
+            execute(Effect::JoinVoice(sf(10)), st.clone(), b).await,
+            Msg::Failed(_)
+        ));
+        assert_eq!(fake.calls.lock().unwrap().len(), 3);
+        // Connexion coupée : l'échec est rapporté.
+        let ko: Arc<dyn Backend> = Arc::new(Fake {
+            fail: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            execute(Effect::LeaveVoice, st, ko).await,
+            Msg::Failed("coupée".into())
+        );
+    }
+
+    #[test]
+    fn media_capability_is_read_from_the_backend_at_install() {
+        for media in [false, true] {
+            let mut app =
+                App::signed_in(State::new(voice_stores(), None), Arc::new(Fake::default()));
+            let fake = Fake {
+                media,
+                ..Default::default()
+            };
+            app.state.media_available = false;
+            let session = Session {
+                auth: bs_core::Auth {
+                    token: Secret::new("t".into()),
+                    user: serde_json::from_str(r#"{"id":"7","username":"moi","status":"online"}"#)
+                        .unwrap(),
+                    instance: bs_core::Origin::new("https://x.org").unwrap(),
+                },
+                stores: voice_stores(),
+                backend: Arc::new(fake),
+                shutdown: Arc::new(|| {}),
+            };
+            let _ = update(&mut app, Msg::LoggedIn(SessionSlot::new(session)));
+            assert_eq!(app.state.media_available, media);
+            assert_eq!(
+                app.state.selected_channel,
+                Some(sf(10)),
+                "le salon vocal n'est pas ouvert comme texte"
+            );
+        }
+    }
+
+    #[test]
+    fn sidebar_with_voice_participants_and_presence_builds() {
+        let mut s = State::new(voice_stores(), None);
+        s.me = Some(bs_core::Auth {
+            token: Secret::new("t".into()),
+            user: serde_json::from_str(r#"{"id":"7","username":"moi","status":"online"}"#).unwrap(),
+            instance: bs_core::Origin::new("https://x.org").unwrap(),
+        });
+        s.stores.voice.join(sf(7), sf(11));
+        s.stores.voice.join(sf(8), sf(11));
+        s.stores.presence.set(sf(7), bs_protocol::UserStatus::Idle);
+        s.open_first();
+        let _ = view(&s);
+        s.update(Msg::ShowDms);
+        let _ = view(&s);
     }
 }

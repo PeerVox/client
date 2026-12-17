@@ -5,7 +5,8 @@ use bs_core::{
     DmChannel, Message, Origin, Session, Stores, PAGE_SIZE,
 };
 use bs_protocol::{
-    ClientEvent, CreateDmRequest, LoginRequest, RegisterRequest, Secret, ServerEvent, Snowflake,
+    ChosenStatus, ClientEvent, CreateDmRequest, LoginRequest, RegisterRequest, Secret, ServerEvent,
+    Snowflake,
 };
 use bs_transport::{spawn_ws, ConnState, HttpClient, WsConfig, WsMessage};
 use std::{sync::Arc, time::Duration};
@@ -115,6 +116,26 @@ impl Backend for TransportBackend {
             bs_core::dm_channel_from_wire(&w)
                 .ok_or_else(|| "conversation invalide (identifiant non numérique)".to_string())
         })
+    }
+
+    fn set_status(&self, status: ChosenStatus) -> BoxFut<Result<(), String>> {
+        let http = self.http.clone();
+        Box::pin(async move {
+            http.set_status(status)
+                .await
+                .map_err(|e| crate::i18n::describe(&e))
+        })
+    }
+
+    fn send_event(&self, event: ClientEvent) -> Result<(), String> {
+        self.out
+            .try_send(event)
+            .map_err(|_| "connexion indisponible : action non envoyée".to_string())
+    }
+
+    /// Le moteur LiveKit (`bs-media`, feature `sdk`) n'est pas branché dans ce binaire.
+    fn media_available(&self) -> bool {
+        false
     }
 
     fn ack(&self, channel: Snowflake, message: Snowflake) {
@@ -437,5 +458,46 @@ mod tests {
         let body: serde_json::Value = serde_json::from_slice(&reqs[0].body).unwrap();
         assert_eq!(body["inviteToken"], "inv");
         assert_eq!(body["username"], "alice");
+    }
+
+    #[tokio::test]
+    async fn set_status_patches_me_and_voice_events_use_the_ws_wire_format() {
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/users/@me"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id":"7","username":"moi","status":"dnd"
+            })))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let (tx, mut rx) = mpsc::channel(4);
+        let b = TransportBackend::new(HttpClient::new(&s.uri(), "t").unwrap(), tx);
+        b.set_status(ChosenStatus::Dnd).await.unwrap();
+        let req = &s.received_requests().await.unwrap()[0];
+        assert_eq!(&req.body[..], br#"{"status":"dnd"}"#);
+
+        b.send_event(bs_core::leave_event()).unwrap();
+        b.send_event(bs_core::status_event(bs_protocol::VoiceFlags {
+            is_muted: true,
+            ..Default::default()
+        }))
+        .unwrap();
+        let wire = |ev| serde_json::to_string(&ev).unwrap();
+        assert_eq!(wire(rx.recv().await.unwrap()), r#"{"type":"voice_leave"}"#);
+        let st = wire(rx.recv().await.unwrap());
+        assert!(
+            st.contains(r#""type":"voice_status""#) && st.contains(r#""isMuted":true"#),
+            "{st}"
+        );
+        assert!(!b.media_available());
+    }
+
+    #[tokio::test]
+    async fn send_event_reports_a_closed_connection() {
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        let b = TransportBackend::new(HttpClient::new("http://127.0.0.1:1", "t").unwrap(), tx);
+        assert!(b.send_event(bs_core::leave_event()).is_err());
     }
 }

@@ -1,6 +1,6 @@
 //! État de l'UI (modèle Elm) : pur, sans rendu, testable.
 use bs_core::{Auth, ChannelGate, DmChannel, JumpToMessage, Session, Stores, PAGE_SIZE};
-use bs_protocol::Snowflake;
+use bs_protocol::{ChosenStatus, Snowflake, UserStatus, VoiceFlags};
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex},
@@ -133,6 +133,15 @@ pub enum Msg {
     DmOpened(DmChannel),
     /// Bouton « messages plus anciens » (même effet que d'atteindre le haut de la liste).
     LoadMore,
+    /// Choisit son statut (en ligne, absent, ne pas déranger).
+    SetStatus(ChosenStatus),
+    /// Action réseau réussie sans suite côté état (statut, signalisation vocale).
+    Done,
+    /// Rejoint le salon vocal (signalisation `voice_join`).
+    JoinVoice(Snowflake),
+    LeaveVoice,
+    ToggleMute,
+    ToggleDeafen,
     DraftChanged(String),
     Send,
     /// Défilement de la liste ; `at_top` = haut atteint (pagination arrière).
@@ -167,6 +176,15 @@ pub enum Msg {
 /// Actions réseau demandées par l'UI ; exécutées par `app::update`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    /// `me` : identifiant à qui reporter le statut dans le store de présence.
+    SetStatus {
+        me: Snowflake,
+        status: ChosenStatus,
+    },
+    JoinVoice(Snowflake),
+    LeaveVoice,
+    /// `voice_status` avec les indicateurs souhaités.
+    VoiceStatus(VoiceFlags),
     /// Connexion ou inscription (`Connector`).
     Authenticate(AuthRequest),
     /// `POST /api/dm/:id/messages`
@@ -204,6 +222,11 @@ pub struct State {
     pub selected_dm: Option<Snowflake>,
     /// Le prochain rendu fait défiler la liste jusqu'au dernier message.
     pub scroll_to_end: bool,
+    /// Le port réseau sait faire de l'audio (`Backend::media_available`) : posé à l'installation
+    /// de la session.
+    pub media_available: bool,
+    /// Muet / sourd souhaités ; le serveur peut imposer plus (restrictions d'espace).
+    pub voice_wanted: VoiceFlags,
     pub stores: Stores,
     pub me: Option<Auth>,
     pub selected_space: Option<Snowflake>,
@@ -231,6 +254,8 @@ impl State {
             dm_mode: false,
             selected_dm: None,
             scroll_to_end: false,
+            media_available: false,
+            voice_wanted: VoiceFlags::default(),
             stores,
             me,
             selected_space: None,
@@ -328,8 +353,69 @@ impl State {
         }
     }
 
+    /// Statut effectif de l'utilisateur connecté (`offline` sans session).
+    pub fn my_status(&self) -> UserStatus {
+        self.my_id()
+            .map_or(UserStatus::Offline, |me| self.stores.presence.status(me))
+    }
+
+    /// Salon vocal où l'utilisateur est connecté selon le serveur.
+    pub fn my_voice_channel(&self) -> Option<Snowflake> {
+        Some(self.stores.voice.get(self.my_id()?)?.channel_id)
+    }
+
+    fn join_voice(&mut self, channel: Snowflake) {
+        if !self.media_available {
+            self.error = Some(
+                "Audio indisponible dans cette version : impossible de rejoindre un salon vocal"
+                    .into(),
+            );
+            return;
+        }
+        // Refus local (salon non vocal, CONNECT refusé) avant tout aller-retour réseau.
+        if let Err(e) = bs_core::join_event(&self.stores.channels, channel) {
+            self.error = Some(voice_error_text(e));
+            return;
+        }
+        self.error = None;
+        self.effects.push(Effect::JoinVoice(channel));
+    }
+
+    fn push_voice_flags(&mut self) {
+        if self.my_voice_channel().is_some() {
+            self.effects.push(Effect::VoiceStatus(self.voice_wanted));
+        }
+    }
+
     pub fn update(&mut self, msg: Msg) {
         match msg {
+            Msg::SetStatus(st) => {
+                if let (Some(me), true) = (self.my_id(), self.my_status() != UserStatus::from(st)) {
+                    self.effects.push(Effect::SetStatus { me, status: st });
+                }
+            }
+            Msg::Done => {}
+            Msg::JoinVoice(ch) => self.join_voice(ch),
+            Msg::LeaveVoice => {
+                if self.my_voice_channel().is_some() {
+                    self.effects.push(Effect::LeaveVoice);
+                }
+            }
+            Msg::ToggleMute => {
+                self.voice_wanted.is_muted = !self.voice_wanted.is_muted;
+                // Sourd implique muet côté client : rendre la parole lève aussi la surdité.
+                if !self.voice_wanted.is_muted {
+                    self.voice_wanted.is_deafened = false;
+                }
+                self.push_voice_flags();
+            }
+            Msg::ToggleDeafen => {
+                self.voice_wanted.is_deafened = !self.voice_wanted.is_deafened;
+                if self.voice_wanted.is_deafened {
+                    self.voice_wanted.is_muted = true;
+                }
+                self.push_voice_flags();
+            }
             Msg::AuthInput(field, v) => {
                 if !self.auth.busy {
                     match field {
@@ -393,11 +479,9 @@ impl State {
             }
             Msg::SelectChannel(id) => {
                 // Le canal doit exister et appartenir à l'espace sélectionné.
-                let ok = self
-                    .stores
-                    .channels
-                    .get(id)
-                    .is_some_and(|c| Some(c.space_id) == self.selected_space);
+                let ok = self.stores.channels.get(id).is_some_and(|c| {
+                    Some(c.space_id) == self.selected_space && c.kind == bs_core::ChannelKind::Text
+                });
                 if ok {
                     self.dm_mode = false;
                 }
@@ -609,6 +693,18 @@ impl State {
                     })
             })
             .unwrap_or_else(|| format!("#{user_id}"))
+    }
+}
+
+fn voice_error_text(e: bs_core::VoiceError) -> String {
+    use bs_core::VoiceError::*;
+    match e {
+        NotVoiceChannel => "Ce salon n'est pas un salon vocal".into(),
+        Missing(p) => format!("Permission manquante : {p}"),
+        TargetNotInVoice => "Cet utilisateur n'est pas en vocal".into(),
+        SelfTarget => "Action impossible sur soi-même".into(),
+        Hierarchy => "Votre rôle ne permet pas cette action".into(),
+        InvalidMoveTarget => "Salon de destination invalide".into(),
     }
 }
 
@@ -1255,5 +1351,112 @@ mod tests {
         assert_eq!(s.author_label(sf(7)), "moi");
         assert_eq!(s.author_label(sf(8)), "alice");
         assert_eq!(s.author_label(sf(1234)), "#1234");
+    }
+
+    // ---- Présence et voix ----
+
+    fn voice_channel(id: u64, space: u64) -> Channel {
+        Channel {
+            kind: ChannelKind::Voice,
+            name: "vocal".into(),
+            ..chan(id, space)
+        }
+    }
+
+    #[test]
+    fn set_status_queues_only_a_real_change() {
+        let mut s = state();
+        s.update(Msg::SetStatus(ChosenStatus::Dnd));
+        assert_eq!(
+            s.effects,
+            [Effect::SetStatus {
+                me: sf(7),
+                status: ChosenStatus::Dnd
+            }]
+        );
+        s.effects.clear();
+        s.stores.presence.set(sf(7), UserStatus::Dnd);
+        assert_eq!(s.my_status(), UserStatus::Dnd);
+        s.update(Msg::SetStatus(ChosenStatus::Dnd)); // déjà ce statut
+        assert!(s.effects.is_empty());
+        // Sans session : rien à envoyer.
+        let mut out = State::signed_out("x");
+        out.update(Msg::SetStatus(ChosenStatus::Idle));
+        assert!(out.effects.is_empty());
+    }
+
+    #[test]
+    fn joining_voice_is_refused_without_a_media_engine() {
+        let mut s = state();
+        s.stores.channels.upsert(voice_channel(12, 1));
+        s.update(Msg::JoinVoice(sf(12)));
+        assert!(s.effects.is_empty());
+        assert!(s.error.as_deref().unwrap().contains("Audio indisponible"));
+    }
+
+    #[test]
+    fn joining_voice_checks_the_channel_and_connect_permission() {
+        let mut s = state();
+        s.media_available = true;
+        s.stores.channels.upsert(voice_channel(12, 1));
+        s.update(Msg::JoinVoice(sf(12)));
+        assert_eq!(s.effects, [Effect::JoinVoice(sf(12))]);
+        assert!(s.error.is_none());
+        s.effects.clear();
+        s.update(Msg::JoinVoice(sf(10))); // salon texte
+        assert!(s.effects.is_empty() && s.error.is_some());
+        // CONNECT refusé (bit 0 absent des permissions effectives).
+        s.error = None;
+        s.stores.channels.upsert(Channel {
+            permissions: Some(0),
+            ..voice_channel(13, 1)
+        });
+        s.update(Msg::JoinVoice(sf(13)));
+        assert!(s.effects.is_empty());
+        assert!(s
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("Permission manquante"));
+    }
+
+    #[test]
+    fn mute_and_deafen_toggles_only_signal_while_in_a_voice_channel() {
+        let mut s = state();
+        s.update(Msg::ToggleMute);
+        assert!(s.voice_wanted.is_muted);
+        assert!(s.effects.is_empty(), "hors vocal : état local seulement");
+        s.update(Msg::ToggleMute);
+        s.stores.voice.join(sf(7), sf(12));
+        s.update(Msg::ToggleDeafen); // sourd => muet
+        assert!(s.voice_wanted.is_deafened && s.voice_wanted.is_muted);
+        s.update(Msg::ToggleMute); // rendre la parole lève la surdité
+        assert!(!s.voice_wanted.is_muted && !s.voice_wanted.is_deafened);
+        assert_eq!(
+            s.effects,
+            [
+                Effect::VoiceStatus(VoiceFlags {
+                    is_muted: true,
+                    is_deafened: true,
+                    ..Default::default()
+                }),
+                Effect::VoiceStatus(VoiceFlags::default()),
+            ]
+        );
+    }
+
+    #[test]
+    fn leave_voice_requires_being_connected_and_voice_channels_are_not_text_conversations() {
+        let mut s = state();
+        s.update(Msg::LeaveVoice);
+        assert!(s.effects.is_empty());
+        s.stores.voice.join(sf(7), sf(12));
+        assert_eq!(s.my_voice_channel(), Some(sf(12)));
+        s.update(Msg::LeaveVoice);
+        assert_eq!(s.effects, [Effect::LeaveVoice]);
+        s.stores.channels.upsert(voice_channel(12, 1));
+        s.update(Msg::SelectSpace(sf(1)));
+        s.update(Msg::SelectChannel(sf(12)));
+        assert_eq!(s.selected_channel, None);
     }
 }
