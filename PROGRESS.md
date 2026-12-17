@@ -99,22 +99,23 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - **V1.0.0-FIXES** : ✅ commité — correction des blocages identifiés par l'audit, **5 tests corrections PASS, 401 tests workspace PASS**.
 - **V1.0.0-FIXES-2** : ✅ commité — correction des blocages restants identifiés par le contrôle, **401 tests workspace PASS**.
 - **V1.0.0-FIXES-3** : ✅ commité — correction des blocages restants identifiés par le contrôle, **401 tests workspace PASS**.
+- **V1.0.0-FIXES-4** : ✅ commité — correction des blocages restants identifiés par le contrôle, **1 nouveau test PASS, 402 tests workspace PASS**.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — V1.0.0-FIXES-3 terminé
-- Codex (w3:p4) : idle — V1.0.0-FIXES-3 terminé
+- Claude (w3:p3) : idle — V1.0.0-FIXES-4 terminé
+- Codex (w3:p4) : idle — V1.0.0-FIXES-4 terminé
 
 **Prochaines étapes** :
-1. Valider V1.0.0-FIXES-3 (revue indépendante, commit final V1.0.0-FIXES-3-VALIDATION)
+1. Valider V1.0.0-FIXES-4 (revue indépendante, commit final V1.0.0-FIXES-4-VALIDATION)
 2. Committer et pousser
-3. Continuer jusqu'à fin V1.0.0-FIXES-3
+3. Continuer jusqu'à fin V1.0.0-FIXES-4
 
-**Validation V1.0.0-FIXES-3** :
-- Tous les tests workspace PASS (401 tests)
+**Validation V1.0.0-FIXES-4** :
+- Tous les tests workspace PASS (402 tests)
 - Clippy sans nouveaux warnings
 - Backend keyring OS (corrigé)
 - Test `overwrite` isolé (corrigé)
 - Revue indépendante (Claude ou Codex)
-- Commit final V1.0.0-FIXES-3-VALIDATION + push origin
+- Commit final V1.0.0-FIXES-4-VALIDATION + push origin
