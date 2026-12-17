@@ -1,10 +1,12 @@
 use crate::error::TransportError;
 use bs_protocol::{
-    ApiErrorBody, AuthResponse, BanRequest, BanWire, ChannelWire, CreateDmMessageRequest,
-    CreateDmRequest, CreateGroupDmRequest, CreateMessageRequest, DmChannelWire, DmMessageWire,
-    InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
-    JoinRequestsResponse, JoinSpaceRequest, LoginRequest, MessageWithUser, RegisterRequest,
-    RequestJoinBody, Secret, SpaceWire, UpdateMessageRequest,
+    ApiErrorBody, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelWire,
+    CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, CreateMessageRequest,
+    CreateRoleRequest, DmChannelWire, DmMessageWire, InviteCodeResponse, InvitePreview,
+    JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest,
+    LoginRequest, MessageWithUser, OverridePutBody, OverridePutResponse, OverrideTarget,
+    OverrideWire, RegisterRequest, RequestJoinBody, RoleWire, Secret, SpaceWire,
+    UpdateMessageRequest, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -402,6 +404,108 @@ impl HttpClient {
     pub async fn list_bans(&self, space_id: &str) -> Result<Vec<BanWire>, TransportError> {
         let u = self.url_segments(&["api", "spaces", space_id, "bans"])?;
         decode(self.get_value(u).await?)
+    }
+    /// Rôles d'un espace. Il n'existe pas de `GET /api/spaces/:id/roles` : les rôles
+    /// viennent du détail de l'espace (`GET /api/spaces/:id`, champ `roles`) ; `permissions`
+    /// n'y figure que si l'appelant a `MANAGE_ROLES`.
+    pub async fn list_roles(&self, space_id: &str) -> Result<Vec<RoleWire>, TransportError> {
+        Ok(self.get_space(space_id).await?.roles)
+    }
+    /// `POST /api/spaces/:id/roles` → 201 rôle créé (`MANAGE_ROLES`, hiérarchie, droits détenus).
+    pub async fn create_role(
+        &self,
+        space_id: &str,
+        req: &CreateRoleRequest,
+    ) -> Result<RoleWire, TransportError> {
+        let u = self.url_segments(&["api", "spaces", space_id, "roles"])?;
+        decode(self.send_url(reqwest::Method::POST, u, Some(req)).await?)
+    }
+    /// `PATCH /api/spaces/:id/roles/:roleId` → 200 rôle modifié.
+    pub async fn update_role(
+        &self,
+        space_id: &str,
+        role_id: &str,
+        req: &UpdateRoleRequest,
+    ) -> Result<RoleWire, TransportError> {
+        let u = self.url_segments(&["api", "spaces", space_id, "roles", role_id])?;
+        decode(self.send_url(reqwest::Method::PATCH, u, Some(req)).await?)
+    }
+    /// `DELETE /api/spaces/:id/roles/:roleId` (400 `everyone_role_not_deletable` pour @everyone).
+    pub async fn delete_role(&self, space_id: &str, role_id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "spaces", space_id, "roles", role_id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `POST /api/spaces/:id/members/:uid/roles` `{roleId}` → 200.
+    pub async fn assign_role(
+        &self,
+        space_id: &str,
+        user_id: &str,
+        role_id: &str,
+    ) -> Result<(), TransportError> {
+        let body = AssignRoleRequest {
+            role_id: role_id.to_owned(),
+        };
+        let u = self.url_segments(&["api", "spaces", space_id, "members", user_id, "roles"])?;
+        self.send_url(reqwest::Method::POST, u, Some(&body))
+            .await
+            .map(|_| ())
+    }
+    /// `DELETE /api/spaces/:id/members/:uid/roles/:roleId` → 200.
+    pub async fn unassign_role(
+        &self,
+        space_id: &str,
+        user_id: &str,
+        role_id: &str,
+    ) -> Result<(), TransportError> {
+        let u = self.url_segments(&[
+            "api", "spaces", space_id, "members", user_id, "roles", role_id,
+        ])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `GET /api/channels/:id/overrides` (réservé à `MANAGE_ROLES`).
+    pub async fn list_overrides(
+        &self,
+        channel_id: &str,
+    ) -> Result<Vec<OverrideWire>, TransportError> {
+        let u = self.url_segments(&["api", "channels", channel_id, "overrides"])?;
+        decode(self.get_value(u).await?)
+    }
+    /// `PUT /api/channels/:id/overrides` : crée ou remplace l'override d'une cible
+    /// (rôle ou membre). Ce n'est pas un `POST`/`PATCH` : une seule route d'écriture.
+    pub async fn put_override(
+        &self,
+        channel_id: &str,
+        body: &OverridePutBody,
+    ) -> Result<OverridePutResponse, TransportError> {
+        let u = self.url_segments(&["api", "channels", channel_id, "overrides"])?;
+        decode(self.send_url(reqwest::Method::PUT, u, Some(body)).await?)
+    }
+    /// `DELETE /api/channels/:id/overrides/:targetType/:targetId?version=`.
+    pub async fn delete_override(
+        &self,
+        channel_id: &str,
+        target_type: OverrideTarget,
+        target_id: &str,
+        version: Option<&str>,
+    ) -> Result<(), TransportError> {
+        let mut u = self.url_segments(&[
+            "api",
+            "channels",
+            channel_id,
+            "overrides",
+            target_type.as_str(),
+            target_id,
+        ])?;
+        if let Some(v) = version {
+            u.query_pairs_mut().append_pair("version", v);
+        }
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
     }
     /// `GET /api/dm` → DM ouverts, activité la plus récente d'abord.
     pub async fn list_dms(&self) -> Result<Vec<DmChannelWire>, TransportError> {
@@ -1512,5 +1616,242 @@ mod tests {
             Err(TransportError::Decode(_))
         ));
         assert!(s.received_requests().await.unwrap().is_empty());
+    }
+    fn role(id: &str, pos: i32) -> serde_json::Value {
+        serde_json::json!({"id":id,"spaceId":"1","name":"R","color":"#fff","position":pos,"isEveryone":false,"createdAt":1})
+    }
+    #[tokio::test]
+    async fn list_roles_comes_from_space_detail() {
+        let s = MockServer::start().await;
+        let mut d = space("1");
+        d["roles"] = serde_json::json!([role("1", 0), role("5", 2)]);
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/1"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(d))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let v = client(&s).list_roles("1").await.unwrap();
+        assert_eq!(v.iter().map(|r| r.position).collect::<Vec<_>>(), [0, 2]);
+        assert!(v[1].permissions.is_none());
+    }
+    #[tokio::test]
+    async fn create_role_posts_and_reads_201() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/roles"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(
+                serde_json::json!({"name":"Mod","color":"#ff0000","permissions":"2048"}),
+            ))
+            .respond_with(ResponseTemplate::new(201).set_body_json(role("5", 1)))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let req = CreateRoleRequest {
+            name: "Mod".into(),
+            color: Some("#ff0000".into()),
+            permissions: Some("2048".into()),
+        };
+        assert_eq!(client(&s).create_role("1", &req).await.unwrap().id, "5");
+    }
+    #[tokio::test]
+    async fn update_role_patches_with_version_and_maps_conflict() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH")).and(path("/api/spaces/1/roles/5")).and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"name":"Chef","permissions":"4","permissionsVersion":"614b71f60107835e"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(role("5", 1))).expect(1).mount(&s).await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/spaces/1/roles/6"))
+            .respond_with(err(409, "role_permissions_conflict"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let req = UpdateRoleRequest {
+            name: Some("Chef".into()),
+            permissions: Some("4".into()),
+            permissions_version: Some(bs_protocol::permissions::role_permissions_version(Some(
+                "1024",
+            ))),
+            ..Default::default()
+        };
+        c.update_role("1", "5", &req).await.unwrap();
+        assert!(matches!(
+            c.update_role("1", "6", &req).await,
+            Err(TransportError::Api { status: 409, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn delete_role_route_and_everyone_refusal() {
+        let s = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/roles/5"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/roles/1"))
+            .respond_with(err(400, "everyone_role_not_deletable"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        c.delete_role("1", "5").await.unwrap();
+        assert!(matches!(
+            c.delete_role("1", "1").await,
+            Err(TransportError::Api { status: 400, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn assign_and_unassign_role_routes() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/members/8/roles"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"roleId":"5"})))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/spaces/1/members/8/roles/5"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/members/9/roles"))
+            .respond_with(err(403, "role_hierarchy"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        c.assign_role("1", "8", "5").await.unwrap();
+        c.unassign_role("1", "8", "5").await.unwrap();
+        assert!(matches!(c.assign_role("1", "9", "5").await,
+            Err(TransportError::Api { status: 403, code: Some(cd), .. }) if cd.as_str() == "role_hierarchy"));
+    }
+    #[tokio::test]
+    async fn overrides_list_put_delete() {
+        use wiremock::matchers::{body_json, query_param};
+        let s = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/api/channels/10/overrides")).and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                {"channelId":"10","targetType":"role","targetId":"5","allow":"1024","deny":"2","version":"f92e8d67b2e684ee"}])))
+            .expect(1).mount(&s).await;
+        Mock::given(method("PUT")).and(path("/api/channels/10/overrides")).and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"targetType":"member","targetId":"8","allow":"0","deny":"1024","version":"none"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true,"version":"abc"})))
+            .expect(1).mount(&s).await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/channels/10/overrides/role/5"))
+            .and(query_param("version", "v1"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ok())
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/channels/10/overrides/role/6"))
+            .respond_with(err(409, "overrides_conflict"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let list = c.list_overrides("10").await.unwrap();
+        assert_eq!(
+            list[0].version,
+            Some(bs_protocol::permissions::override_version(Some((
+                "1024", "2"
+            ))))
+        );
+        let body = OverridePutBody {
+            target_type: OverrideTarget::Member,
+            target_id: "8".into(),
+            allow: "0".into(),
+            deny: "1024".into(),
+            version: Some(bs_protocol::permissions::NO_OVERRIDE_VERSION.into()),
+        };
+        assert_eq!(
+            c.put_override("10", &body)
+                .await
+                .unwrap()
+                .version
+                .as_deref(),
+            Some("abc")
+        );
+        c.delete_override("10", OverrideTarget::Role, "5", Some("v1"))
+            .await
+            .unwrap();
+        assert!(matches!(
+            c.delete_override("10", OverrideTarget::Role, "6", None)
+                .await,
+            Err(TransportError::Api { status: 409, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn override_read_denied_without_manage_roles() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/channels/10/overrides"))
+            .respond_with(err(403, "missing_permission"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(matches!(
+            client(&s).list_overrides("10").await,
+            Err(TransportError::Api { status: 403, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn role_writes_are_not_retried_and_ids_checked() {
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/spaces/1/roles/5"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/api/channels/10/overrides"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let up = UpdateRoleRequest {
+            name: Some("x".into()),
+            ..Default::default()
+        };
+        assert!(c.update_role("1", "5", &up).await.is_err());
+        let body = OverridePutBody {
+            target_type: OverrideTarget::Role,
+            target_id: "5".into(),
+            allow: "0".into(),
+            deny: "0".into(),
+            version: None,
+        };
+        assert!(c.put_override("10", &body).await.is_err());
+        assert!(matches!(
+            c.delete_role("1", "..").await,
+            Err(TransportError::Decode(_))
+        ));
+        assert!(matches!(
+            c.unassign_role("1", "8", ".").await,
+            Err(TransportError::Decode(_))
+        ));
+        assert!(matches!(
+            c.delete_override("10", OverrideTarget::Role, "..", None)
+                .await,
+            Err(TransportError::Decode(_))
+        ));
     }
 }

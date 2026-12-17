@@ -32,6 +32,9 @@ pub struct SpaceWire {
     pub created_at: i64,
     #[serde(default)]
     pub channels: Vec<ChannelWire>,
+    /// Rôles (`GET /api/spaces/:id` et `ready`) ; `permissions` absent sans `MANAGE_ROLES`.
+    #[serde(default)]
+    pub roles: Vec<crate::role::RoleWire>,
 }
 
 /// `MessageWithUser` (types.ts:470-497) : `Message` + `user`. Pièces jointes,

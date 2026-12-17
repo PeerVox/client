@@ -51,8 +51,74 @@ impl PermissionBits {
     }
 }
 
+/// Version d'un override inexistant (`NO_OVERRIDE_VERSION`, permissions.ts).
+pub const NO_OVERRIDE_VERSION: &str = "none";
+
+/// Forme canonique d'une valeur de permissions stockée (`canonicalPermissionString`) :
+/// décimal canonique, sinon `0`. Les anciennes lignes au format tableau JSON ne sont pas lues.
+pub fn canonical_permission_string(stored: Option<&str>) -> String {
+    stored
+        .and_then(PermissionBits::parse)
+        .map_or_else(|| "0".into(), |p| p.bits().to_string())
+}
+
+/// FNV-1a 64 bits d'une chaîne ASCII, en 16 chiffres hexadécimaux minuscules (`fnv1a64`).
+fn fnv1a64(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in text.bytes() {
+        hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// Version des permissions d'un rôle, à renvoyer en `permissionsVersion` d'un `PATCH`
+/// (`rolePermissionsVersion`). Elle dérive de la valeur : pas de colonne stockée.
+pub fn role_permissions_version(permissions: Option<&str>) -> String {
+    fnv1a64(&format!(
+        "role:{}",
+        canonical_permission_string(permissions)
+    ))
+}
+
+/// Version d'un override (`overrideVersion`) ; `None` = la cible n'a pas de ligne.
+pub fn override_version(row: Option<(&str, &str)>) -> String {
+    match row {
+        None => NO_OVERRIDE_VERSION.into(),
+        Some((allow, deny)) => fnv1a64(&format!(
+            "override:{}:{}",
+            canonical_permission_string(Some(allow)),
+            canonical_permission_string(Some(deny))
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn versions_match_upstream_vectors() {
+        // Calculées avec l'implémentation de `shared/src/permissions.ts` (FNV-1a 64).
+        assert_eq!(
+            super::role_permissions_version(Some("0")),
+            "39ed472f7cc3842b"
+        );
+        assert_eq!(
+            super::role_permissions_version(Some("1024")),
+            "614b71f60107835e"
+        );
+        assert_eq!(super::role_permissions_version(None), "39ed472f7cc3842b"); // absent = 0
+        assert_eq!(
+            super::override_version(Some(("1024", "2"))),
+            "f92e8d67b2e684ee"
+        );
+        assert_eq!(
+            super::override_version(Some(("0", "0"))),
+            "46ef680414f06ecd"
+        );
+        assert_eq!(super::override_version(None), "none");
+        assert_eq!(super::canonical_permission_string(Some("01")), "0"); // non canonique = 0
+    }
+
     use super::*;
 
     #[test]

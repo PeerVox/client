@@ -5,6 +5,7 @@ pub mod error;
 pub mod invite;
 pub mod membership;
 pub mod permissions;
+pub mod role;
 pub mod secret;
 pub mod snowflake;
 pub mod user;
@@ -25,6 +26,10 @@ pub use invite::{
 };
 pub use membership::{BanRequest, BanWire};
 pub use permissions::PermissionBits;
+pub use role::{
+    AssignRoleRequest, CreateRoleRequest, OverridePutBody, OverridePutResponse, OverrideTarget,
+    OverrideWire, RoleWire, UpdateRoleRequest,
+};
 pub use secret::Secret;
 pub use snowflake::Snowflake;
 pub use user::{ReplicatedInstance, User};
