@@ -69,17 +69,29 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 - **Étape 4** (transport/http) : ✅ commité `8894417` — HttpClient reqwest rustls, Bearer, mapping erreurs Api/RateLimited, wiremock — **5 tests PASS**.
 - **Étape 5** (transport/ws) : ✅ commité `9f08a8e` — superviseur WS tokio-tungstenite, handshake auth<10s, heartbeat, reconnexion exponentielle.
 - **Étape 6** (core) : ✅ commité `9d6f2c7` — Origin normalisation URL — **7 tests PASS**.
-- **Étape 7** (app) : ✅ en cours de commit — CLI clap, config, run (login/register/connect/logout), **7 tests PASS**.
-- **Stratégie** : micro-tâches par crate + persistance incrémentale + corrections mineures par Hermes pour débloquer (ex. Default pour Secret, Box<Ready> pour clippy).
-- **Corrections Hermes** :
-  - Ajout `serde` dans transport/Cargo.toml, bearer_auth dans instance_info
-  - `CloseCode::Library(4001)` pour tokio-tungstenite (type ambiguë avec `.into()`)
-  - `Box<Ready>` dans `ServerEvent` pour clippy `large_enum_variant`
-  - Suppression des `Box::new` redondants dans ws.rs
-  - Import `CloseCode` depuis `tokio_tungstenite::tungstenite::protocol::frame::coding`
-  - `type TokenMap` alias dans secrets/store.rs pour clippy `type_complexity`
-  - Simplification `if` avec blocs identiques dans transport/http.rs (clippy `if_same_then_else`)
-  - Réécriture `config.rs` et `run.rs` (code minifié, délimiteurs non fermés)
+- **Étape 7** (app) : ✅ commité `8f23da6` — CLI clap, config, run (login/register/connect/logout), **7 tests PASS**.
+- **Étape 8** (stubs ui/media) : ✅ commité `bfa6431` — crates vides compilant, préparent M1/M3.
+- **Corrections audit** : ✅ commité `ab6181c` — corriger 4 points bloquants (tests WS, token suppression, timeout separation, secrets backend) — **51 tests PASS**.
+
+**Stratégie** : micro-tâches par crate + persistance incrémentale + corrections mineures par Hermes pour débloquer (ex. Default pour Secret, Box<Ready> pour clippy).
+
+**Corrections Hermes** :
+- Ajout `serde` dans transport/Cargo.toml, bearer_auth dans instance_info
+- `CloseCode::Library(4001)` pour tokio-tungstenite (type ambiguë avec `.into()`)
+- `Box<Ready>` dans `ServerEvent` pour clippy `large_enum_variant`
+- Suppression des `Box::new` redondants dans ws.rs
+- Import `CloseCode` depuis `tokio_tungstenite::tungstenite::protocol::frame::coding`
+- `type TokenMap` alias dans secrets/store.rs pour clippy `type_complexity`
+- Simplification `if` avec blocs identiques dans transport/http.rs (clippy `if_same_then_else`)
+- Réécriture `config.rs` et `run.rs` (code minifié, délimiteurs non fermés)
+- Tests WS ajoutés (ws_test.rs) : classify_auth_error, WsConfig defaults, ConnState variants
+- Token suppression après échec auth WS (delete_token dans run.rs)
+- Timeout separation : auth_timeout reste à 10s, timeout_secs contrôle délai global
+- Backend secrets : store en mémoire (ADR-0003), limitation documentée
+
+**Audit indépendant M0-dev** : ✅ rapport produit par Claude (`analysis/M0-DEV-AUDIT.md`), verdict FAIL initial avec 4 points bloquants, tous corrigés.
+
+**Validation M0-dev** : ✅ workspace complet (7 crates), 51 tests PASS, clippy sans nouveaux warnings critiques.
 
 ## M0-dev — progression implémentation (suite)
 
