@@ -6,10 +6,10 @@ use bs_protocol::{
     DmSearchResponse, FriendDecision, FriendDecisionBody, FriendRequestWire, FriendWire,
     InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
     JoinRequestsResponse, JoinSpaceRequest, LiveKitTarget, LiveKitTokenResponse, LoginRequest,
-    MessageWithUser, MutualsResponse, OverridePutBody, OverridePutResponse, OverrideTarget,
-    OverrideWire, RegisterRequest, RequestJoinBody, RoleWire, SearchFilters, Secret,
-    SendFriendRequest, SendFriendResponse, SpaceWire, StatusPatch, UpdateMessageRequest,
-    UpdateRoleRequest,
+    MessageWithUser, MutualsResponse, NotificationSettingWire, NotificationSettingsResponse,
+    OverridePutBody, OverridePutResponse, OverrideTarget, OverrideWire, RegisterRequest,
+    RequestJoinBody, RoleWire, SearchFilters, Secret, SendFriendRequest, SendFriendResponse,
+    SpaceWire, StatusPatch, UpdateMessageRequest, UpdateNotificationSetting, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -334,6 +334,46 @@ impl HttpClient {
             self.get_value(with_pairs(u, around_pairs(message_id, limit)))
                 .await?,
         )
+    }
+    /// `GET /api/users/@me/notification-settings` : réglages de l'utilisateur sur cette instance.
+    pub async fn list_notification_settings(
+        &self,
+    ) -> Result<Vec<NotificationSettingWire>, TransportError> {
+        let u = self.url_segments(&["api", "users", "@me", "notification-settings"])?;
+        Ok(decode::<NotificationSettingsResponse>(self.get_value(u).await?)?.settings)
+    }
+    /// `PATCH /api/spaces/:id/notification-settings` (niveau, sourdine, `suppress*`).
+    pub async fn update_space_notifications(
+        &self,
+        space_id: &str,
+        body: &UpdateNotificationSetting,
+    ) -> Result<NotificationSettingWire, TransportError> {
+        self.patch_notifications("spaces", space_id, body).await
+    }
+    /// `PATCH /api/channels/:id/notification-settings` (niveau, sourdine ; pas de `suppress*`).
+    pub async fn update_channel_notifications(
+        &self,
+        channel_id: &str,
+        body: &UpdateNotificationSetting,
+    ) -> Result<NotificationSettingWire, TransportError> {
+        if body.suppress_everyone.is_some() || body.suppress_roles.is_some() {
+            return Err(TransportError::Decode(
+                "suppress* n'existe que pour un espace".into(),
+            ));
+        }
+        self.patch_notifications("channels", channel_id, body).await
+    }
+    async fn patch_notifications(
+        &self,
+        kind: &str,
+        id: &str,
+        body: &UpdateNotificationSetting,
+    ) -> Result<NotificationSettingWire, TransportError> {
+        if body.is_empty() {
+            return Err(TransportError::Decode("aucun champ à modifier".into()));
+        }
+        let u = self.url_segments(&["api", kind, id, "notification-settings"])?;
+        decode(self.send_url(reqwest::Method::PATCH, u, Some(body)).await?)
     }
     /// `PATCH /api/users/@me {status}` : change le statut choisi (hors connexion WS ; avec une
     /// connexion, `ClientEvent::PresenceUpdate` fait la même chose). Jamais rejoué.
@@ -2489,5 +2529,105 @@ mod tests {
             .set_status(bs_protocol::ChosenStatus::Online)
             .await
             .is_err());
+    }
+
+    fn setting_json(space: &str, ch: Option<&str>) -> serde_json::Value {
+        serde_json::json!({"spaceId":space,"channelId":ch,"level":"nothing","muted":false,"mutedUntil":null,"updatedAt":5})
+    }
+    #[tokio::test]
+    async fn notification_settings_list_and_patch() {
+        use bs_protocol::{MuteDuration, NotificationLevel};
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/users/@me/notification-settings"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"settings":[setting_json("1", None)]})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/spaces/1/notification-settings"))
+            .and(body_json(
+                serde_json::json!({"level":"nothing","mute":"1h","suppressRoles":true}),
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(setting_json("1", None)))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/channels/7/notification-settings"))
+            .and(body_json(serde_json::json!({"level":null})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(setting_json("1", Some("7"))))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(c.list_notification_settings().await.unwrap().len(), 1);
+        let body = UpdateNotificationSetting {
+            level: Some(Some(NotificationLevel::Nothing)),
+            mute: Some(Some(MuteDuration::OneHour)),
+            suppress_roles: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(
+            c.update_space_notifications("1", &body)
+                .await
+                .unwrap()
+                .space_id,
+            "1"
+        );
+        let clear = UpdateNotificationSetting {
+            level: Some(None),
+            ..Default::default()
+        };
+        assert_eq!(
+            c.update_channel_notifications("7", &clear)
+                .await
+                .unwrap()
+                .channel_id
+                .as_deref(),
+            Some("7")
+        );
+    }
+    #[tokio::test]
+    async fn notification_patch_refuses_local_misuse_without_request() {
+        let s = MockServer::start().await;
+        let c = client(&s);
+        let sup = UpdateNotificationSetting {
+            suppress_everyone: Some(true),
+            ..Default::default()
+        };
+        assert!(c.update_channel_notifications("7", &sup).await.is_err());
+        assert!(c
+            .update_space_notifications("1", &UpdateNotificationSetting::default())
+            .await
+            .is_err());
+        assert!(c.update_space_notifications("..", &sup).await.is_err());
+        assert!(s.received_requests().await.unwrap().is_empty());
+    }
+    #[tokio::test]
+    async fn notification_patch_server_validation_error_surfaces() {
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/spaces/1/notification-settings"))
+            .respond_with(
+                ResponseTemplate::new(400)
+                    .set_body_json(serde_json::json!({"error":"x","code":"validation_failed"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let body = UpdateNotificationSetting {
+            suppress_roles: Some(true),
+            ..Default::default()
+        };
+        assert!(matches!(
+            client(&s).update_space_notifications("1", &body).await,
+            Err(TransportError::Api { status: 400, .. })
+        ));
     }
 }

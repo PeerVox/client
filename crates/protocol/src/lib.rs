@@ -6,6 +6,7 @@ pub mod error;
 pub mod invite;
 pub mod livekit;
 pub mod membership;
+pub mod notification;
 pub mod permissions;
 pub mod presence;
 pub mod role;
@@ -32,6 +33,10 @@ pub use invite::{
 };
 pub use livekit::{LiveKitTarget, LiveKitTokenResponse};
 pub use membership::{BanRequest, BanWire};
+pub use notification::{
+    MuteDuration, NotificationLevel, NotificationSettingWire, NotificationSettingsResponse,
+    UpdateNotificationSetting,
+};
 pub use permissions::PermissionBits;
 pub use presence::{ChosenStatus, StatusPatch, UserStatus};
 pub use role::{

@@ -10,9 +10,11 @@ pub mod ingest;
 pub mod invite;
 pub mod jump;
 pub mod message;
+pub mod notify;
 pub mod origin;
 pub mod presence;
 pub mod social;
+pub mod sounds;
 pub mod space;
 pub mod unread;
 pub mod voice;
@@ -28,9 +30,16 @@ pub use ingest::{message_from_wire, Stores};
 pub use invite::{parse_invite, Invite, InviteError};
 pub use jump::{jump_to_message, relative_position, JumpToMessage};
 pub use message::{Message, MessageStore};
+pub use notify::{
+    is_alert_allowed, is_message_alert, mentions_user, AlertKind, ChannelPolicy, MessageAlertInput,
+    MessageMentions, NotificationSetting, NotificationStore,
+};
 pub use origin::{Origin, OriginError};
 pub use presence::{PresenceStatus, PresenceStore};
 pub use social::{friend_from_wire, Friend, PendingRequest, SocialStore};
+pub use sounds::{
+    plan_cue, sfx_volume, voice_state_cue, AudioCue, Cue, MuteState, SFX_BASE_VOLUME,
+};
 pub use space::{Space, SpaceStore};
 pub use unread::UnreadStore;
 pub use voice::{

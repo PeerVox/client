@@ -1,6 +1,7 @@
 use crate::{
     chat::{MessageWithUser, ReactionWire},
     error::ErrorCode,
+    notification::NotificationSettingWire,
     secret::Secret,
     social::{FriendRequestWire, FriendWire},
     user::User,
@@ -297,6 +298,9 @@ pub enum ServerEvent {
         phase: String,
         failures: Vec<CallFailure>,
     },
+    /// `notification_settings_updated` (types.ts:804) : poussé à toutes les sessions de
+    /// l'utilisateur sur cette instance ; un réglage sans choix restant signifie « supprimé ».
+    NotificationSettingsUpdated(Box<NotificationSettingWire>),
     /// `presence_update` (types.ts:745) : diffusé au « profile audience » de l'utilisateur
     /// (amis, co-membres d'espaces et de DM) et à ses propres sessions. `status` reste une
     /// chaîne : une valeur inconnue ne doit pas faire échouer le décodage. Les activités
@@ -455,6 +459,9 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 phase: field(&v, "phase")?,
                 failures: field(&v, "failures")?,
             }),
+            "notification_settings_updated" => Ok(Self::NotificationSettingsUpdated(Box::new(
+                field(&v, "setting")?,
+            ))),
             "presence_update" => Ok(Self::PresenceUpdate {
                 user_id: field(&v, "userId")?,
                 status: field(&v, "status")?,
@@ -881,5 +888,17 @@ mod tests {
             r#"{"type":"presence_update","status":"online"}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn notification_settings_event() {
+        assert!(matches!(
+            ev(r#"{"type":"notification_settings_updated","setting":{"spaceId":"1","channelId":"7","level":"nothing","muted":false,"mutedUntil":null,"updatedAt":9}}"#),
+            ServerEvent::NotificationSettingsUpdated(s) if s.channel_id.as_deref() == Some("7")
+        ));
+        assert!(
+            serde_json::from_str::<ServerEvent>(r#"{"type":"notification_settings_updated"}"#)
+                .is_err()
+        );
     }
 }

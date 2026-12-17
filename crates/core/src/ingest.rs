@@ -1,5 +1,6 @@
 //! Alimentation des stores depuis `ready` et les événements WS.
 use crate::dm_call::{CallState, DmCall, DmCallStore};
+use crate::notify::NotificationStore;
 use crate::presence::PresenceStore;
 use crate::social::{friend_from_wire, SocialStore};
 use crate::{
@@ -23,6 +24,7 @@ pub struct Stores {
     pub dm_calls: DmCallStore,
     pub social: SocialStore,
     pub presence: PresenceStore,
+    pub notifications: NotificationStore,
 }
 
 fn sf(s: &str) -> Option<Snowflake> {
@@ -321,6 +323,7 @@ impl Stores {
                     .and_then(sf)
                     .is_some_and(|d| self.dm_calls.remove(Some(d), None))
             }
+            ServerEvent::NotificationSettingsUpdated(w) => self.notifications.apply(w),
             ServerEvent::PresenceUpdate {
                 user_id, status, ..
             } => match (sf(user_id), UserStatus::parse(status)) {
@@ -723,5 +726,21 @@ mod tests {
         st.ingest_ready(&ready(json!({}))); // l'utilisateur du ready est « online »
         assert_eq!(st.presence.status(sfn(7)), UserStatus::Online);
         assert_eq!(st.presence.status(sfn(2)), UserStatus::Offline);
+    }
+
+    #[test]
+    fn notification_settings_event_updates_store() {
+        let st = Stores::new();
+        let e = |lvl: &str, at: u32| {
+            ev(
+                json!({"type":"notification_settings_updated","setting":{"spaceId":"1","channelId":"10","level":lvl,"muted":false,"mutedUntil":null,"updatedAt":at}}),
+            )
+        };
+        assert!(st.apply_event(&e("nothing", 5)));
+        assert_eq!(
+            st.notifications.policy(sfn(1), sfn(10), 0).level,
+            bs_protocol::NotificationLevel::Nothing
+        );
+        assert!(!st.apply_event(&e("all", 4)), "plus ancien");
     }
 }
