@@ -96,7 +96,7 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 ## M2 — progression implémentation
 
 - **Sous-etape 2.1** (DM base) : ✅ commité — liste DM, créer 1-on-1/groupe, envoyer/éditer/supprimer msg DM, réactions DM, **11 tests DM PASS, 132 tests workspace PASS**.
-- **Sous-etape 2.2** (Invites) : 🚧 à démarrer — génération invite code, join par code, public join, join request.
+- **Sous-etape 2.2** (Invites) : ✅ commité — génération invite code, join par code, public join, join request, lister/décider join-requests, invite preview, parser invite, **19 tests invites PASS, 151 tests workspace PASS**.
 - **Sous-etape 2.3** (Membership) : 🚧 à démarrer — leave/kick, ban/unban, lister bans.
 - **Sous-etape 2.4** (Rôles) : 🚧 à démarrer — CRUD, assignation, hiérarchie, overrides.
 - **Sous-etape 2.5** (Uploads tus) : 🚧 à démarrer — upload resumable + service fichiers.
@@ -104,12 +104,12 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — prêt pour sous-etape 2.2 (Invites)
+- Claude (w3:p3) : idle — prêt pour sous-etape 2.3 (Membership)
 - Codex (w3:p4) : blocked — besoin déblocage interactif
 
 **Prochaines étapes** :
-1. Assigner sous-etape 2.2 (Invites) à Claude
-2. Débloquer Codex ou assigner sous-etape 2.2 (Invites) à Claude
+1. Assigner sous-etape 2.3 (Membership) à Claude
+2. Débloquer Codex ou assigner sous-etape 2.3 (Membership) à Claude
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
