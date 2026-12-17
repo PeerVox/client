@@ -7,9 +7,11 @@ use bs_protocol::{
     InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
     JoinRequestsResponse, JoinSpaceRequest, LiveKitTarget, LiveKitTokenResponse, LoginRequest,
     MessageWithUser, MutualsResponse, NotificationSettingWire, NotificationSettingsResponse,
-    OverridePutBody, OverridePutResponse, OverrideTarget, OverrideWire, RegisterRequest,
-    RequestJoinBody, RoleWire, SearchFilters, Secret, SendFriendRequest, SendFriendResponse,
-    SpaceWire, StatusPatch, UpdateMessageRequest, UpdateNotificationSetting, UpdateRoleRequest,
+    OverridePutBody, OverridePutResponse, OverrideTarget, OverrideWire, PeeringNotification,
+    PeeringNotificationsResponse, PeeringSubscription, PeeringSubscriptionsResponse,
+    RegisterRequest, RegistryEntry, RegistryPut, RegistryResponse, RequestJoinBody, RoleWire,
+    SearchFilters, Secret, SendFriendRequest, SendFriendResponse, SpaceWire, StatusPatch,
+    UpdateMessageRequest, UpdateNotificationSetting, UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -334,6 +336,71 @@ impl HttpClient {
             self.get_value(with_pairs(u, around_pairs(message_id, limit)))
                 .await?,
         )
+    }
+    /// `GET /api/users/@me/federation-registry` → `(registre, updatedAt)`.
+    pub async fn get_federation_registry(
+        &self,
+    ) -> Result<(Vec<RegistryEntry>, i64), TransportError> {
+        let u = self.url_segments(&["api", "users", "@me", "federation-registry"])?;
+        let r: RegistryResponse = decode(self.get_value(u).await?)?;
+        Ok((r.registry, r.updated_at))
+    }
+    /// `PUT /api/users/@me/federation-registry` : `409` si `updated_at` n'est pas plus récent
+    /// que celui du serveur (relire, fusionner, réessayer). Jamais rejoué automatiquement.
+    pub async fn put_federation_registry(
+        &self,
+        registry: &[RegistryEntry],
+        updated_at: i64,
+    ) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "users", "@me", "federation-registry"])?;
+        self.send_url(
+            reqwest::Method::PUT,
+            u,
+            Some(&RegistryPut {
+                registry,
+                updated_at,
+            }),
+        )
+        .await
+        .map(|_| ())
+    }
+    /// `GET /api/federation/peering-subscriptions` (instance d'origine de l'utilisateur).
+    pub async fn list_peering_subscriptions(
+        &self,
+    ) -> Result<Vec<PeeringSubscription>, TransportError> {
+        let u = self.url_segments(&["api", "federation", "peering-subscriptions"])?;
+        Ok(decode::<PeeringSubscriptionsResponse>(self.get_value(u).await?)?.subscriptions)
+    }
+    /// `DELETE /api/federation/peering-subscriptions/:id`.
+    pub async fn cancel_peering_subscription(&self, id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "federation", "peering-subscriptions", id])?;
+        self.send_url::<()>(reqwest::Method::DELETE, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `GET /api/federation/peering-notifications[?unread=1]`.
+    pub async fn list_peering_notifications(
+        &self,
+        unread_only: bool,
+    ) -> Result<Vec<PeeringNotification>, TransportError> {
+        let mut u = self.url_segments(&["api", "federation", "peering-notifications"])?;
+        if unread_only {
+            u.query_pairs_mut().append_pair("unread", "1");
+        }
+        Ok(decode::<PeeringNotificationsResponse>(self.get_value(u).await?)?.notifications)
+    }
+    /// `POST /api/federation/peering-notifications/:id/read`.
+    pub async fn mark_peering_notification_read(&self, id: &str) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "federation", "peering-notifications", id, "read"])?;
+        self.send_url::<()>(reqwest::Method::POST, u, None)
+            .await
+            .map(|_| ())
+    }
+    /// `POST /api/federation/peering-notifications/read-all` → nombre de lignes modifiées.
+    pub async fn mark_all_peering_notifications_read(&self) -> Result<u64, TransportError> {
+        let u = self.url_segments(&["api", "federation", "peering-notifications", "read-all"])?;
+        let v = self.send_url::<()>(reqwest::Method::POST, u, None).await?;
+        Ok(v.get("count").and_then(Value::as_u64).unwrap_or(0))
     }
     /// `GET /api/users/@me/notification-settings` : réglages de l'utilisateur sur cette instance.
     pub async fn list_notification_settings(
@@ -2629,5 +2696,97 @@ mod tests {
             client(&s).update_space_notifications("1", &body).await,
             Err(TransportError::Api { status: 400, .. })
         ));
+    }
+
+    #[tokio::test]
+    async fn federation_registry_get_and_put() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("GET")).and(path("/api/users/@me/federation-registry")).and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"registry":[{"origin":"https://o.example","label":"O","username":"u@n","remoteUserId":"9","status":"connected","addedAt":1,"lastConnectedAt":2,"disconnectedAt":null,"errorMessage":null}],"updatedAt":10})))
+            .expect(1).mount(&s).await;
+        Mock::given(method("PUT"))
+            .and(path("/api/users/@me/federation-registry"))
+            .and(body_json(serde_json::json!({"registry":[],"updatedAt":11})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"ok":true,"updatedAt":11})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        let (reg, at) = c.get_federation_registry().await.unwrap();
+        assert_eq!((reg[0].origin.as_str(), at), ("https://o.example", 10));
+        c.put_federation_registry(&[], 11).await.unwrap();
+    }
+    #[tokio::test]
+    async fn federation_registry_put_conflict_is_not_retried() {
+        let s = MockServer::start().await;
+        Mock::given(method("PUT"))
+            .and(path("/api/users/@me/federation-registry"))
+            .respond_with(
+                ResponseTemplate::new(409).set_body_json(serde_json::json!({"error":"stale"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(matches!(
+            client(&s).put_federation_registry(&[], 1).await,
+            Err(TransportError::Api { status: 409, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn peering_routes() {
+        use wiremock::matchers::query_param;
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/federation/peering-subscriptions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                serde_json::json!({"subscriptions":[{"id":"1","peerOrigin":"https://p.example"}]}),
+            ))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/federation/peering-subscriptions/1"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET")).and(path("/api/federation/peering-notifications")).and(query_param("unread", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"notifications":[{"id":"2","kind":"approved","peerOrigin":"https://p.example"}]}))).expect(1).mount(&s).await;
+        Mock::given(method("POST"))
+            .and(path("/api/federation/peering-notifications/2/read"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/federation/peering-notifications/read-all"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"success":true,"count":3})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(
+            c.list_peering_subscriptions().await.unwrap()[0].peer_origin,
+            "https://p.example"
+        );
+        c.cancel_peering_subscription("1").await.unwrap();
+        assert_eq!(
+            c.list_peering_notifications(true).await.unwrap()[0].kind,
+            "approved"
+        );
+        c.mark_peering_notification_read("2").await.unwrap();
+        assert_eq!(c.mark_all_peering_notifications_read().await.unwrap(), 3);
+        assert!(c.cancel_peering_subscription("..").await.is_err());
     }
 }

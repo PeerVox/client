@@ -25,6 +25,7 @@ pub struct Stores {
     pub social: SocialStore,
     pub presence: PresenceStore,
     pub notifications: NotificationStore,
+    pub federation: crate::instances::FederationStore,
 }
 
 fn sf(s: &str) -> Option<Snowflake> {
@@ -335,6 +336,14 @@ impl Stores {
                 }
                 _ => false,
             },
+            ServerEvent::PeeringSubscriptionChanged => {
+                self.federation.mark_subscriptions_stale();
+                true
+            }
+            ServerEvent::PeeringNotificationReceived { .. } => {
+                self.federation.mark_notifications_stale();
+                true
+            }
             ServerEvent::NotificationSettingsUpdated(w) => self.notifications.apply(w),
             ServerEvent::PresenceUpdate {
                 user_id, status, ..
@@ -781,5 +790,16 @@ mod tests {
         assert!(!st.apply_event(&ev(
             json!({"type":"dm_embeds_resolved","messageId":"5","dmChannelId":"3","embeds":[]})
         )));
+    }
+
+    #[test]
+    fn peering_events_mark_lists_stale() {
+        let st = Stores::new();
+        assert!(st.apply_event(&ev(json!({"type":"peering_subscription_changed"}))));
+        assert_eq!(st.federation.stale(), (true, false));
+        assert!(st.apply_event(&ev(
+            json!({"type":"peering_notification_received","kind":"approved"})
+        )));
+        assert_eq!(st.federation.stale(), (true, true));
     }
 }

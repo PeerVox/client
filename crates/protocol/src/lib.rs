@@ -4,6 +4,7 @@ pub mod chat;
 pub mod dm;
 pub mod embed;
 pub mod error;
+pub mod federation;
 pub mod invite;
 pub mod livekit;
 pub mod membership;
@@ -29,6 +30,10 @@ pub use dm::{
 };
 pub use embed::EmbedWire;
 pub use error::{ApiErrorBody, ErrorCode};
+pub use federation::{
+    PeeringNotification, PeeringNotificationsResponse, PeeringSubscription,
+    PeeringSubscriptionsResponse, RegistryEntry, RegistryPut, RegistryResponse,
+};
 pub use invite::{
     InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
     JoinRequestsResponse, JoinSpaceRequest, RequestJoinBody,

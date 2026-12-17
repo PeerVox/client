@@ -8,6 +8,7 @@ pub mod embed;
 pub mod gate;
 pub mod hierarchy;
 pub mod ingest;
+pub mod instances;
 pub mod invite;
 pub mod jump;
 pub mod message;
@@ -31,6 +32,10 @@ pub use embed::{
 pub use gate::{channel_permissions, ChannelGate};
 pub use hierarchy::{can_act_on_member, can_manage_role_at, top_role_position, HierarchyStanding};
 pub use ingest::{message_from_wire, Stores};
+pub use instances::{
+    host_of, ChannelOrigins, FederationStore, InstanceInfo, InstanceStatus, InstanceStore,
+    OriginAwareRouting, OriginRouter,
+};
 pub use invite::{parse_invite, Invite, InviteError};
 pub use jump::{jump_to_message, relative_position, JumpToMessage};
 pub use message::{Message, MessageStore};

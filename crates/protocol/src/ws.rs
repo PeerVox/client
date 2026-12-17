@@ -299,6 +299,12 @@ pub enum ServerEvent {
         phase: String,
         failures: Vec<CallFailure>,
     },
+    /// `peering_subscription_changed` (types.ts:814) : recharger les demandes de pairage.
+    PeeringSubscriptionChanged,
+    /// `peering_notification_received` (types.ts:815) : `kind` = `approved|denied|expired`.
+    PeeringNotificationReceived {
+        kind: String,
+    },
     /// `embeds_resolved` (types.ts:806) : embeds résolus après coup d'un message d'espace.
     EmbedsResolved {
         message_id: String,
@@ -471,6 +477,10 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 terminal: field(&v, "terminal")?,
                 phase: field(&v, "phase")?,
                 failures: field(&v, "failures")?,
+            }),
+            "peering_subscription_changed" => Ok(Self::PeeringSubscriptionChanged),
+            "peering_notification_received" => Ok(Self::PeeringNotificationReceived {
+                kind: field(&v, "kind")?,
             }),
             "embeds_resolved" => Ok(Self::EmbedsResolved {
                 message_id: field(&v, "messageId")?,
@@ -937,5 +947,17 @@ mod tests {
         ));
         let m = r#"{"type":"message_created","message":{"id":"5","channelId":"10","userId":"7","embeds":[{"url":"https://x"}]}}"#;
         assert!(matches!(ev(m), ServerEvent::MessageCreated(x) if x.embeds.len() == 1));
+    }
+
+    #[test]
+    fn peering_events() {
+        assert!(matches!(
+            ev(r#"{"type":"peering_subscription_changed"}"#),
+            ServerEvent::PeeringSubscriptionChanged
+        ));
+        assert!(matches!(
+            ev(r#"{"type":"peering_notification_received","kind":"denied"}"#),
+            ServerEvent::PeeringNotificationReceived { kind } if kind == "denied"
+        ));
     }
 }
