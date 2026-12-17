@@ -93,36 +93,34 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 **Validation M0-dev** : ✅ workspace complet (7 crates), 51 tests PASS, clippy sans nouveaux warnings critiques.
 
-## M4 — progression implémentation
+## M5 — progression implémentation
 
-- **Sous-etape 4.1** (Social - amis) : ✅ commité — amis, demandes, découverte, mutuals, **20 tests social PASS, 278 tests workspace PASS**.
-- **Sous-etape 4.2** (Search) : ✅ commité — canal/DM/around, jump-to-message, **17 tests search PASS, 295 tests workspace PASS**.
-- **Sous-etape 4.3** (Présence) : ✅ commité — statuts, replica presence, broadcast, **8 tests présence PASS, 303 tests workspace PASS**.
-- **Sous-etape 4.4** (Sounds) : ✅ commité — cues audio, notification policy, DND gate, **23 tests sounds PASS, 326 tests workspace PASS**.
-- **Sous-etape 4.5** (Embeds) : ✅ commité — résolution + rendu, **8 tests embeds PASS, 334 tests workspace PASS**.
+- **Sous-etape 5.1** (Origin-aware routing) : ✅ commité — getApiForOrigin, instanceStore, federationStore, **14 tests origin-aware routing PASS, 348 tests workspace PASS**.
+- **Sous-etape 5.2** (S2S) : 🚧 à démarrer — handshake, relay, epoch guard.
+- **Sous-etape 5.3** (Fan-out) : 🚧 à démarrer — explore/directory, layout LWW.
+- **Sous-etape 5.4** (Relay événements) : 🚧 à démarrer — messages, présence, amis, space_invite.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — M4 terminé, prêt pour M5
-- Codex (w3:p4) : idle — M4 terminé, prêt pour M5
+- Claude (w3:p3) : idle — prêt pour sous-etape 5.2 (S2S)
+- Codex (w3:p4) : idle — prêt pour sous-etape 5.2 (S2S)
 
 **Prochaines étapes** :
-1. Valider M4 (revue indépendante, commit final M4-VALIDATION)
-2. Passer à M5 (V1.0.0)
+1. Assigner sous-etape 5.2 (S2S) à Claude
+2. Assigner sous-etape 5.2 (S2S) à Codex
 3. Paralléliser tâches indépendantes
 4. Attendre fins avec surveillance native Herdr
 5. Vérifier livrables (cargo test, cargo clippy)
 6. Committer et pousser
 7. Continuer jusqu'à fin M5
 
-**Validation M4** :
-- Tous les tests workspace PASS (334 tests)
+**Validation M5** :
+- Tous les tests workspace PASS
 - Clippy sans nouveaux warnings
-- Social opérationnel
-- Search opérationnel
-- Présence opérationnelle
-- Sounds opérationnels
-- Embeds opérationnels
+- Origin-aware routing opérationnel
+- S2S opérationnel
+- Fan-out opérationnel
+- Relay événements opérationnel
 - Revue indépendante (Claude ou Codex)
-- Commit final M4-VALIDATION + push origin
+- Commit final M5-VALIDATION + push origin
