@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 #[derive(Parser)]
-#[command(name="backspace",about="Client Backspace",long_about=None)]
+#[command(name="backspace",version,about="Client Backspace",long_about=None)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
@@ -98,5 +98,13 @@ mod tests {
         assert!(
             Cli::try_parse_from(["backspace", "chat", "--instance", "https://example.com"]).is_ok()
         )
+    }
+    #[test]
+    fn version_flag_reports_the_package_version() {
+        let e = Cli::try_parse_from(["backspace", "--version"])
+            .err()
+            .unwrap();
+        assert_eq!(e.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert!(e.to_string().contains(env!("CARGO_PKG_VERSION")));
     }
 }

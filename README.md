@@ -17,7 +17,7 @@ Réimplémentation native en **Rust** du client [Backspace](https://github.com/T
 
 ## État
 
-Voir `PROGRESS.md`, `ROADMAP.md`, `BACKLOG.md`.
+Voir `PROGRESS.md`, `ROADMAP.md`, `BACKLOG.md` et `docs/RELEASE_CHECKLIST.md` (état réel des critères V1.0.0). Installation : `docs/INSTALL.md` ; utilisation : `docs/USER_GUIDE.md`.
 
 ## Arborescence documentaire
 
