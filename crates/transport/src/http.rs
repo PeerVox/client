@@ -1,18 +1,51 @@
 use crate::error::TransportError;
 use bs_protocol::{
-    ApiErrorBody, AuthResponse, CreateMessageRequest, LoginRequest, MessageWithUser,
-    RegisterRequest, Secret,
+    ApiErrorBody, AuthResponse, ChannelWire, CreateMessageRequest, LoginRequest, MessageWithUser,
+    RegisterRequest, Secret, SpaceWire, UpdateMessageRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
 use url::Url;
+/// Nouvelles tentatives des lectures (GET) sur erreur transitoire : réseau, délai
+/// dépassé, 502/503/504. Jamais sur 4xx ni 429 (affiché à l'utilisateur avec
+/// `retry_after`). Les écritures (POST/PATCH/DELETE) ne sont jamais rejouées : sans
+/// clé d'idempotence, un POST rejoué dupliquerait le message.
+#[derive(Clone, Copy, Debug)]
+pub struct RetryPolicy {
+    pub max_retries: u32,
+    /// Délai avant la 1re nouvelle tentative ; doublé ensuite.
+    pub base_delay: Duration,
+}
+
+impl Default for RetryPolicy {
+    fn default() -> Self {
+        Self {
+            max_retries: 2,
+            base_delay: Duration::from_millis(300),
+        }
+    }
+}
+
+fn is_transient(e: &TransportError) -> bool {
+    matches!(
+        e,
+        TransportError::Network(_)
+            | TransportError::Timeout
+            | TransportError::Api {
+                status: 502..=504,
+                ..
+            }
+    )
+}
+
 #[derive(Clone)]
 pub struct HttpClient {
     client: Client,
     base: Url,
     token: Option<Secret<String>>,
+    retry: RetryPolicy,
 }
 impl HttpClient {
     pub fn new(base_url: &str, user_agent: &str) -> Result<Self, TransportError> {
@@ -45,7 +78,13 @@ impl HttpClient {
             client,
             base,
             token: None,
+            retry: RetryPolicy::default(),
         })
+    }
+    pub fn with_retry(&self, retry: RetryPolicy) -> Self {
+        let mut n = self.clone();
+        n.retry = retry;
+        n
     }
     pub fn with_token(&self, token: Secret<String>) -> Self {
         let mut n = self.clone();
@@ -72,6 +111,100 @@ impl HttpClient {
         serde_json::from_value(self.json("api/auth/register", req).await?)
             .map_err(|e| TransportError::Decode(e.to_string()))
     }
+    /// GET authentifié avec nouvelles tentatives sur erreur transitoire.
+    async fn get_value(&self, u: Url) -> Result<Value, TransportError> {
+        let mut attempt = 0;
+        loop {
+            let mut q = self.client.get(u.clone());
+            if let Some(t) = &self.token {
+                q = q.bearer_auth(t.expose())
+            }
+            let res = match q.send().await {
+                Ok(r) => read_response(r).await,
+                Err(e) => Err(map_reqwest(e)),
+            };
+            match res {
+                Err(e) if is_transient(&e) && attempt < self.retry.max_retries => {
+                    tokio::time::sleep(self.retry.base_delay * 2u32.pow(attempt)).await;
+                    attempt += 1;
+                }
+                other => return other,
+            }
+        }
+    }
+    /// Requête avec méthode arbitraire (PATCH, DELETE), sans nouvelle tentative.
+    async fn send_value<T: Serialize>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<&T>,
+    ) -> Result<Value, TransportError> {
+        let u = self
+            .base
+            .join(path)
+            .map_err(|e| TransportError::Decode(e.to_string()))?;
+        let mut q = self.client.request(method, u);
+        if let Some(b) = body {
+            q = q.json(b);
+        }
+        if let Some(t) = &self.token {
+            q = q.bearer_auth(t.expose())
+        }
+        let r = q.send().await.map_err(map_reqwest)?;
+        read_response(r).await
+    }
+    fn url(&self, path: &str) -> Result<Url, TransportError> {
+        self.base
+            .join(path)
+            .map_err(|e| TransportError::Decode(e.to_string()))
+    }
+    /// `GET /api/spaces` → espaces dont l'utilisateur est membre (sans canaux :
+    /// `channels` vide ; les canaux viennent de `ready` ou de `list_channels`).
+    pub async fn list_spaces(&self) -> Result<Vec<SpaceWire>, TransportError> {
+        decode(self.get_value(self.url("api/spaces")?).await?)
+    }
+    /// `GET /api/spaces/:id` → détail avec `channels`.
+    pub async fn get_space(&self, space_id: &str) -> Result<SpaceWire, TransportError> {
+        decode(
+            self.get_value(self.url(&format!("api/spaces/{space_id}"))?)
+                .await?,
+        )
+    }
+    /// `GET /api/spaces/:id/channels` → canaux visibles, triés par position.
+    pub async fn list_channels(&self, space_id: &str) -> Result<Vec<ChannelWire>, TransportError> {
+        decode(
+            self.get_value(self.url(&format!("api/spaces/{space_id}/channels"))?)
+                .await?,
+        )
+    }
+    /// `PATCH /api/messages/:id` `{content}` → 200 `MessageWithUser` (auteur seul).
+    pub async fn edit_message(
+        &self,
+        message_id: &str,
+        content: &str,
+    ) -> Result<MessageWithUser, TransportError> {
+        let body = UpdateMessageRequest {
+            content: content.to_owned(),
+        };
+        decode(
+            self.send_value(
+                reqwest::Method::PATCH,
+                &format!("api/messages/{message_id}"),
+                Some(&body),
+            )
+            .await?,
+        )
+    }
+    /// `DELETE /api/messages/:id` → 200 `{success:true}` (auteur ou `MANAGE_MESSAGES`).
+    pub async fn delete_message(&self, message_id: &str) -> Result<(), TransportError> {
+        self.send_value::<()>(
+            reqwest::Method::DELETE,
+            &format!("api/messages/{message_id}"),
+            None,
+        )
+        .await
+        .map(|_| ())
+    }
     /// `GET /api/channels/:id/messages?before=&limit=` — page triée du plus
     /// ancien au plus récent (docs/systems/api.md, « Message history paging »).
     /// Sans `before` : les `limit` messages les plus récents (défaut serveur 50, borné 1-100).
@@ -94,13 +227,7 @@ impl HttpClient {
                 q.append_pair("limit", &l.to_string());
             }
         }
-        let mut q = self.client.get(u);
-        if let Some(t) = &self.token {
-            q = q.bearer_auth(t.expose())
-        }
-        let r = q.send().await.map_err(map_reqwest)?;
-        serde_json::from_value(read_response(r).await?)
-            .map_err(|e| TransportError::Decode(e.to_string()))
+        decode(self.get_value(u).await?)
     }
     /// `POST /api/channels/:id/messages` `{content}` → 201 `MessageWithUser`.
     /// Pas de nouvelle tentative automatique : le serveur n'offre pas de clé
@@ -131,6 +258,9 @@ impl HttpClient {
         let r = q.send().await.map_err(map_reqwest)?;
         read_response(r).await
     }
+}
+fn decode<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, TransportError> {
+    serde_json::from_value(v).map_err(|e| TransportError::Decode(e.to_string()))
 }
 fn map_reqwest(e: reqwest::Error) -> TransportError {
     if e.is_timeout() {
@@ -327,6 +457,209 @@ mod tests {
         assert!(matches!(
             c.send_message("10", "a").await,
             Err(TransportError::RateLimited { retry_after: 4 })
+        ));
+    }
+    fn client(s: &MockServer) -> HttpClient {
+        HttpClient::new(&s.uri(), "t")
+            .unwrap()
+            .with_token(Secret::new("tok".into()))
+            .with_retry(RetryPolicy {
+                max_retries: 2,
+                base_delay: Duration::ZERO,
+            })
+    }
+    fn space(id: &str) -> serde_json::Value {
+        serde_json::json!({"id":id,"name":"S","ownerId":"2","createdAt":5})
+    }
+    #[tokio::test]
+    async fn list_spaces_and_get_space() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!([space("1"), space("2")])),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        let mut detail = space("1");
+        detail["channels"] =
+            serde_json::json!([{"id":"10","spaceId":"1","name":"g","type":"text"}]);
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/1"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(detail))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert_eq!(c.list_spaces().await.unwrap().len(), 2);
+        let d = c.get_space("1").await.unwrap();
+        assert_eq!((d.name.as_str(), d.channels.len()), ("S", 1));
+    }
+    #[tokio::test]
+    async fn list_channels_route() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/1/channels"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                {"id":"10","spaceId":"1","name":"a","type":"text","position":0},
+                {"id":"11","spaceId":"1","name":"b","type":"voice","position":1}])))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let v = client(&s).list_channels("1").await.unwrap();
+        assert_eq!(
+            v.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(),
+            ["text", "voice"]
+        );
+    }
+    #[tokio::test]
+    async fn edit_message_patches_content() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/messages/8"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"content":"nouveau"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(msg("8", "nouveau")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert_eq!(
+            client(&s)
+                .edit_message("8", "nouveau")
+                .await
+                .unwrap()
+                .content
+                .as_deref(),
+            Some("nouveau")
+        );
+    }
+    #[tokio::test]
+    async fn delete_message_route_and_404() {
+        let s = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/messages/8"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"success":true})),
+            )
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("DELETE"))
+            .and(path("/api/messages/9"))
+            .respond_with(ResponseTemplate::new(404).set_body_json(
+                serde_json::json!({"error":"x","code":"message_not_found","statusCode":404}),
+            ))
+            .expect(1)
+            .mount(&s)
+            .await; // 404 : une seule requête, aucune nouvelle tentative
+        let c = client(&s);
+        c.delete_message("8").await.unwrap();
+        assert!(matches!(
+            c.delete_message("9").await,
+            Err(TransportError::Api { status: 404, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn status_mapping_401_403_404_429_on_get() {
+        let s = MockServer::start().await;
+        for (p, st) in [("a", 401u16), ("b", 403), ("c", 404)] {
+            Mock::given(method("GET"))
+                .and(path(format!("/api/spaces/{p}")))
+                .respond_with(
+                    ResponseTemplate::new(st)
+                        .set_body_json(serde_json::json!({"error":"e","code":"unauthorized"})),
+                )
+                .expect(1)
+                .mount(&s)
+                .await; // 4xx : jamais rejoué
+        }
+        Mock::given(method("GET"))
+            .and(path("/api/spaces/d"))
+            .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", "9"))
+            .expect(1)
+            .mount(&s)
+            .await; // 429 : jamais rejoué
+        let c = client(&s);
+        for (p, st) in [("a", 401u16), ("b", 403), ("c", 404)] {
+            assert!(
+                matches!(c.get_space(p).await, Err(TransportError::Api { status, .. }) if status == st)
+            );
+        }
+        assert!(matches!(
+            c.get_space("d").await,
+            Err(TransportError::RateLimited { retry_after: 9 })
+        ));
+    }
+    #[tokio::test]
+    async fn get_retries_transient_5xx_then_succeeds() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces"))
+            .respond_with(ResponseTemplate::new(503))
+            .up_to_n_times(2)
+            .expect(2)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(client(&s).list_spaces().await.unwrap().is_empty());
+    }
+    #[tokio::test]
+    async fn get_gives_up_after_max_retries() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/spaces"))
+            .respond_with(ResponseTemplate::new(502))
+            .expect(3)
+            .mount(&s)
+            .await; // 1 + 2 nouvelles tentatives
+        assert!(matches!(
+            client(&s).list_spaces().await,
+            Err(TransportError::Api { status: 502, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn writes_are_never_retried() {
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/channels/10/messages"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/messages/8"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let c = client(&s);
+        assert!(c.send_message("10", "a").await.is_err());
+        assert!(c.edit_message("8", "a").await.is_err());
+    }
+    #[tokio::test]
+    async fn network_error_is_retried_then_reported() {
+        let c = HttpClient::new("http://127.0.0.1:1", "t")
+            .unwrap()
+            .with_retry(RetryPolicy {
+                max_retries: 1,
+                base_delay: Duration::ZERO,
+            });
+        assert!(matches!(
+            c.list_spaces().await,
+            Err(TransportError::Network(_))
         ));
     }
 }

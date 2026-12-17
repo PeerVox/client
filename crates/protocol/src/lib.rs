@@ -7,7 +7,9 @@ pub mod snowflake;
 pub mod user;
 pub mod ws;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
-pub use chat::{ChannelWire, CreateMessageRequest, MessageWithUser, ReadState, SpaceWire};
+pub use chat::{
+    ChannelWire, CreateMessageRequest, MessageWithUser, ReadState, SpaceWire, UpdateMessageRequest,
+};
 pub use error::{ApiErrorBody, ErrorCode};
 pub use permissions::PermissionBits;
 pub use secret::Secret;

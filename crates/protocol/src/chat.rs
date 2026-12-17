@@ -63,6 +63,12 @@ pub struct CreateMessageRequest {
     pub content: String,
 }
 
+/// `UpdateMessageRequest` (types.ts:928-930).
+#[derive(Clone, Debug, Serialize)]
+pub struct UpdateMessageRequest {
+    pub content: String,
+}
+
 /// `ReadState` (types.ts:315-318).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
