@@ -1,14 +1,15 @@
 use crate::error::TransportError;
 use bs_protocol::{
     ApiErrorBody, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelSearchResponse,
-    ChannelWire, CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest,
+    ChannelWire, ChosenStatus, CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest,
     CreateMessageRequest, CreateRoleRequest, DiscoverResponse, DmChannelWire, DmMessageWire,
     DmSearchResponse, FriendDecision, FriendDecisionBody, FriendRequestWire, FriendWire,
     InviteCodeResponse, InvitePreview, JoinDecision, JoinDecisionBody, JoinRequestWire,
     JoinRequestsResponse, JoinSpaceRequest, LiveKitTarget, LiveKitTokenResponse, LoginRequest,
     MessageWithUser, MutualsResponse, OverridePutBody, OverridePutResponse, OverrideTarget,
     OverrideWire, RegisterRequest, RequestJoinBody, RoleWire, SearchFilters, Secret,
-    SendFriendRequest, SendFriendResponse, SpaceWire, UpdateMessageRequest, UpdateRoleRequest,
+    SendFriendRequest, SendFriendResponse, SpaceWire, StatusPatch, UpdateMessageRequest,
+    UpdateRoleRequest,
 };
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde::Serialize;
@@ -333,6 +334,14 @@ impl HttpClient {
             self.get_value(with_pairs(u, around_pairs(message_id, limit)))
                 .await?,
         )
+    }
+    /// `PATCH /api/users/@me {status}` : change le statut choisi (hors connexion WS ; avec une
+    /// connexion, `ClientEvent::PresenceUpdate` fait la même chose). Jamais rejoué.
+    pub async fn set_status(&self, status: ChosenStatus) -> Result<(), TransportError> {
+        let u = self.url_segments(&["api", "users", "@me"])?;
+        self.send_url(reqwest::Method::PATCH, u, Some(&StatusPatch { status }))
+            .await
+            .map(|_| ())
     }
     /// `GET /api/social/friends`.
     pub async fn list_friends(&self) -> Result<Vec<FriendWire>, TransportError> {
@@ -2445,5 +2454,40 @@ mod tests {
             .is_err());
         assert!(client(&s).messages_around("", "5", None).await.is_err());
         assert!(s.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn set_status_patches_me() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/users/@me"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"status":"dnd"})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(serde_json::json!({"id":"1","username":"u","status":"dnd"})),
+            )
+            .expect(1)
+            .mount(&s)
+            .await;
+        client(&s)
+            .set_status(bs_protocol::ChosenStatus::Dnd)
+            .await
+            .unwrap();
+    }
+    #[tokio::test]
+    async fn set_status_error_not_retried() {
+        let s = MockServer::start().await;
+        Mock::given(method("PATCH"))
+            .and(path("/api/users/@me"))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert!(client(&s)
+            .set_status(bs_protocol::ChosenStatus::Online)
+            .await
+            .is_err());
     }
 }

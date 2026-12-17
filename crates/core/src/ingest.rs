@@ -1,5 +1,6 @@
 //! Alimentation des stores depuis `ready` et les événements WS.
 use crate::dm_call::{CallState, DmCall, DmCallStore};
+use crate::presence::PresenceStore;
 use crate::social::{friend_from_wire, SocialStore};
 use crate::{
     Channel, ChannelKind, ChannelStore, Message, MessageStore, Space, SpaceStore, UnreadStore,
@@ -7,7 +8,7 @@ use crate::{
 };
 use bs_protocol::{
     ChannelWire, MessageWithUser, PermissionBits, Ready, ServerEvent, Snowflake, SpaceWire,
-    VoiceAction,
+    UserStatus, VoiceAction,
 };
 use std::collections::BTreeMap;
 
@@ -21,6 +22,7 @@ pub struct Stores {
     pub voice: VoiceStore,
     pub dm_calls: DmCallStore,
     pub social: SocialStore,
+    pub presence: PresenceStore,
 }
 
 fn sf(s: &str) -> Option<Snowflake> {
@@ -104,6 +106,11 @@ impl Stores {
             .unwrap_or_default();
         self.unread.replace(counts(&unread));
         self.social.set_me(sf(&ready.user.id));
+        // Le `ready` ne donne que le statut de l'utilisateur ; le reste arrive par `presence_update`.
+        self.presence.clear();
+        if let (Some(me), Some(st)) = (sf(&ready.user.id), UserStatus::parse(&ready.user.status)) {
+            self.presence.set(me, st);
+        }
         self.ingest_ready_voice(ready);
         self.ingest_ready_calls(ready);
         skipped
@@ -314,6 +321,12 @@ impl Stores {
                     .and_then(sf)
                     .is_some_and(|d| self.dm_calls.remove(Some(d), None))
             }
+            ServerEvent::PresenceUpdate {
+                user_id, status, ..
+            } => match (sf(user_id), UserStatus::parse(status)) {
+                (Some(u), Some(st)) => self.presence.set(u, st),
+                _ => false,
+            },
             ServerEvent::FriendRequestReceived(r) | ServerEvent::FriendRequestSent(r) => {
                 self.social.upsert_request(r)
             }
@@ -669,5 +682,46 @@ mod tests {
         assert!(!st.apply_event(&ev(json!({"type":"friend_removed","userId":"3"}))));
         // Échec de relais : aucun état à changer.
         assert!(!st.apply_event(&ev(json!({"type":"friend_request_relay_failed","requestId":"1","reason":"peer_rejected","message":"m","targetHandle":"x@y"}))));
+    }
+
+    #[test]
+    fn presence_from_ready_and_events() {
+        let st = Stores::new();
+        let mut r = ready(json!({}));
+        r.user.status = "dnd".into();
+        st.ingest_ready(&r);
+        assert_eq!(st.presence.status(sfn(7)), UserStatus::Dnd);
+        assert!(st.apply_event(&ev(
+            json!({"type":"presence_update","userId":"2","status":"online"})
+        )));
+        assert!(
+            !st.apply_event(&ev(
+                json!({"type":"presence_update","userId":"2","status":"online"})
+            )),
+            "inchangé"
+        );
+        assert!(st.apply_event(&ev(
+            json!({"type":"presence_update","userId":"2","status":"offline","activities":[]})
+        )));
+        assert_eq!(st.presence.status(sfn(2)), UserStatus::Offline);
+        // Autre appareil : le statut de l'utilisateur lui-même change aussi.
+        st.apply_event(&ev(
+            json!({"type":"presence_update","userId":"7","status":"idle"}),
+        ));
+        assert_eq!(st.presence.status(sfn(7)), UserStatus::Idle);
+        // Valeur inconnue / identifiant invalide : ignorés, sans erreur.
+        assert!(!st.apply_event(&ev(
+            json!({"type":"presence_update","userId":"2","status":"invisible"})
+        )));
+        assert!(!st.apply_event(&ev(
+            json!({"type":"presence_update","userId":"x","status":"online"})
+        )));
+        // Un nouveau ready repart de zéro.
+        st.apply_event(&ev(
+            json!({"type":"presence_update","userId":"2","status":"idle"}),
+        ));
+        st.ingest_ready(&ready(json!({}))); // l'utilisateur du ready est « online »
+        assert_eq!(st.presence.status(sfn(7)), UserStatus::Online);
+        assert_eq!(st.presence.status(sfn(2)), UserStatus::Offline);
     }
 }

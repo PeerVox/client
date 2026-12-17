@@ -80,6 +80,10 @@ pub enum ClientEvent {
     VoiceDisconnect {
         user_id: String,
     },
+    /// `presence_update` (types.ts:701) : change le statut choisi ; le serveur le diffuse.
+    PresenceUpdate {
+        status: crate::presence::ChosenStatus,
+    },
     /// `dm_call_start` (types.ts:712) : appel d'un DM (WS uniquement, aucune route REST).
     #[serde(rename_all = "camelCase")]
     DmCallStart {
@@ -293,6 +297,16 @@ pub enum ServerEvent {
         phase: String,
         failures: Vec<CallFailure>,
     },
+    /// `presence_update` (types.ts:745) : diffusé au « profile audience » de l'utilisateur
+    /// (amis, co-membres d'espaces et de DM) et à ses propres sessions. `status` reste une
+    /// chaîne : une valeur inconnue ne doit pas faire échouer le décodage. Les activités
+    /// éventuelles sont ignorées.
+    PresenceUpdate {
+        user_id: String,
+        status: String,
+        home_user_id: Option<String>,
+        home_instance: Option<String>,
+    },
     /// `friend_request_received` (types.ts:758) : demande entrante.
     FriendRequestReceived(Box<FriendRequestWire>),
     /// `friend_request_sent` (types.ts:780) : écho aux autres sessions de l'expéditeur.
@@ -440,6 +454,12 @@ impl<'de> Deserialize<'de> for ServerEvent {
                 terminal: field(&v, "terminal")?,
                 phase: field(&v, "phase")?,
                 failures: field(&v, "failures")?,
+            }),
+            "presence_update" => Ok(Self::PresenceUpdate {
+                user_id: field(&v, "userId")?,
+                status: field(&v, "status")?,
+                home_user_id: opt(&v, "homeUserId"),
+                home_instance: opt(&v, "homeInstance"),
             }),
             "friend_request_received" => {
                 Ok(Self::FriendRequestReceived(Box::new(field(&v, "request")?)))
@@ -833,5 +853,33 @@ mod tests {
             ServerEvent::FriendRequestRelayFailed { reason, .. } if reason == "peer_rejected"
         ));
         assert!(serde_json::from_str::<ServerEvent>(r#"{"type":"friend_removed"}"#).is_err());
+    }
+
+    #[test]
+    fn presence_events() {
+        assert_eq!(
+            serde_json::to_string(&ClientEvent::PresenceUpdate {
+                status: crate::presence::ChosenStatus::Idle
+            })
+            .unwrap(),
+            r#"{"type":"presence_update","status":"idle"}"#
+        );
+        assert!(matches!(
+            ev(r#"{"type":"presence_update","userId":"7","status":"dnd","activities":[{"type":"playing","name":"x"}],"homeUserId":"h","homeInstance":"x.org"}"#),
+            ServerEvent::PresenceUpdate { user_id, status, home_instance: Some(i), .. } if user_id == "7" && status == "dnd" && i == "x.org"
+        ));
+        assert!(matches!(
+            ev(
+                r#"{"type":"presence_update","userId":"7","status":"offline","homeUserId":null,"homeInstance":null}"#
+            ),
+            ServerEvent::PresenceUpdate {
+                home_user_id: None,
+                ..
+            }
+        ));
+        assert!(serde_json::from_str::<ServerEvent>(
+            r#"{"type":"presence_update","status":"online"}"#
+        )
+        .is_err());
     }
 }

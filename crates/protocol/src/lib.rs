@@ -7,6 +7,7 @@ pub mod invite;
 pub mod livekit;
 pub mod membership;
 pub mod permissions;
+pub mod presence;
 pub mod role;
 pub mod search;
 pub mod secret;
@@ -32,6 +33,7 @@ pub use invite::{
 pub use livekit::{LiveKitTarget, LiveKitTokenResponse};
 pub use membership::{BanRequest, BanWire};
 pub use permissions::PermissionBits;
+pub use presence::{ChosenStatus, StatusPatch, UserStatus};
 pub use role::{
     AssignRoleRequest, CreateRoleRequest, OverridePutBody, OverridePutResponse, OverrideTarget,
     OverrideWire, RoleWire, UpdateRoleRequest,
