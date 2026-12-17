@@ -62,6 +62,7 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Utiliser Gitea pour le suivi du développement et Outline pour la documentation.
 - Exiger des tests et des preuves de fonctionnement avant chaque validation.
 - Aucun contournement de la CI ni merge sans autorisation utilisateur.
+- **Réattribution des tâches bloquées par permissions** : lorsqu'un agent est bloqué par ses permissions, réattribuer la tâche à un agent disposant des autorisations nécessaires, sans contourner les restrictions.
 
 ## Autonomie
 
