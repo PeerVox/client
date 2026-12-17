@@ -398,6 +398,7 @@ name = "backspace-transport"
 version = "0.0.1"
 dependencies = [
  "backspace-protocol",
+ "base64 0.23.1",
  "futures-util",
  "reqwest",
  "serde",

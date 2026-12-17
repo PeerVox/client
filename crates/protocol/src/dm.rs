@@ -48,6 +48,8 @@ pub struct DmMessageWire {
     pub kind: Option<String>,
     #[serde(default)]
     pub user: Option<User>,
+    #[serde(default)]
+    pub attachments: Vec<crate::attachment::AttachmentWire>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -86,7 +88,10 @@ pub struct CreateGroupDmRequest {
 /// `CreateDmMessageRequest`, `content` seul (pas de pièces jointes ni de réponse en M2.1).
 #[derive(Clone, Debug, Serialize)]
 pub struct CreateDmMessageRequest {
+    /// Le serveur exige du contenu ou des attachments (`content_required`).
     pub content: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<String>,
 }
 
 #[cfg(test)]
@@ -158,7 +163,8 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&CreateDmMessageRequest {
-                content: "a".into()
+                content: "a".into(),
+                attachments: vec![]
             })
             .unwrap(),
             r#"{"content":"a"}"#

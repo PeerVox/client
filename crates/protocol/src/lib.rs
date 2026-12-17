@@ -1,3 +1,4 @@
+pub mod attachment;
 pub mod auth;
 pub mod chat;
 pub mod dm;
@@ -10,6 +11,7 @@ pub mod secret;
 pub mod snowflake;
 pub mod user;
 pub mod ws;
+pub use attachment::AttachmentWire;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
 pub use chat::{
     ChannelWire, CreateMessageRequest, MessageWithUser, ReactionWire, ReadState, SpaceWire,

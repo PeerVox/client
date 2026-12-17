@@ -7,7 +7,7 @@ license.workspace = true
 name = "bs_transport"
 [dependencies]
 bs-protocol = { path = "../protocol", package = "backspace-protocol" }
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -16,6 +16,7 @@ url.workspace = true
 futures-util.workspace = true
 tokio-tungstenite.workspace = true
 tokio-util = { version = "0.7", features = ["rt"] }
+base64 = "0.23.1"
 [dev-dependencies]
 wiremock = "0.6"
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

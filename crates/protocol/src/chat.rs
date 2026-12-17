@@ -56,6 +56,8 @@ pub struct MessageWithUser {
     pub kind: Option<String>,
     #[serde(default)]
     pub user: Option<User>,
+    #[serde(default)]
+    pub attachments: Vec<crate::attachment::AttachmentWire>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -63,7 +65,11 @@ pub struct MessageWithUser {
 /// `CreateMessageRequest` (types.ts:922-926), `content` seul en M1.
 #[derive(Clone, Debug, Serialize)]
 pub struct CreateMessageRequest {
+    /// Peut être vide si `attachments` ne l'est pas (`message_empty` sinon, messages.ts:348).
     pub content: String,
+    /// Identifiants d'attachments téléversés (`AttachmentWire::id`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<String>,
 }
 
 /// `Reaction` (types.ts:501-508).
@@ -135,8 +141,15 @@ mod tests {
     fn create_request_shape() {
         let j = serde_json::to_string(&CreateMessageRequest {
             content: "x".into(),
+            attachments: vec![],
         })
         .unwrap();
         assert_eq!(j, r#"{"content":"x"}"#);
+        let j = serde_json::to_string(&CreateMessageRequest {
+            content: String::new(),
+            attachments: vec!["9".into()],
+        })
+        .unwrap();
+        assert_eq!(j, r#"{"content":"","attachments":["9"]}"#);
     }
 }

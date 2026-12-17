@@ -45,6 +45,9 @@ fn is_transient(e: &TransportError) -> bool {
     )
 }
 
+mod tus;
+pub use tus::{TusUpload, UploadOptions};
+
 #[derive(Clone)]
 pub struct HttpClient {
     client: Client,
@@ -547,8 +550,18 @@ impl HttpClient {
         dm_id: &str,
         content: &str,
     ) -> Result<DmMessageWire, TransportError> {
+        self.send_dm_message_with(dm_id, content, &[]).await
+    }
+    /// Comme `send_dm_message`, avec des attachments déjà téléversés.
+    pub async fn send_dm_message_with(
+        &self,
+        dm_id: &str,
+        content: &str,
+        attachments: &[String],
+    ) -> Result<DmMessageWire, TransportError> {
         let body = CreateDmMessageRequest {
             content: content.to_owned(),
+            attachments: attachments.to_vec(),
         };
         decode(
             self.send_value(
@@ -595,8 +608,18 @@ impl HttpClient {
         channel_id: &str,
         content: &str,
     ) -> Result<MessageWithUser, TransportError> {
+        self.send_message_with(channel_id, content, &[]).await
+    }
+    /// Comme `send_message`, avec des attachments déjà téléversés (`AttachmentWire::id`).
+    pub async fn send_message_with(
+        &self,
+        channel_id: &str,
+        content: &str,
+        attachments: &[String],
+    ) -> Result<MessageWithUser, TransportError> {
         let body = CreateMessageRequest {
             content: content.to_owned(),
+            attachments: attachments.to_vec(),
         };
         serde_json::from_value(
             self.json(&format!("api/channels/{channel_id}/messages"), &body)
@@ -1853,5 +1876,48 @@ mod tests {
                 .await,
             Err(TransportError::Decode(_))
         ));
+    }
+    #[tokio::test]
+    async fn send_message_with_attachments_posts_ids() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST")).and(path("/api/channels/10/messages")).and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"content":"","attachments":["9"]})))
+            .respond_with(ResponseTemplate::new(201).set_body_json({
+                let mut m = msg("8", "");
+                m["attachments"] = serde_json::json!([{"id":"9","messageId":"8","filename":"9.png","originalName":"a.png","mimetype":"image/png","size":3,"createdAt":1}]);
+                m
+            })).expect(1).mount(&s).await;
+        let m = client(&s)
+            .send_message_with("10", "", &["9".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(
+            (m.attachments.len(), m.attachments[0].filename.as_str()),
+            (1, "9.png")
+        );
+    }
+    #[tokio::test]
+    async fn send_dm_message_with_attachments_posts_ids() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/dm/1/messages"))
+            .and(body_json(
+                serde_json::json!({"content":"voir","attachments":["9","10"]}),
+            ))
+            .respond_with(ResponseTemplate::new(201).set_body_json(dmmsg("6", "voir")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let ids = ["9".to_string(), "10".to_string()];
+        assert_eq!(
+            client(&s)
+                .send_dm_message_with("1", "voir", &ids)
+                .await
+                .unwrap()
+                .id,
+            "6"
+        );
     }
 }
