@@ -14,8 +14,35 @@ use crate::{
     config::Config,
 };
 
+/// `true` seulement quand `bs_secrets` persiste les jetons dans le trousseau du système.
+/// Il ne le fait pas encore (store en mémoire : blocage n° 1 de l'audit, `crates/secrets`
+/// hors de portée de l'assistant) : un jeton obtenu par `login` disparaît avec le processus et
+/// reste lisible en mémoire. À passer à `true` avec le correctif du backend, pas avant.
+pub const SECURE_TOKEN_STORE: bool = false;
+
+pub fn require_secure_store() -> Result<()> {
+    require_secure_store_with(SECURE_TOKEN_STORE)
+}
+
+fn require_secure_store_with(available: bool) -> Result<()> {
+    if available {
+        return Ok(());
+    }
+    bail!(
+        "trousseau sécurisé indisponible dans cette préversion : les jetons ne sont pas \
+         enregistrés dans le trousseau du système, la commande est désactivée \
+         (voir docs/RELEASE_CHECKLIST.md, blocage n° 1)"
+    )
+}
+
 /// Le trousseau est initialisé une seule fois, par `main` (un second appel échoue).
 pub async fn run(cli: Cli) -> Result<()> {
+    if matches!(
+        cli.command,
+        Commands::Login { .. } | Commands::Register { .. } | Commands::Connect { .. }
+    ) {
+        require_secure_store()?;
+    }
     match cli.command {
         Commands::Login {
             instance,
@@ -198,6 +225,13 @@ mod tests {
 
     fn no_prompt() -> io::Result<String> {
         panic!("l'invite ne doit pas être appelée hors terminal")
+    }
+
+    #[test]
+    fn commands_are_disabled_without_a_secure_store() {
+        assert!(require_secure_store_with(true).is_ok());
+        let e = require_secure_store_with(false).unwrap_err().to_string();
+        assert!(e.contains("trousseau sécurisé indisponible"), "{e}");
     }
 
     #[test]

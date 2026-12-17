@@ -144,6 +144,7 @@ pub async fn prepare(
 /// Point d'entrée synchrone : prépare dans le runtime, puis lance Iced sur le
 /// thread appelant, hors `block_on` (Iced crée son propre runtime).
 pub fn run_chat(rt: &tokio::runtime::Runtime, instance: &str) -> Result<()> {
+    crate::run::require_secure_store()?;
     bs_secrets::init_default_store().context("Keyring indisponible")?;
     let origin = crate::config::Config::from_instance(instance)?.origin;
     let token = bs_secrets::get_token("home")

@@ -9,7 +9,7 @@ n'est accepté que pour `localhost` et `127.0.0.1`).
 | Commande | Effet |
 |---|---|
 | `backspace register --instance URL --username NOM [--invite CODE] --password-stdin` | Crée un compte (code d'invitation si l'instance l'exige). |
-| `backspace login --instance URL --username NOM --password-stdin` | Se connecte. **Limite actuelle : le jeton n'est gardé qu'en mémoire du processus, pas dans le trousseau du système** (voir `docs/RELEASE_CHECKLIST.md`, n° 1) ; `connect` lancé dans un autre processus ne le retrouve pas. |
+| `backspace login --instance URL --username NOM --password-stdin` | **Désactivée dans cette préversion** : le jeton ne pourrait pas être enregistré dans le trousseau du système (voir `docs/RELEASE_CHECKLIST.md`, n° 1). |
 | `backspace connect --instance URL [--timeout S] [--stay]` | Ouvre la connexion WebSocket ; `--stay` la maintient. |
 | `backspace chat --instance URL` | Ouvre la fenêtre : espaces, canaux, messages, envoi, historique. |
 | `backspace logout --instance URL` | Supprime le jeton enregistré. |
