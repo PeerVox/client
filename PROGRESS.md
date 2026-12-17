@@ -93,35 +93,36 @@ Dernière mise à jour : 2026-12-16 (Phase 1 en cours, bascule partielle en dire
 
 **Validation M0-dev** : ✅ workspace complet (7 crates), 51 tests PASS, clippy sans nouveaux warnings critiques.
 
-## M1 — progression implémentation
+## M2 — progression implémentation
 
-- **Sous-etape 1.1** (core stores) : ✅ commité `f0ee4db` — stores Space/Channel/Message/Auth (mono-instance), **16 tests core PASS, 60 tests workspace PASS**.
-- **Sous-etape 1.2** (transport routes) : ✅ commité — routes spaces/channels/messages (CRUD + liste + pagination), **9 tests routes PASS, 121 tests workspace PASS**.
-- **Sous-etape 1.3** (UI minimal) : ✅ commité `8b66980` — UI Iced minimale (sidebar, messages, composer), **8 tests UI PASS, 68 tests workspace PASS**.
-- **Sous-etape 1.4** (messages) : ✅ commité `c858c2b` — envoi/réception messages (REST + WS), pagination, mark-read, **31 tests messages PASS, 99 tests workspace PASS**.
-- **Sous-etape 1.5** (permissions) : ✅ commité `7e4977d` — bits + computePermissions (gating UI de base), **13 tests permissions PASS, 112 tests workspace PASS**.
+- **Sous-etape 2.1** (DM base) : ✅ commité — liste DM, créer 1-on-1/groupe, envoyer/éditer/supprimer msg DM, réactions DM, **11 tests DM PASS, 132 tests workspace PASS**.
+- **Sous-etape 2.2** (Invites) : 🚧 à démarrer — génération invite code, join par code, public join, join request.
+- **Sous-etape 2.3** (Membership) : 🚧 à démarrer — leave/kick, ban/unban, lister bans.
+- **Sous-etape 2.4** (Rôles) : 🚧 à démarrer — CRUD, assignation, hiérarchie, overrides.
+- **Sous-etape 2.5** (Uploads tus) : 🚧 à démarrer — upload resumable + service fichiers.
 
 **Stratégie** : micro-tâches par sous-etape + parallélisation Claude/Codex + persistance incrémentale.
 
 **Agents Herdr** :
-- Claude (w3:p3) : idle — M1 terminé, prêt pour M2
+- Claude (w3:p3) : idle — prêt pour sous-etape 2.2 (Invites)
 - Codex (w3:p4) : blocked — besoin déblocage interactif
 
 **Prochaines étapes** :
-1. Valider M1 (revue indépendante, commit final M1-VALIDATION)
-2. Passer à M2 (Multi-instance + DM)
-3. Débloquer Codex ou assigner tâches M2 à Claude
-4. Paralléliser tâches indépendantes
-5. Attendre fins avec surveillance native Herdr
-6. Vérifier livrables (cargo test, cargo clippy)
-7. Committer et pousser
-8. Continuer jusqu'à fin M2
+1. Assigner sous-etape 2.2 (Invites) à Claude
+2. Débloquer Codex ou assigner sous-etape 2.2 (Invites) à Claude
+3. Paralléliser tâches indépendantes
+4. Attendre fins avec surveillance native Herdr
+5. Vérifier livrables (cargo test, cargo clippy)
+6. Committer et pousser
+7. Continuer jusqu'à fin M2
 
-**Validation M1** :
-- Tous les tests workspace PASS (121 tests)
-- Clippy sans nouveaux warnings critiques
-- UI fonctionnelle (sidebar, messages, composer)
-- Envoi/réception messages en temps réel
-- Permissions gating UI de base
+**Validation M2** :
+- Tous les tests workspace PASS
+- Clippy sans nouveaux warnings
+- DM fonctionnel
+- Invites opérationnels
+- Membership opérationnel
+- Rôles appliqués
+- Uploads tus opérationnels
 - Revue indépendante (Claude ou Codex)
-- Commit final M1-VALIDATION + push origin
+- Commit final M2-VALIDATION + push origin
