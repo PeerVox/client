@@ -1,5 +1,10 @@
 # ROADMAP — Jalons Backspace Client RS
 
+> **Note 2026-12-18** : ce document est l'ancien découpage pré-Tauri (ère Iced).
+> La roadmap active de la V1.0.0 est `analysis/TAURI_MIGRATION.md` (phases M0-M5 :
+> M0 audit/scaffold, M1 portage desktop, M2 parité fonctionnelle, M3 mobile,
+> M4 tests/sécurité, M5 packaging/CI-CD). Coordinateur : OpenCode (Hermes retiré).
+
 Découpage en jalons. Chaque tâche a un responsable, des dépendances, des critères d'acceptation et des tests associés (voir `BACKLOG.md`).
 
 | Jalon | Intitulé | Dépendances | Statut |

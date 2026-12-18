@@ -1,7 +1,7 @@
 # ROADMAP — Client Backspace RS vers V1.0.0
 
 Dérivé de `analysis/BACKLOG.md` et `analysis/feature-parity.md`.
-Approche : jalons incrémentaux, chaque jalon = preuves de fonctionnement (tests) avant validation. Hermes coordonne ; Claude Code conçoit ; Codex implémente.
+Approche : jalons incrémentaux, chaque jalon = preuves de fonctionnement (tests) avant validation. OpenCode coordonne ; Claude Code porte le frontend upstream ; Codex implémente le backend Rust-Tauri.
 
 ## M0 — Squelette & fondations (cible : semaine 1-2)
 
@@ -123,14 +123,14 @@ Approche : jalons incrémentaux, chaque jalon = preuves de fonctionnement (tests
 
 ## Jalons de validation (règle Herdr)
 
-- Chaque jalon M0→M6 exige des **preuves de fonctionnement** (tests + exécution réelle) avant validation par Hermes.
+- Chaque jalon M0→M6 exige des **preuves de fonctionnement** (tests + exécution réelle) avant validation par OpenCode.
 - Revues croisées : Claude Code revoie l'implémentation Codex ; Codex revoie la conception Claude.
 - Aucun merge sans autorisation utilisateur ; pas de contournement CI.
-- Backlog (`BACKLOG.md`) et roadmap (`ROADMAP.md`) maintenus à jour par Hermes.
+- Backlog (`BACKLOG.md`) et roadmap (`ROADMAP.md`) maintenus à jour par OpenCode.
 
 ## Autonomie
 
-- Hermes enchaîne automatiquement les tâches validées jusqu'à V1.0.0.
+- OpenCode enchaîne automatiquement les tâches validées jusqu'à V1.0.0.
 - Sollicitation utilisateur uniquement pour : blocages réels, opérations sensibles (merge, release, credentials), décisions structurantes (choix Iced vs egui, licence, stratégie auto-update).
 
 **AMBIGU** : les durées sont indicatives (dépendent de la stabilité du fournisseur et de la complexité LiveKit/fédération). Le choix Iced vs egui doit être tranché par un spike en M0/M1. La fédération (M5) est le risque majeur.
