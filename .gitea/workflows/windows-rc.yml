@@ -141,8 +141,9 @@ jobs:
               sudo apk add --no-cache build-base cmake perl pkgconf dbus-dev linux-headers
             fi
           else
-            sudo apt-get update
-            sudo apt-get install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev
+            SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+            $SUDO apt-get update
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev
           fi
           cmake --version | head -1
 
@@ -170,8 +171,9 @@ jobs:
               sudo apk add --no-cache build-base clang lld llvm cmake nasm perl zip jq pkgconf openssl-dev
             fi
           else
-            sudo apt-get update
-            sudo apt-get install --no-install-recommends -y clang lld llvm cmake nasm perl zip jq pkg-config libssl-dev
+            SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+            $SUDO apt-get update
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y clang lld llvm cmake nasm perl zip jq pkg-config libssl-dev
           fi
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
