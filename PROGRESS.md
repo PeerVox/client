@@ -1,6 +1,6 @@
 # PROGRESS — Avancement réel
 
-Dernière mise à jour : 2026-12-18 (commit a44c441 intégré, tâches PRIORITY 2 déléguées).
+Dernière mise à jour : 2026-12-18 (reprise OpenCode : commits 04882e2 + 9bf973d, tâches Windows-build et frontend déléguées).
 
 ## Référence upstream
 
@@ -212,3 +212,26 @@ Dernière mise à jour : 2026-12-18 (commit a44c441 intégré, tâches PRIORITY 
 - Codex (w3:p4) : Backend Tauri 2 + commandes IPC + auth/keyring — working
 
 **Objectif M1 :** Client desktop fonctionnel avec frontend upstream + backend Rust.
+
+## Reprise 2026-12-18 (OpenCode coordinateur, Hermes retiré)
+
+**État au démarrage :**
+- ORCHESTRATION.md mis à jour : Hermes → OpenCode (commit 04882e2)
+- WIP Codex intégré et committé (commit 9bf973d) : suppression dépendance bs-media (opus/cmake bloquant), alias IPC (`session_snapshot`, `channel_list`, `message_send`), durcissement `sanitize_json` (clés contenant des secrets), icônes, consolidation M0. `cargo check` src-tauri PASS.
+- Bloqueur build natif Linux confirmé : glib-2.0/gobject-2.0/webkit2gtk absents, pas de sudo, utilisateur hors groupe docker → environnements Docker préparés (commit 79f62b9) mais inaccessibles tant que l'utilisateur n'est pas ajouté au groupe docker (ADMIN-SETUP.md).
+- Capabilities cohérentes : `default.json` référence auth-commands, session-commands, chat-read/write, native-shell — tous présents dans `permissions/app.toml`. Bloqueur Claude n°2 résolu.
+
+**Décision architecturale (tranche bloqueur Claude n°3) :**
+- PORTER le frontend upstream, PAS le réécrire. L'UI upstream conserve ses appels REST directs à l'instance avec son jeton. Le backend Rust Tauri ajoute auth/keyring/événements natifs en complément.
+
+**Tâches en cours :**
+| Agent | Tâche | Statut |
+|---|---|---|
+| Codex (w3:p4) | Cross-compilation Windows via cargo-xwin (binaire desktop prioritaire) | working |
+| Claude (w3:p3) | Tests frontend verts + audit origins + CSP + navigation E2E mockée | working |
+
+**Prochaines étapes M1 :**
+1. Valider le build Windows (Codex) → binaire réellement utilisable
+2. Frontend tests verts + navigation E2E (Claude)
+3. Intégration notifications natives (restant selon rapport Codex)
+4. Tests réels sur https://backspace-test.thelasky.fr depuis le client graphique (pas seulement API)
