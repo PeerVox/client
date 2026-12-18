@@ -51,20 +51,100 @@ python3 /home/ai/.hermes/cache/scratch/herdr-surveillance.py w3:p4 120
 python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/cache/scratch/prompt-etape6-core.txt w3:p4 120
 ```
 
-## Règles de développement
+## Environnements Docker de développement
 
-- Un seul dépôt local partagé (`/home/ai/projects/backspace-clientrs`).
-- Aucun nouveau worktree ni clone supplémentaire.
-- Une seule branche feature active par projet.
-- Coordonner les modifications concurrentes pour éviter les conflits.
-- Ne jamais solliciter les agents d'un autre workspace.
-- Exploiter les skills partagés : Graphify, Ponytail, Agent Skills.
-- Utiliser Gitea pour le suivi du développement et Outline pour la documentation.
-- Exiger des tests et des preuves de fonctionnement avant chaque validation.
-- Aucun contournement de la CI ni merge sans autorisation utilisateur.
-- **Réattribution des tâches bloquées par permissions** : lorsqu'un agent est bloqué par ses permissions, réattribuer la tâche à un agent disposant des autorisations nécessaires, sans contourner les restrictions.
-- **Stratégie après deux tentatives** : après deux tentatives infructueuses équivalentes, changer de stratégie, déléguer ou signaler le blocage. Ne jamais répéter indéfiniment une recherche.
-- **Délégation exclusive via Herdr** : Hermes ne délègue PAS via ses sous-agents internes. Hermes délègue exclusivement via Herdr aux sessions Claude Code et Codex déjà ouvertes dans le workspace. Maximum deux développeurs actifs simultanément (Claude et Codex).
+**Autorisation** : Claude et Codex peuvent créer leurs propres environnements de compilation et test via Docker.
+
+**Configuration** :
+- Image Docker de développement reproductible basée sur Debian 12
+- Deux conteneurs indépendants : `backspace-dev-claude` et `backspace-dev-codex`
+- Chaque agent dispose de son environnement de test, répertoires de compilation et caches de dépendances isolés
+- Possibilité d'ajouter des dépendances à son environnement
+- Compilation et test sans sudo sur la VM
+
+**Contraintes de sécurité** :
+- Aucun conteneur privilégié
+- Aucun montage du socket Docker dans les conteneurs
+- Aucun montage intégral du HOME ou des secrets
+- Aucune modification de l'infrastructure existante
+- Pas de contournement des permissions des agents
+- Resources limitées : 4 CPU max, 8GB RAM max (pour préserver le LLM local)
+
+**Fichiers Docker** (versionnés dans `docker/`) :
+- `Dockerfile.base` : Image de base avec Rust, Node.js, Tauri CLI, GTK3, WebKitGTK, D-Bus, Xvfb
+- `Dockerfile.claude` : Conteneur Claude (frontend, tests graphiques)
+- `Dockerfile.codex` : Conteneur Codex (backend, IPC, sécurité)
+- `build-images.sh` : Script de construction des images
+- `run-container.sh` : Lanceur de conteneur avec isolation des caches
+
+**Intervention admin requise** : L'utilisateur doit être ajouté au groupe docker une fois (voir `docker/ADMIN-SETUP.md`).
+
+## Organisation Git
+
+- Une seule branche `feat/v1.0.0` active.
+- Aucun nouveau worktree Git nécessaire.
+- Workspaces Docker indépendants autorisés.
+- Périmètres de modification distincts entre agents.
+- Copies de travail temporaires autorisées pour les tests.
+- Hermes reste seul responsable des commits et push.
+
+## Répartition des tâches
+
+**Claude** :
+- Frontend upstream React/Vite
+- Intégration Tauri
+- Tests graphiques
+- Audio, vidéo et partage d'écran
+- Compatibilité desktop et mobile
+
+**Codex** :
+- Backend Rust/Tauri
+- IPC et commandes natives
+- Authentification, secrets et keyring
+- Sécurité et permissions
+- Compilation et packaging
+- Tests d'intégration
+
+**Hermes** :
+- Orchestration exclusivement via Herdr
+- Coordination des interfaces entre les agents
+- Maintien de deux tâches actives en parallèle
+- Validation et intégration des livrables
+- Commits et suivi de la roadmap
+
+## Développement continu
+
+- Dès qu'un agent termine une tâche, attribuer immédiatement une nouvelle tâche indépendante
+- Ne pas attendre systématiquement la fin des deux agents
+- Ne pas utiliser les sous-agents internes Hermes
+- Ne pas répéter les audits déjà réalisés
+- Ne pas multiplier les scripts de polling
+- Ne pas boucler sur les mêmes erreurs
+- Prioriser les implémentations et les tests ciblés
+
+## Ressources
+
+- La VM héberge également le LLM local
+- Limiter la consommation CPU et RAM des conteneurs (4 CPU, 8GB RAM max)
+- Ne pas utiliser la GPU P100 pour les builds
+- Surveiller l'espace disque
+- Réutiliser les images Docker et les caches
+- Éviter de dupliquer inutilement les dépendances
+
+## Validation
+
+- Utiliser https://backspace-test.thelasky.fr avec les comptes de test Alice et Bob
+- Les tests graphiques Linux doivent utiliser une véritable WebView lorsque possible, notamment via Xvfb
+- Ne pas considérer les tests Linux comme une validation des fonctionnalités natives Windows, macOS ou mobiles
+
+## Objectif immédiat
+
+1. Créer les environnements Docker
+2. Résoudre les blocages de dépendances
+3. Compiler réellement Tauri
+4. Finaliser M1 et valider le client
+5. Préparer une version testable sur le poste Windows
+6. Enchaîner automatiquement M2 à M5
 
 ## Autonomie
 

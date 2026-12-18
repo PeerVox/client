@@ -1,0 +1,17 @@
+# syntax=docker/dockerfile:1
+FROM backspace-dev-base:latest
+
+# Codex-specific configuration
+ENV AGENT_NAME=codex
+ENV AGENT_ROLE="backend Rust, IPC, security, packaging"
+
+# Create isolated cache directories
+RUN mkdir -p /home/codex/.cargo /home/codex/.npm /target
+
+# Set environment for isolated caches
+ENV CARGO_HOME=/home/codex/.cargo
+ENV NPM_CONFIG_CACHE=/home/codex/.npm
+
+WORKDIR /workspace
+
+CMD ["/bin/bash"]

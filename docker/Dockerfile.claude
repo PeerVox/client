@@ -1,0 +1,17 @@
+# syntax=docker/dockerfile:1
+FROM backspace-dev-base:latest
+
+# Claude-specific configuration
+ENV AGENT_NAME=claude
+ENV AGENT_ROLE="frontend, Tauri integration, tests"
+
+# Create isolated cache directories
+RUN mkdir -p /home/claude/.cargo /home/claude/.npm /target
+
+# Set environment for isolated caches
+ENV CARGO_HOME=/home/claude/.cargo
+ENV NPM_CONFIG_CACHE=/home/claude/.npm
+
+WORKDIR /workspace
+
+CMD ["/bin/bash"]
