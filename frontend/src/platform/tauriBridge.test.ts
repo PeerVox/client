@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ onFocusChanged: vi.fn() }) }));
 
 describe('tauriBridge', () => {
@@ -28,5 +29,37 @@ describe('tauriBridge', () => {
     expect(invoke).toHaveBeenCalledWith('window_close');
     await window.backspace!.setInstanceUrl('https://x.example');
     expect(invoke).toHaveBeenCalledWith('instance_url_set', { url: 'https://x.example' });
+  });
+});
+
+describe('nativeApi / bootInstance', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    invoke.mockReset();
+    delete (window as Record<string, unknown>).__TAURI_INTERNALS__;
+  });
+
+  it('mappe les commandes avec des arguments camelCase', async () => {
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    invoke.mockResolvedValue(null);
+    const { nativeApi } = await import('./tauriBridge');
+    await nativeApi.authLogin('https://i.example', 'alice', 'pw');
+    expect(invoke).toHaveBeenLastCalledWith('auth_login', { instance: 'https://i.example', username: 'alice', password: 'pw' });
+    await nativeApi.channelsList('https://i.example', '42');
+    expect(invoke).toHaveBeenLastCalledWith('channels_list', { instance: 'https://i.example', spaceId: '42' });
+    await nativeApi.messagesList('https://i.example', '7', '9', 25);
+    expect(invoke).toHaveBeenLastCalledWith('messages_list', { instance: 'https://i.example', channelId: '7', before: '9', limit: 25 });
+    await nativeApi.messagesSend('https://i.example', '7', 'salut');
+    expect(invoke).toHaveBeenLastCalledWith('messages_send', { instance: 'https://i.example', channelId: '7', content: 'salut' });
+  });
+
+  it("bootInstance : hors Tauri, rien ; sans instance, signale le sélecteur", async () => {
+    let m = await import('./tauriBridge');
+    await expect(m.bootInstance()).resolves.toEqual({ tauri: false, instance: null });
+    vi.resetModules();
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    invoke.mockResolvedValue(null);
+    m = await import('./tauriBridge');
+    await expect(m.bootInstance()).resolves.toEqual({ tauri: true, instance: null });
   });
 });

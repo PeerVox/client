@@ -17,3 +17,8 @@ pnpm typecheck && pnpm build
 pnpm test                                              # 2 fichiers de tests upstream exigent scripts/ upstream (voir ci-dessous)
 ```
 `src/build/precacheCheck.test.ts` et `src/i18n/check.test.ts` importent les `scripts/` racine d'upstream, non copiés : ils échouent ici.
+
+## Instance et pont Tauri (M1)
+- `src/platform/instanceRouting.ts` : en Tauri, réécrit `/api`, `/uploads`, `/ws` (fetch, XHR, WebSocket, `src` des img/video/audio/source) vers l'instance configurée (`instance_url_get`). Limite connue : ~20 usages de `window.location.origin/host` comme identité d'instance (invitations, fédération) ne sont pas réécrits.
+- `src/components/InstancePicker.tsx` : écran du premier lancement (aucune instance) ; `src/main.tsx` attend `bootInstance()` avant le rendu.
+- `nativeApi` (tauriBridge.ts) : wrappers typés des commandes `auth_*`, `session_status`, `spaces_list`, `channels_list`, `messages_*` et des événements `backspace://session-restored` / `session-restore-unavailable`. Pas encore branchés à l'UI, qui parle REST à l'instance avec son propre jeton.

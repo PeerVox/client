@@ -6,7 +6,9 @@
 // Seules les API sans équivalent encore implémenté sont des no-op sûrs
 // (valeurs neutres) : voir analysis/M0-TAURI-AUDIT.md pour la suite (M2+).
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { installInstanceRouting } from './instanceRouting';
 
 type Unsubscribe = () => void;
 const noopUnsub = (): Unsubscribe => () => {};
@@ -82,9 +84,63 @@ function buildBridge(): BackspaceElectronAPI {
 
 /** Installe `window.backspace` uniquement dans une WebView Tauri. */
 export function installTauriBridge(): void {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
+  if (!isTauri()) return;
   if (window.backspace) return;
   window.backspace = buildBridge();
+}
+
+export interface NativeUser {
+  id: string;
+  username: string;
+  displayName: string | null;
+  avatar: string | null;
+  status: string;
+  isAdmin: boolean;
+}
+export interface NativeAuth { origin: string; user: NativeUser }
+export interface NativeSpace { id: string; name: string; ownerId: string; createdAt: number }
+export interface NativeChannel { id: string; spaceId: string; name: string; type: 'text' | 'voice'; position: number }
+export interface NativeMessage {
+  id: string; channelId: string; userId: string; content: string | null;
+  createdAt: number; editedAt: number | null; user: NativeUser | null;
+}
+export interface NativeSnapshot { origin: string; user: NativeUser; spaces: NativeSpace[] }
+
+/**
+ * Commandes Rust (src-tauri/src/commands.rs). Le jeton reste côté Rust
+ * (trousseau) ; JS ne reçoit que des vues publiques.
+ */
+export const nativeApi = {
+  authLogin: (instance: string, username: string, password: string) =>
+    invoke<NativeAuth>('auth_login', { instance, username, password }),
+  authRegister: (instance: string, username: string, password: string, inviteToken?: string) =>
+    invoke<NativeAuth>('auth_register', { instance, username, password, inviteToken }),
+  authRestore: (instance: string) => invoke<NativeAuth | null>('auth_restore', { instance }),
+  authLogout: (instance: string) => invoke<void>('auth_logout', { instance }),
+  sessionStatus: (instance: string) => invoke<NativeAuth | null>('session_status', { instance }),
+  spacesList: (instance: string) => invoke<NativeSpace[]>('spaces_list', { instance }),
+  channelsList: (instance: string, spaceId: string) => invoke<NativeChannel[]>('channels_list', { instance, spaceId }),
+  messagesList: (instance: string, channelId: string, before?: string, limit?: number) =>
+    invoke<NativeMessage[]>('messages_list', { instance, channelId, before, limit }),
+  messagesSend: (instance: string, channelId: string, content: string) =>
+    invoke<NativeMessage>('messages_send', { instance, channelId, content }),
+  onSessionRestored: (cb: (snapshot: NativeSnapshot) => void): Promise<UnlistenFn> =>
+    listen<NativeSnapshot>('backspace://session-restored', (e) => cb(e.payload)),
+  onRestoreUnavailable: (cb: (reason: string) => void): Promise<UnlistenFn> =>
+    listen<string>('backspace://session-restore-unavailable', (e) => cb(e.payload)),
+};
+
+export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/**
+ * Résout l'instance configurée (persistée côté Rust) et active le routage des
+ * URLs relatives. `null` hors Tauri (rien à faire) ou sans instance (sélecteur).
+ */
+export async function bootInstance(): Promise<{ tauri: boolean; instance: string | null }> {
+  if (!isTauri()) return { tauri: false, instance: null };
+  const instance = await invoke<string | null>('instance_url_get').catch(() => null);
+  if (instance) installInstanceRouting(instance);
+  return { tauri: true, instance };
 }
 
 installTauriBridge();

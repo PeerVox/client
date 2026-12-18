@@ -1,4 +1,6 @@
 import './platform/tauriBridge';
+import { bootInstance } from './platform/tauriBridge';
+import { InstancePicker } from './components/InstancePicker';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -121,13 +123,17 @@ if (!root) throw new Error('Root element not found');
 
 startPendingMessageOrchestrator();
 
-function render(): void {
+function render(boot: { tauri: boolean; instance: string | null }): void {
   ReactDOM.createRoot(root!).render(
     <React.StrictMode>
       <ErrorBoundary>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        {boot.tauri && !boot.instance ? (
+          <InstancePicker />
+        ) : (
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        )}
       </ErrorBoundary>
     </React.StrictMode>
   );
@@ -145,4 +151,9 @@ function render(): void {
 const i18nReady = initI18n()
   .catch((err) => { console.error('[i18n] Failed to initialise, rendering in English:', err); });
 const EMOJI_NAMES_MAX_WAIT_MS = 1000;
-Promise.all([i18nReady, waitForEmojiShortcodeNames(EMOJI_NAMES_MAX_WAIT_MS)]).finally(render);
+// Tauri : l'instance configurée doit être connue (et le routage /api, /ws
+// installé) avant le premier rendu ; sans instance, on affiche le sélecteur.
+const booted = bootInstance();
+Promise.all([i18nReady, waitForEmojiShortcodeNames(EMOJI_NAMES_MAX_WAIT_MS), booted])
+  .then(([, , boot]) => render(boot))
+  .catch(() => render({ tauri: false, instance: null }));

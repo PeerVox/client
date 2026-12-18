@@ -1,0 +1,47 @@
+import { useState, type FormEvent } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+
+const fr = typeof navigator !== 'undefined' && navigator.language.startsWith('fr');
+const T = fr
+  ? { title: 'Choisir une instance', hint: "Adresse de votre serveur Backspace", cta: 'Continuer', bad: 'Adresse invalide ou injoignable' }
+  : { title: 'Choose an instance', hint: 'Your Backspace server address', cta: 'Continue', bad: 'Invalid or unreachable address' };
+
+/** Écran affiché au premier lancement Tauri (aucune instance configurée). */
+export function InstancePicker() {
+  const [url, setUrl] = useState('https://');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await invoke('instance_url_set', { url });
+      window.location.reload();
+    } catch {
+      setError(T.bad);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-surface-base text-txt-primary p-4">
+      <form onSubmit={submit} className="w-full max-w-md rounded-lg bg-surface-elevated p-8 space-y-4">
+        <h1 className="text-2xl font-bold text-center">{T.title}</h1>
+        <label className="block text-xs font-semibold uppercase text-txt-secondary" htmlFor="instance-url">{T.hint}</label>
+        <input
+          id="instance-url"
+          autoFocus
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          className="w-full rounded bg-surface-input px-3 py-2.5 outline-none focus:ring-2 focus:ring-accent-primary"
+          inputMode="url"
+          spellCheck={false}
+        />
+        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+        <button disabled={busy} className="w-full rounded bg-accent-primary py-2.5 font-medium text-white disabled:opacity-50">{T.cta}</button>
+      </form>
+    </div>
+  );
+}
