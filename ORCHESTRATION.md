@@ -4,10 +4,11 @@ Ces règles s'appliquent à toute la durée du projet et doivent être conservé
 
 ## Répartition des responsabilités
 
-- **Hermes (Qwen4 35B / P100)** : Product Owner, coordination, roadmap, backlog, suivi des agents et validation des livrables. NE PAS coder soi-même ce qui est délégable.
-- **Claude Code** : architecture, conception technique, analyse approfondie, sécurité et revue de code.
-- **Codex** : implémentation, développement, corrections, refactoring et tests.
-- **OpenCode** : documentation et tâches secondaires, uniquement si nécessaire.
+Hermes est définitivement retiré de cette architecture. OpenCode le remplace comme coordinateur.
+
+- **OpenCode (Qwen4 35B / P100)** : coordinateur technique et développeur complémentaire. Roadmap, backlog, intégration, Git (seul responsable des commits et push), suivi des agents et validation des livrables. Prend en charge des tâches indépendantes si cela accélère réellement le développement. Ne pas dupliquer Claude/Codex avec des sous-agents internes (P100 partagée).
+- **Claude Code** : frontend upstream React/Vite, intégration graphique Tauri, UX desktop et mobile, audio/vidéo/partage d'écran, tests graphiques et fonctionnels.
+- **Codex** : backend Rust et Tauri, IPC et intégration native, protocole/WebSocket/transport, authentification, secrets et keyring (exclusif), sécurité, permissions, capabilities, compilation et packaging.
 
 ## Orchestration Herdr
 
@@ -16,7 +17,7 @@ Ces règles s'appliquent à toute la durée du projet et doivent être conservé
 - Préfixer leurs noms par le nom du projet (`backspace-clientrs-claude`, `backspace-clientrs-codex`).
 - Utiliser prioritairement Claude et Codex pour les tâches techniques.
 - Faire collaborer les agents et organiser des revues croisées (Claude revoie Codex, Codex revoie Claude).
-- Limiter l'utilisation simultanée d'OpenCode et de Hermes (partagent la P100).
+- Ne pas utiliser les sous-agents internes OpenCode pour dupliquer Claude/Codex (P100 partagée avec l'inférence locale).
 
 ## Surveillance native Herdr (CORRIGÉ 2026-12-16)
 
@@ -86,7 +87,7 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Workspaces Docker indépendants autorisés.
 - Périmètres de modification distincts entre agents.
 - Copies de travail temporaires autorisées pour les tests.
-- Hermes reste seul responsable des commits et push.
+- OpenCode reste seul responsable des commits et push.
 
 ## Répartition des tâches
 
@@ -105,7 +106,7 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Compilation et packaging
 - Tests d'intégration
 
-**Hermes** :
+**OpenCode** :
 - Orchestration exclusivement via Herdr
 - Coordination des interfaces entre les agents
 - Maintien de deux tâches actives en parallèle
@@ -116,7 +117,7 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 
 - Dès qu'un agent termine une tâche, attribuer immédiatement une nouvelle tâche indépendante
 - Ne pas attendre systématiquement la fin des deux agents
-- Ne pas utiliser les sous-agents internes Hermes
+- Ne pas utiliser les sous-agents internes OpenCode
 - Ne pas répéter les audits déjà réalisés
 - Ne pas multiplier les scripts de polling
 - Ne pas boucler sur les mêmes erreurs
@@ -139,26 +140,23 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 
 ## Objectif immédiat
 
-1. Créer les environnements Docker
-2. Résoudre les blocages de dépendances
-3. Compiler réellement Tauri
-4. Finaliser M1 et valider le client
-5. Préparer une version testable sur le poste Windows
-6. Enchaîner automatiquement M2 à M5
+1. Résoudre le blocage de compilation Tauri (GTK absent sur l'hôte) : cross-compilation Windows via cargo-xwin pour la cible prioritaire ; environnements Docker (infra committed 79f62b9) pour les tests Linux GUI quand l'accès docker sera accordé
+2. Finaliser M1 : frontend upstream + backend Rust compilés ensemble
+3. Produire une version desktop Windows réellement utilisable
+4. Enchaîner automatiquement M2 (parité fonctionnelle), M3 (mobile), M4 (tests/sécurité), M5 (packaging/CI/CD, V1.0.0)
 
 ## Autonomie
 
-- Hermes maintient le backlog (`analysis/BACKLOG.md`) et la roadmap (`analysis/ROADMAP.md`) à jour.
-- Hermes enchaîne automatiquement les tâches validées jusqu'à la V1.0.0.
+- OpenCode maintient le backlog (`analysis/BACKLOG.md`) et la roadmap (`analysis/ROADMAP.md`) à jour.
+- OpenCode enchaîne automatiquement les tâches validées jusqu'à la V1.0.0.
 - Ne solliciter l'utilisateur que pour : blocages réels, opérations sensibles (merge, release, credentials), décisions structurantes (choix Iced vs egui, licence, stratégie auto-update).
 
 ## État de l'équipe (à maintenir)
 
 | Agent | Rôle | Statut |
 |---|---|---|
-| Hermes | PO / coordination | actif (backspace-clientrs-PO, w3:p1) |
-| Claude Code | architecture / revue | actif (backspace-clientrs-claude, w3:p3) |
-| Codex | implémentation | actif (backspace-clientrs-codex, w3:p4) |
-| OpenCode | docs (si nécessaire) | en veille (P100 partagée avec Hermes) |
+| OpenCode | Coordinateur technique / Git / roadmap | actif (w3:p1) |
+| Claude Code | frontend upstream / intégration graphique Tauri / UX | actif (backspace-clientrs-claude, w3:p3) |
+| Codex | backend Rust/Tauri / IPC / protocoles / secrets / compilation | actif (backspace-clientrs-codex, w3:p4) |
 
 VERDICT: COMPLETE — règles d'orchestration inscrites (fichier projet + mémoire persistante).
