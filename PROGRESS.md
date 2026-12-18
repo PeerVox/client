@@ -192,3 +192,23 @@ Dernière mise à jour : 2026-12-18 (commit a44c441 intégré, tâches PRIORITY 
 **Agents :**
 - Claude (w3:p3) : working — portage composants graphiques upstream
 - Codex (w3:p4) : working — intégration fonctionnelle et backend
+
+## M0 VALIDÉ (2026-12-18)
+
+**Livrables M0 :**
+- analysis/m0-tauri2-audit.md : audit complet Electron→Tauri 2
+- docs/adr/0007-tauri2-et-reutilisation-frontend.md : ADR Tauri 2
+- src-tauri/ : scaffold Tauri 2 (Cargo.toml, tauri.conf.json, capabilities, src/)
+- frontend/ : placeholder frontend (index.html, package.json)
+- analysis/TAURI_MIGRATION.md : plan migration M0-M5
+- analysis/UPSTREAM_MAP.md : cartographie 361 composants upstream
+
+**Commit :** f58c605 (poussé sur origin/feat/v1.0.0)
+
+## M1 EN COURS (2026-12-18)
+
+**Délégations :**
+- Claude (w3:p3) : Intégration frontend upstream dans Tauri 2 — working
+- Codex (w3:p4) : Backend Tauri 2 + commandes IPC + auth/keyring — working
+
+**Objectif M1 :** Client desktop fonctionnel avec frontend upstream + backend Rust.
