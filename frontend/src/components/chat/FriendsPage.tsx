@@ -25,6 +25,7 @@ import { friendRequestTarget } from '../../utils/friendRequestTarget';
 import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { presenceLabel } from '../../i18n/presence';
+import { homeHost } from '../../platform/homeInstance';
 
 type SocialT = TFunction<['social', 'common']>;
 
@@ -527,7 +528,7 @@ function AddFriendTab({
   // Bare handle gets the home host appended for display only — submission
   // still uses the raw trimmed query.
   const directAddDisplay = directAt === -1
-    ? `${trimmedQuery}@${window.location.host}`
+    ? `${trimmedQuery}@${homeHost()}`
     : trimmedQuery;
 
   // Direct Add handler

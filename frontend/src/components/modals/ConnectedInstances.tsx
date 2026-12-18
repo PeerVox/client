@@ -22,6 +22,7 @@ import { ReauthForm } from './ReauthForm';
 import { useFormatters, type Formatters } from '../../i18n/formatters';
 import { describeError } from '../../i18n/errors';
 import { describeRegistryError } from '../../i18n/registryErrors';
+import { homeHost } from '../../platform/homeInstance';
 
 type FederationT = TFunction<['federation', 'common']>;
 
@@ -1257,7 +1258,7 @@ export function ConnectedInstances() {
                 {t('federation:connections.home.title')}
               </div>
               <div className="text-xs text-txt-tertiary truncate">
-                {window.location.host}
+                {homeHost()}
                 {user?.username && (
                   <span className="ml-1">{t('federation:connections.home.asUser', { username: user.username })}</span>
                 )}

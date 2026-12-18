@@ -27,6 +27,7 @@ import { isMyFederatedIdentity } from '../utils/selfStatus';
 // the Connections row is what turns it into words, in the user's language.
 import { registryReason } from '../i18n/registryErrors';
 import i18n from '../i18n';
+import { homeHost, homeHostname, homeOrigin as getHomeOrigin } from '../platform/homeInstance';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -191,7 +192,7 @@ export function normalizeOrigin(url: string): string {
 /** Check whether an origin string refers to the current (home) instance. */
 export function isSelfOrigin(origin: string): boolean {
   try {
-    return normalizeOrigin(origin) === window.location.origin;
+    return normalizeOrigin(origin) === getHomeOrigin();
   } catch {
     return false;
   }
@@ -215,7 +216,7 @@ export function resolveSessionApiForHome(
   homeDomain: string,
 ): { api: BackspaceApiClient; username: string; origin: string } | null {
   const primaryUser = useAuthStore.getState().user;
-  if (primaryUser && !primaryUser.homeInstance && window.location.hostname.toLowerCase() === homeDomain) {
+  if (primaryUser && !primaryUser.homeInstance && homeHostname().toLowerCase() === homeDomain) {
     return { api, username: primaryUser.username, origin: '' };
   }
   const conn = useInstanceStore.getState().instances.find(
@@ -721,7 +722,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
       // Compute the user's true home identity. If we're a federated user
       // (e.g. erin@nova browsing orbit), homeInstance points at the real home,
       // not window.location.host.
-      const trueHomeHost = currentUser.homeInstance ?? window.location.host;
+      const trueHomeHost = currentUser.homeInstance ?? homeHost();
       const bareUsername = currentUser.username.includes('@')
         ? currentUser.username.split('@')[0]!
         : currentUser.username;
@@ -1088,7 +1089,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
 
     // Build perspective-correct replicated instance lists.
     // Each instance should store references to OTHER instances, never itself.
-    const homeOrigin = window.location.origin;
+    const homeOrigin = getHomeOrigin();
     const homeUsername = currentUser.username.includes('@')
       ? currentUser.username.split('@')[0]!
       : currentUser.username;
@@ -1257,7 +1258,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     // (the home instance of a federated account) moves off this status in the
     // same run, and only `disconnected` would have kept it from being tried.
     for (const [origin] of Object.entries(cached)) {
-      if (origin === window.location.origin) continue;
+      if (origin === getHomeOrigin()) continue;
       if (!registry.has(origin)) {
         registry.set(origin, {
           origin,
@@ -1668,7 +1669,7 @@ setTokenForOriginResolver((origin: string): string | null => {
   const pushOrigins = (instances: ConnectedInstance[]) => {
     if (typeof window === 'undefined' || !window.backspace?.setConnectedOrigins) return;
     const origins = [
-      window.location.origin,
+      getHomeOrigin(),
       ...instances
         .filter(i => i.status === 'connected')
         .map(i => i.origin)

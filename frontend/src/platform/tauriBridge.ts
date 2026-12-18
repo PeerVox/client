@@ -8,6 +8,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { setHomeInstance } from './homeInstance';
 import { installInstanceRouting } from './instanceRouting';
 
 type Unsubscribe = () => void;
@@ -139,7 +140,10 @@ export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_
 export async function bootInstance(): Promise<{ tauri: boolean; instance: string | null }> {
   if (!isTauri()) return { tauri: false, instance: null };
   const instance = await invoke<string | null>('instance_url_get').catch(() => null);
-  if (instance) installInstanceRouting(instance);
+  if (instance) {
+    setHomeInstance(instance);
+    installInstanceRouting(instance);
+  }
   return { tauri: true, instance };
 }
 

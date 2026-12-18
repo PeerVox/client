@@ -40,6 +40,7 @@ import { useTransferStore } from '../../stores/transferStore';
 import { useMessageJump } from './messageJumpContext';
 import { ReactionPill } from './ReactionPill';
 import { memberNameColor } from '../../utils/memberGroups';
+import { homeOrigin } from '../../platform/homeInstance';
 
 interface MessageProps {
   message: MessageWithUser | PendingMessageView;
@@ -347,13 +348,13 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       // currentSrc is absolute; attUrlOf may be relative — compare via URL parse.
       let mediaPath: string;
       try {
-        mediaPath = new URL(mediaSrc, window.location.origin).pathname;
+        mediaPath = new URL(mediaSrc, homeOrigin()).pathname;
       } catch { mediaPath = mediaSrc; }
       return persistedAttachments.find((att) => {
         if (!att.mimetype.startsWith(`${kind}/`)) return false;
         const attRaw = attUrlOf(att.filename);
         let attPath: string;
-        try { attPath = new URL(attRaw, window.location.origin).pathname; } catch { attPath = attRaw; }
+        try { attPath = new URL(attRaw, homeOrigin()).pathname; } catch { attPath = attRaw; }
         return attPath === mediaPath;
       }) ?? null;
     };

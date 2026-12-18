@@ -70,7 +70,7 @@ export class NotConnectedError extends Error {
  */
 export async function connectedJoinOrigin(origin?: string): Promise<string> {
   if (!origin) return '';
-  if (typeof window !== 'undefined' && origin === window.location.origin) return '';
+  if (typeof window !== 'undefined' && origin === homeOrigin()) return '';
   // Dynamic import: instanceStore imports this module.
   const { useInstanceStore } = await import('./instanceStore');
   const connected = useInstanceStore.getState().instances.some(
@@ -1608,6 +1608,7 @@ export {
   setTokenForOriginResolver,
   getTokenForOrigin,
 } from '../utils/crossStoreResolvers';
+import { homeOrigin } from '../platform/homeInstance';
 
 /**
  * Returns the origin that is authoritative for this user's space layout.

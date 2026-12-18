@@ -2,6 +2,7 @@ import React, { useId, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { InstanceInfoResponse } from '@backspace/shared';
 import { SourceCodeLink } from '../ui/SourceCodeLink';
+import { homeHost } from '../../platform/homeInstance';
 
 /**
  * "This instance": which server the user is on, set apart from the project
@@ -25,7 +26,7 @@ export function InstanceSection(props: { info: InstanceInfoResponse | null }): J
       </h2>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {info && <span className="text-sm font-semibold text-txt-primary break-words min-w-0">{info.name}</span>}
-        <span className="text-sm text-txt-secondary break-all">{window.location.host}</span>
+        <span className="text-sm text-txt-secondary break-all">{homeHost()}</span>
         {info && (
           <SourceCodeLink sourceCodeUrl={info.sourceCodeUrl} version={info.version} commit={info.commit} />
         )}

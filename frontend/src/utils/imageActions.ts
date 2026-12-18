@@ -1,9 +1,10 @@
 import { useUIStore } from '../stores/uiStore';
 import { useTransferStore } from '../stores/transferStore';
+import { homeOrigin } from '../platform/homeInstance';
 
 function deriveFilename(url: string): string {
   try {
-    const u = new URL(url, window.location.origin);
+    const u = new URL(url, homeOrigin());
     const last = u.pathname.split('/').pop() || 'image';
     return last.split('?')[0] || 'image';
   } catch {

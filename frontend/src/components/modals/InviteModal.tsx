@@ -15,6 +15,7 @@ import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { describeError } from '../../i18n/errors';
 import { spaceInviteUrl } from '../../utils/inviteParser';
 import type { MemberWithUser, SpaceInviteRequest, User } from '@backspace/shared';
+import { homeOrigin } from '../../platform/homeInstance';
 
 type SendStatus =
   | { kind: 'pending' }
@@ -54,7 +55,7 @@ function inviteTarget(friend: TaggedFriend, to: string): SpaceInviteRequest['tar
  */
 function spaceOriginFor(spaceOrigin: string, to: string): string {
   if (spaceOrigin === to) return '';
-  return spaceOrigin || window.location.origin;
+  return spaceOrigin || homeOrigin();
 }
 
 /**

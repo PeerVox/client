@@ -24,4 +24,21 @@ describe('InstancePicker', () => {
     await userEvent.click(screen.getByRole('button'));
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
+
+  it("avertit pour http:// sans bloquer l'envoi", async () => {
+    invoke.mockReset();
+    invoke.mockResolvedValue(undefined);
+    render(<InstancePicker />);
+    const input = screen.getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'http://192.168.1.10:3005');
+    expect(screen.getByRole('status')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button'));
+    expect(invoke).toHaveBeenCalledWith('instance_url_set', { url: 'http://192.168.1.10:3005' });
+  });
+
+  it("pas d'avertissement pour https://", async () => {
+    render(<InstancePicker />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

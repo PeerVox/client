@@ -7,6 +7,7 @@ import { dedupeAgainstConnected, innerOrigins } from '../../utils/directory';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import { Mascot } from '../ui/Mascot';
 import { SpaceCard, outerEntryToSpace } from './SpaceCard';
+import { homeOrigin } from '../../platform/homeInstance';
 
 /**
  * The notice under the list, first match wins: the state of the page the
@@ -69,7 +70,7 @@ export function OuterSpaceSection({ query, onConnect }: OuterSpaceSectionProps) 
   // 9): a connection that appears, returns, expires or is disconnected moves
   // its origin between the sections without a refetch of the feed.
   const entries = useMemo(
-    () => dedupeAgainstConnected(feed, [window.location.origin, ...innerOrigins(registry.values(), instances)]),
+    () => dedupeAgainstConnected(feed, [homeOrigin(), ...innerOrigins(registry.values(), instances)]),
     [feed, registry, instances],
   );
 

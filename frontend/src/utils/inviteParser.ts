@@ -6,6 +6,7 @@
  *   - Full URL:       "https://remote.com/join/a3f1b2c4"
  *   - Qualified code: "a3f1b2c4@remote.com"
  */
+import { homeOrigin } from '../platform/homeInstance';
 export function parseInviteInput(input: string): { code: string; origin?: string } {
   const trimmed = input.trim();
   if (!trimmed) throw new Error('Invite code is required');
@@ -28,7 +29,7 @@ export function parseInviteInput(input: string): { code: string; origin?: string
     const code = match[1]!;
 
     // If the URL points at our own instance, treat as a bare code
-    if (parsed.origin === window.location.origin) {
+    if (parsed.origin === homeOrigin()) {
       return { code };
     }
 
@@ -49,7 +50,7 @@ export function parseInviteInput(input: string): { code: string; origin?: string
 
     // If it resolves to our own instance, treat as bare code
     try {
-      if (new URL(origin).origin === window.location.origin) {
+      if (new URL(origin).origin === homeOrigin()) {
         return { code };
       }
     } catch {
@@ -116,6 +117,6 @@ export function buildInstanceJoinUrl(domain: string, qualifiedCode: string): str
  * cannot drift between them.
  */
 export function spaceInviteUrl(instanceOrigin: string, inviteCode: string): string {
-  const base = instanceOrigin || window.location.origin;
+  const base = instanceOrigin || homeOrigin();
   return new URL(`/join/${encodeURIComponent(inviteCode)}`, base).toString();
 }

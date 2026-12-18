@@ -15,6 +15,7 @@ import type { CommunityTarget } from '../../utils/projectLinks';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import { REQUEST_MESSAGE_MAX_LENGTH } from '../chat/SpaceCard';
 import { HUB_ACTION, HubCard } from './HubCard';
+import { homeOrigin as getHomeOrigin } from '../../platform/homeInstance';
 
 // ─── Pure parts ─────────────────────────────────────────────────────────────
 
@@ -312,7 +313,7 @@ export function CommunityCard(props: { target: CommunityTarget }): JSX.Element {
   const openModal = useUIStore((s) => s.openModal);
   const activeModal = useUIStore((s) => s.activeModal);
 
-  const status = communityStatus(target, window.location.origin, spaces, myRequests);
+  const status = communityStatus(target, getHomeOrigin(), spaces, myRequests);
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
 
   useEffect(() => {
@@ -361,7 +362,7 @@ export function CommunityCard(props: { target: CommunityTarget }): JSX.Element {
       return;
     }
 
-    const homeOrigin = canonicalOrigin(window.location.origin);
+    const homeOrigin = canonicalOrigin(getHomeOrigin());
     const isHomeTarget = homeOrigin !== null && canonicalOrigin(target.origin) === homeOrigin;
     if (isHomeTarget) {
       // exploreStore reaches the home instance only through the '' tag.

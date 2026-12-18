@@ -1,4 +1,5 @@
 import type { User } from '@backspace/shared';
+import { homeHost } from '../platform/homeInstance';
 
 /**
  * Splits a potentially federated username into base name and domain.
@@ -96,7 +97,7 @@ export function normalizeOriginToHost(input: string | null | undefined): string 
  * connection). All other inputs are normalized via {@link normalizeOriginToHost}.
  */
 export function deliveringHost(origin: string): string {
-  if (origin === '') return typeof window === 'undefined' ? '' : window.location.host;
+  if (origin === '') return typeof window === 'undefined' ? '' : homeHost();
   return normalizeOriginToHost(origin);
 }
 
@@ -223,7 +224,7 @@ export function isFederationGlobeApplicable(
   const { domain } = parseFederatedUsername(user.username);
   if (!domain) return false;
   if (typeof window === 'undefined') return true; // SSR fallback
-  return domain !== window.location.host;
+  return domain !== homeHost();
 }
 
 // ─── The signed-in user ──────────────────────────────────────────────────────

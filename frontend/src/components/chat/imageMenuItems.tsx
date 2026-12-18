@@ -6,6 +6,7 @@ import { api, HttpError } from '../../api/client';
 import i18n from '../../i18n';
 import { uploadSticker, readStickerImage } from './stickerUpload';
 import { describeError } from '../../i18n/errors';
+import { homeOrigin } from '../../platform/homeInstance';
 
 interface ImageMenuParams {
   imageUrl?: string | null;
@@ -54,7 +55,7 @@ async function saveToCollection(source: string, name: string): Promise<void> {
     await uploadSticker(await readRemoteSticker(sticker), name);
     return;
   }
-  const response = await fetch(new URL(source, window.location.origin).href);
+  const response = await fetch(new URL(source, homeOrigin()).href);
   await uploadSticker(await readStickerImage(response), name);
 }
 
@@ -62,9 +63,9 @@ async function saveToCollection(source: string, name: string): Promise<void> {
 function collectStickerItem(source: string, name: string): ContextMenuAction | null {
   const sticker = stickerUrl(source);
   let url: URL;
-  try { url = new URL(sticker ?? source, window.location.origin); }
+  try { url = new URL(sticker ?? source, homeOrigin()); }
   catch { return null; }
-  const localUpload = url.origin === window.location.origin
+  const localUpload = url.origin === homeOrigin()
     && /^\/api\/uploads\/[^/]+$/.test(url.pathname) && !url.search && !url.hash;
   if (!sticker && !localUpload) return null;
 

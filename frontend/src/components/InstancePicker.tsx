@@ -3,8 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 
 const fr = typeof navigator !== 'undefined' && navigator.language.startsWith('fr');
 const T = fr
-  ? { title: 'Choisir une instance', hint: "Adresse de votre serveur Backspace", cta: 'Continuer', bad: 'Adresse invalide ou injoignable' }
-  : { title: 'Choose an instance', hint: 'Your Backspace server address', cta: 'Continue', bad: 'Invalid or unreachable address' };
+  ? { title: 'Choisir une instance', hint: "Adresse de votre serveur Backspace", cta: 'Continuer', bad: 'Adresse invalide ou injoignable', http: "Connexion non chiffrée (http://) : mot de passe et jeton circulent en clair. Réservé au réseau local de test ; la CSP de l'application peut la bloquer." }
+  : { title: 'Choose an instance', hint: 'Your Backspace server address', cta: 'Continue', bad: 'Invalid or unreachable address', http: 'Unencrypted connection (http://): password and token travel in clear text. Intended for a local test network only; the app CSP may block it.' };
 
 /** Écran affiché au premier lancement Tauri (aucune instance configurée). */
 export function InstancePicker() {
@@ -39,6 +39,7 @@ export function InstancePicker() {
           inputMode="url"
           spellCheck={false}
         />
+        {/^http:\/\//i.test(url.trim()) && <p role="status" className="text-sm text-txt-warning">{T.http}</p>}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <button disabled={busy} className="w-full rounded bg-accent-primary py-2.5 font-medium text-white disabled:opacity-50">{T.cta}</button>
       </form>

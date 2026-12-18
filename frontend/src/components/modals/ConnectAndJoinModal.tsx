@@ -19,6 +19,7 @@ import {
   type RemoteInstanceInfo,
   type RemotePasswordPhase,
 } from './RemotePasswordStep';
+import { homeHost } from '../../platform/homeInstance';
 
 /**
  * What the dialog knows about the entry's instance. `resuming` is the
@@ -101,7 +102,7 @@ function ConnectAndJoinDialog({ entry }: { entry: DirectoryEntry }) {
   const [error, setError] = useState('');
 
   const host = hostOf(entry.origin);
-  const home = user?.homeInstance || window.location.host;
+  const home = user?.homeInstance || homeHost();
   const isRequest = entry.visibility === 'request';
   const skipsPassword = probe.status === 'ready' && probe.connected;
 

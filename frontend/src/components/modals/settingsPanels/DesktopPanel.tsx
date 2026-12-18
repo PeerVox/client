@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { Toggle } from '../../ui/Toggle';
 import { useUpdateStore } from '../../../stores/updateStore';
 import { useFormatters, type Formatters } from '../../../i18n/formatters';
+import { homeOrigin } from '../../../platform/homeInstance';
 
 function AutoLaunchSettings() {
   const { t } = useTranslation('settings');
@@ -251,7 +252,7 @@ export function DesktopPanel() {
 
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-sm text-txt-primary font-medium">{window.location.origin}</div>
+            <div className="text-sm text-txt-primary font-medium">{homeOrigin()}</div>
             <div className="text-xs text-txt-tertiary mt-0.5">{t('desktop.instance.current')}</div>
           </div>
           <button

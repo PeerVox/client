@@ -12,6 +12,8 @@ import { describeError } from '../i18n/errors';
 import { isAlreadyMemberError, isJoinRequestPendingError, isNotRequestableError, JoinRequestRequiredError } from '../utils/joinErrors';
 import { sendInviteJoinRequest, type InviteRequestOutcome } from '../utils/inviteJoinRequest';
 import { FallbackNotice } from './modals/RemotePasswordStep';
+import { homeHost } from '../platform/homeInstance';
+import { isTauri } from '../platform/tauriBridge';
 
 type JoinPhase = 'preview' | 'connect' | 'fallback' | 'other-instance' | 'already-member' | 'request-sent';
 
@@ -238,7 +240,7 @@ export function JoinPage() {
 
     // Build the qualified invite code: code@originHost
     // If the invite is already qualified (arrived via redirect), preserve the original origin
-    const originHost = parsed?.origin ? new URL(parsed.origin).host : window.location.host;
+    const originHost = parsed?.origin ? new URL(parsed.origin).host : homeHost();
     const code = parsed?.code || rawInviteCode || '';
     const qualifiedCode = `${code}@${originHost}`;
 
@@ -248,6 +250,12 @@ export function JoinPage() {
     const targetUrl = buildInstanceJoinUrl(domain, qualifiedCode);
     if (!targetUrl) {
       setError(t('auth:join.errors.domainOnly'));
+      return;
+    }
+    if (isTauri()) {
+      // Navigating the webview would replace the app (and expose its IPC bridge
+      // to the other instance). Open the target outside the app instead.
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
       return;
     }
     window.location.href = targetUrl;

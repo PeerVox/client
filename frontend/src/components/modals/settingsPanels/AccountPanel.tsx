@@ -15,6 +15,7 @@ import { AVATAR_COLORS, detachedHomeOf } from '@backspace/shared';
 import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
 import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
 import { describeError } from '../../../i18n/errors';
+import { homeHostname } from '../../../platform/homeInstance';
 
 const BIO_MAX_LENGTH = 190;
 
@@ -120,7 +121,7 @@ export function AccountPanel() {
     try {
       // Target domain = THIS instance (where the detached account lives).
       // Portless hostname to match the server's extractDomain contract.
-      const { token } = await homeConnection.api.auth.attachProof(window.location.hostname);
+      const { token } = await homeConnection.api.auth.attachProof(homeHostname());
       const res = await api.users.reattach({ token });
       useAuthStore.getState().setUser(res.user);
       // Re-attach reconciled this (home) account's 1-on-1 DM federatedIds on the

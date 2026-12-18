@@ -1,3 +1,4 @@
+import { homeOrigin } from '../platform/homeInstance';
 import { receiveChannelPoke } from '../components/chat/channelPoke';
 import { useChannelPokeStore } from '../stores/channelPokeStore';
 import { applySpaceMemberUpdate } from '../stores/spaceMemberUpdates';
@@ -125,9 +126,10 @@ function stopHeartbeat(conn: ConnectionState): void {
 
 function buildWsUrl(origin: string): string {
   if (!origin) {
-    // Home instance — derive from current page
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${protocol}//${window.location.host}/ws`;
+    // Home instance — the configured instance under Tauri, else the current page
+    const home = new URL(homeOrigin());
+    const protocol = home.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${home.host}/ws`;
   }
   // Remote instance — derive from origin URL
   const url = new URL(origin);
