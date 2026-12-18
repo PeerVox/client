@@ -132,6 +132,11 @@ jobs:
           fi
           pnpm --version
 
+      - name: Lockfiles à jour (échec rapide)
+        run: |
+          cargo metadata --locked --format-version 1 >/dev/null
+          cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 >/dev/null
+
       - name: Install native build dependencies (tests et clippy)
         run: |
           if command -v apk >/dev/null 2>&1; then
