@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "chat.backspace.client",
   "build": {
-    "beforeDevCommand": "npm --prefix ../frontend run dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm --prefix ../frontend run build",
+    "beforeDevCommand": "npx --yes pnpm@10.34.3 --dir ../frontend dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npx --yes pnpm@10.34.3 --dir ../frontend build",
     "frontendDist": "../frontend/dist"
   },
   "app": {
@@ -18,11 +18,12 @@
         "width": 1200,
         "height": 800,
         "minWidth": 720,
-        "minHeight": 480
+        "minHeight": 480,
+        "decorations": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https: wss:; img-src 'self' asset: http://asset.localhost https: data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost https: wss:; img-src 'self' asset: http://asset.localhost https: data: blob:; media-src 'self' https: blob: data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'"
     }
   },
   "bundle": {
