@@ -1,0 +1,12 @@
+{
+  "name": "backspace-tauri-frontend-placeholder",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
+  }
+}

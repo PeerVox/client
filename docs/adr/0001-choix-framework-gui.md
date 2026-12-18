@@ -1,7 +1,7 @@
 # ADR-0001 — Choix du framework GUI (Iced vs egui)
 
 ## Statut
-Proposé (décision finale à valider par l'utilisateur après spike).
+Remplacé par [ADR-0007](0007-tauri2-et-reutilisation-frontend.md) à la suite de la directive de migration M0.
 
 ## Contexte
 Le client natif Rust doit afficher de longues listes de messages (hauteur variable, scroll fluide), du texte riche, des surfaces voix/vidéo, et rester accessible (lecteurs d'écran) et saisissable (IME, y compris CJK). Sources : `analysis/rust-stack.md` (§ GUI), `analysis/ARCHITECTURE.md`.

@@ -1,5 +1,7 @@
 # Client desktop Electron — cartographie du code natif
 
+> **Direction mise à jour :** cette cartographie reste la référence des comportements Electron à porter, mais sa recommandation historique Iced est remplacée par la migration Tauri 2 et la réutilisation du frontend React upstream. Voir [ADR-0007](../docs/adr/0007-tauri2-et-reutilisation-frontend.md) et [l'audit M0 Tauri 2](m0-tauri2-audit.md). Ne pas traiter les équivalences crate/plugins ci-dessous comme validées sans vérification de la matrice plateforme.
+
 Source analysée : https://github.com/TheZwiss/backspace @ commit `c3290e3c8c1077dbaefc71d215113406096eaafe`
 Portée : `packages/desktop/src` (~6 836 lignes TS) + docs système `desktop.md`, `desktop-security.md`.
 Objectif : réimplémentation Rust native — ce document décrit ce que le shell natif Electron apporte et ce qu'un client Rust doit reproduquer.
