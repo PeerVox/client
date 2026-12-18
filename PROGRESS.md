@@ -227,17 +227,22 @@ Dernière mise à jour : 2026-12-18 (reprise OpenCode : commits 04882e2 + 9bf973
 **Tâches en cours :**
 | Agent | Tâche | Statut |
 |---|---|---|
-| Codex (w3:p4) | Packaging Windows : installateur NSIS/MSI via tauri-cli bundle | working |
-| Claude (w3:p3) | Application correctifs origins (homeInstance.ts, 35 usages) | working |
+| Codex (w3:p4) | Notifications natives Rust (tauri-plugin-notification) + contrat bridge | working |
+| Claude (w3:p3) | Audit médias audio/vidéo/partage d'écran sous Tauri/WebView2 | working |
 
 **Résultats validés (2026-12-18) :**
-- **Binaire Windows x64 compilé** (Codex, commit 97ad19b) : `cargo xwin build --target x86_64-pc-windows-msvc --release` → `backspace-tauri.exe` 15,6 Mo PE32+ GUI, SHA-256 `330cb75b612df4240082b7797bf42fc46e1018ce8df1489a7867cfbe59255b00` (voir `analysis/M1-WINDOWS-BUILD.md`). Exécution Windows non validée (poste Windows requis).
-- **Tests frontend 100% verts** (Claude, commit b4a4a59) : 327 fichiers, 3355 tests PASS (vérifié par OpenCode). Scripts upstream portés (`check-i18n.mjs`, `check-precache-size.mjs`). Chaîne de navigation E2E mockée (`navigationChain.test.ts`). Audits : `analysis/M1-FRONTEND-ORIGIN.md` (35 usages d'origine), `analysis/M1-FRONTEND-CSP.md` (CSP https-only pour V1).
-- **Artefacts de build retirés du Git** (commit 512848b) : `src-tauri/target/` dé-suivi.
+- **Packaging Windows** (Codex, commit docs M1-WINDOWS-PACKAGING) : NSIS/MSI indisponibles en cross-bundle Linux (« cannot find binary path », 2 essais) → repli ZIP vérifié `src-tauri/target/windows-dist/Backspace-Windows-x64.zip` (backspace-tauri.exe 15,6 Mo + README WebView2). SHA-256 ZIP `f97785e969785546107c66652f46a81d3fd2be85d15109ac024111fbd32dc294`. Exécution Windows à valider sur poste utilisateur.
+- **Correctifs origins appliqués** (Claude, commit cecf760) : homeInstance.ts, 31 remplacements/18 fichiers, avertissement http instance picker, 8 tests → 3363 tests frontend verts (vérifié).
+- **cargo-audit** : aucune vulnérabilité ; 3 avertissements « unmaintained » (zbus_names/zvariant/zvariant_derive, dépendances dbus transitoires Tauri Linux) — non bloquant.
+- **Binaire Windows x64 compilé** (Codex, commit 97ad19b) + **tests frontend verts** (commit b4a4a59) + **artefacts dé-suivis** (512848b).
 
-**Prochaines étapes M1 :**
-1. Validé : build Windows compilé (Codex) → packaging installateur en cours
-2. Validé : frontend tests verts → correctifs origins en cours (Claude)
-3. Test du binaire Windows sur le poste utilisateur (sollicitation utilisateur requise)
-4. Intégration notifications natives (restant, périmètre Codex)
-5. Tests réels sur https://backspace-test.thelasky.fr depuis le client graphique
+**Blocages requiring user (sollicitation 2026-12-18) :**
+1. Test du ZIP Windows sur le poste utilisateur (runtime WebView2 + usage réel) — nécessite le poste Windows.
+2. Ajout utilisateur au groupe docker (docker/ADMIN-SETUP.md) pour les environnements de test Linux GUI (Xvfb/WebKitGTK) — intervention admin une fois.
+
+**Prochaines étapes :**
+1. M1 : valider runtime Windows (utilisateur) + notifications natives (Codex) + audit médias (Claude)
+2. M2 : parité fonctionnelle (frontend upstream complet déjà porté ; Rust backend supporte auth/keyring/WS)
+3. M3 : mobile (frontend responsive conservé ; build mobile à prévoir)
+4. M4 : tests réels sur backspace-test.thelasky.fr depuis client graphique (Windows ou conteneur Linux)
+5. M5 : packaging installateur réel (CI Windows runner) + signature + V1.0.0
