@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { getElectronAPI, isElectron, isElectronMac } from '../../platform/platform';
+import { getElectronAPI, isElectron, isElectronMac, isTauriShell } from '../../platform/platform';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useScreenShareSetupStore } from '../../stores/screenShareSetupStore';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
@@ -81,7 +81,9 @@ export function ScreenShareSetup() {
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
 
   const api = getElectronAPI();
-  const electron = isElectron();
+  // Tauri : pas de liste de sources fournie par le shell ; getDisplayMedia()
+  // ouvre le sélecteur natif de la WebView, comme dans un navigateur.
+  const electron = isElectron() && !isTauriShell();
 
   // Who picks: null until the desktop answered (or immediately 'app' where it can't be asked)
   const [pickerMode, setPickerMode] = useState<'app' | 'system' | null>(null);

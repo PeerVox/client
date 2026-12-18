@@ -45,6 +45,10 @@ function buildBridge(): BackspaceElectronAPI {
     installUpdate: () => {},
     checkForUpdates: () => {},
     getVersion: () => invoke<string>('app_version'),
+    // Pas d'updater intégré en RC : capacité « external » (le panneau n'affiche
+    // aucun bouton inopérant, seulement la version et une mention).
+    getUpdateStatus: async () => ({ capability: 'external', dismissedVersion: null, status: { phase: 'idle' } }),
+    onUpdateStatusChanged: noopUnsub,
 
     onWindowFocusChange: (cb) => {
       void getCurrentWindow().onFocusChanged(({ payload }) => cb(payload));
@@ -60,7 +64,11 @@ function buildBridge(): BackspaceElectronAPI {
 
     getInstanceUrl: () => invoke<string | null>('instance_url_get'),
     setInstanceUrl: (url) => invoke('instance_url_set', { url }),
-    clearInstanceUrl: () => invoke('instance_url_clear'),
+    // Après effacement, on recharge : bootInstance() réaffiche le sélecteur d'instance.
+    clearInstanceUrl: async () => {
+      await invoke('instance_url_clear');
+      window.location.reload();
+    },
 
     getAutoLaunchSettings: async () => ({ openAtLogin: false, startMinimized: false }),
     setAutoLaunchSettings: async () => ({ openAtLogin: false, startMinimized: false }),

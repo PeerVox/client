@@ -90,3 +90,25 @@ describe('showNotification', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('mises à jour et changement d\'instance', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    invoke.mockReset();
+    delete (window as { backspace?: unknown }).backspace;
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  });
+
+  it('annonce la capacité « external » (aucun bouton de mise à jour inopérant)', async () => {
+    await import('./tauriBridge');
+    const snap = await window.backspace!.getUpdateStatus!();
+    expect(snap).toMatchObject({ capability: 'external', status: { phase: 'idle' } });
+  });
+
+  it("clearInstanceUrl efface côté Rust (puis recharge pour réafficher le sélecteur)", async () => {
+    invoke.mockResolvedValue(undefined);
+    await import('./tauriBridge');
+    await window.backspace!.clearInstanceUrl();
+    expect(invoke).toHaveBeenCalledWith('instance_url_clear');
+  });
+});
