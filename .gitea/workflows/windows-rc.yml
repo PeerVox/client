@@ -57,6 +57,7 @@ jobs:
           ssh-known-hosts: |
             git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
           ssh-strict: true
+          ssh-user: gitea
 
       - name: Validate release tag and record compiled commit
         id: release
