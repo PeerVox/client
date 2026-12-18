@@ -1,6 +1,6 @@
 use crate::model::{AuthResult, PublicSpace, PublicUser};
 use bs_core::Stores;
-use bs_protocol::{ClientEvent, Ready, Secret, ServerEvent, User};
+use bs_protocol::{ClientEvent, Ready, Secret, ServerEvent};
 use bs_transport::{spawn_ws, ConnState, HttpClient, WsConfig, WsHandle, WsMessage};
 use serde::Serialize;
 use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};

@@ -29,7 +29,6 @@ bs-protocol = { path = "../crates/protocol", package = "backspace-protocol" }
 bs-transport = { path = "../crates/transport", package = "backspace-transport" }
 bs-core = { path = "../crates/core", package = "backspace-core" }
 bs-secrets = { path = "../crates/secrets", package = "backspace-secrets" }
-bs-media = { path = "../crates/media", package = "backspace-media" }
 
 # Workspace Cargo indépendant : le shell Tauri reste optionnel et n'alourdit
 # pas les builds/tests historiques avant validation des prérequis WebView.

@@ -198,9 +198,10 @@ fn sanitize_json(value: serde_json::Value) -> serde_json::Value {
             object
                 .into_iter()
                 .filter(|(key, _)| {
+                    let key = key.to_ascii_lowercase();
                     !["token", "password", "authorization", "secret"]
                         .iter()
-                        .any(|blocked| key.eq_ignore_ascii_case(blocked))
+                        .any(|blocked| key.contains(blocked))
                 })
                 .map(|(key, value)| (key, sanitize_json(value)))
                 .collect(),
@@ -286,7 +287,7 @@ mod tests {
     fn les_champs_secrets_sont_retires_recursivement_des_donnees_dm() {
         let value = sanitize_json(json!({
             "content": "ok",
-            "token": "synthetic-token",
+            "refreshToken": "synthetic-token",
             "nested": [{"Authorization": "Bearer synthetic-token", "visible": true}]
         }));
         assert_eq!(value, json!({"content":"ok", "nested":[{"visible":true}]}));

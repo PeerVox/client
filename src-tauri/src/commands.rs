@@ -5,7 +5,7 @@ use crate::{
     state::{
         clear_saved_origin, delete_token, emit_restore_unavailable, emit_session_restored,
         ensure_keyring, get_token, load_saved_origin, open_session, safe_transport_error,
-        save_origin, store_token, BackendState, SessionOpenError,
+        save_origin, store_token, BackendState, SessionOpenError, SessionSnapshot,
     },
 };
 use bs_core::{message_from_wire, Origin};
@@ -201,6 +201,26 @@ pub async fn session_status(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn session_snapshot(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+) -> Result<SessionSnapshot, String> {
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    Ok(SessionSnapshot {
+        origin,
+        user: session.user.clone(),
+        spaces: session
+            .stores
+            .spaces
+            .list()
+            .into_iter()
+            .map(PublicSpace::from)
+            .collect(),
+    })
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub async fn spaces_list(
     state: State<'_, Arc<BackendState>>,
     instance: String,
@@ -270,6 +290,15 @@ pub async fn channels_list(
         .into_iter()
         .map(PublicChannel::from)
         .collect())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn channel_list(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    space_id: String,
+) -> Result<Vec<PublicChannel>, String> {
+    channels_list(state, instance, space_id).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -355,6 +384,16 @@ pub async fn messages_send(
         session.stores.messages.upsert(core_message);
     }
     Ok(PublicMessage::from(message))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn message_send(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    channel_id: String,
+    content: String,
+) -> Result<PublicMessage, String> {
+    messages_send(state, instance, channel_id, content).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
