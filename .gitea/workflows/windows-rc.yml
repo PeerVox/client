@@ -182,9 +182,11 @@ jobs:
           fi
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-          echo "AWS_LC_SYS_CMAKE_BUILDER=1" >> "$GITHUB_ENV"
+          # Échec rapide si un outil requis par cargo-xwin / aws-lc-sys manque.
+          for tool in clang clang-cl lld-link llvm-ar nasm; do
+            command -v "$tool" >/dev/null || { echo "Outil manquant : $tool" >&2; exit 1; }
+          done
           clang --version
-          lld-link --version
 
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
