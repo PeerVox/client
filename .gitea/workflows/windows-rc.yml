@@ -182,10 +182,12 @@ jobs:
           fi
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-          # Échec rapide si un outil requis par cargo-xwin / aws-lc-sys manque.
-          for tool in clang clang-cl lld-link llvm-ar nasm; do
-            command -v "$tool" >/dev/null || { echo "Outil manquant : $tool" >&2; exit 1; }
-          done
+          # Debian/Ubuntu n'exposent que des noms versionnés (clang-cl-14, llvm-ar-14) :
+          # liens non versionnés + échec rapide, nommant l'outil manquant.
+          bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
+          echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
+          export PATH="$HOME/.llvm-tools:$PATH"
+          clang-cl --version | head -1
           clang --version
 
       - name: Install cargo-audit
