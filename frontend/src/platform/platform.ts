@@ -26,3 +26,29 @@ export function defaultShareAudio(): boolean {
   if (!isElectron()) return true;
   return isTauriShell() && window.backspace?.platform === 'win32';
 }
+
+/** Plateformes dont la fenêtre garde les décorations natives (feux tricolores macOS). */
+const NATIVE_DECORATION_PLATFORMS: ReadonlyArray<BackspaceElectronAPI['platform']> = ['darwin'];
+
+/** Android / iOS (shell mobile Tauri) : jamais de contrôles de fenêtre desktop. */
+export function isMobileOs(): boolean {
+  return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+/**
+ * Barre de titre réservée en haut de la fenêtre :
+ *  - `electron` : bande vide, les contrôles sont dessinés par Electron (overlay natif) ;
+ *  - `custom`   : TitleBar React (Tauri Windows/Linux, fenêtre sans décorations) ;
+ *  - `none`     : navigateur, mobile, ou décorations natives (macOS).
+ * On se base sur l'OS et non sur la largeur : la fenêtre desktop peut descendre sous le
+ * breakpoint mobile (minWidth 720 < 768) sans perdre ses contrôles.
+ */
+export type TitleBarMode = 'none' | 'electron' | 'custom';
+export function titleBarMode(): TitleBarMode {
+  if (!isElectron()) return 'none';
+  if (!isTauriShell()) return 'electron';
+  if (isMobileOs()) return 'none';
+  const platform = window.backspace?.platform;
+  if (platform && NATIVE_DECORATION_PLATFORMS.includes(platform)) return 'none';
+  return 'custom';
+}

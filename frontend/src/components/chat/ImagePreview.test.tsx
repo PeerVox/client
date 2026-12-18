@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { useUIStore } from '../../stores/uiStore';
-import { isElectron } from '../../platform/platform';
+import { titleBarMode } from '../../platform/platform';
 import { ImagePreview } from './ImagePreview';
 
 vi.mock('../../platform/platform', () => ({
-  isElectron: vi.fn(),
+  titleBarMode: vi.fn(),
 }));
 
 vi.mock('../../utils/imageActions', () => ({
@@ -15,7 +15,7 @@ vi.mock('../../utils/imageActions', () => ({
 
 describe('ImagePreview', () => {
   beforeEach(() => {
-    vi.mocked(isElectron).mockReturnValue(false);
+    vi.mocked(titleBarMode).mockReturnValue('none');
     useUIStore.setState({
       activeModal: 'imagePreview',
       imagePreviewUrl: '/test-image.png',
@@ -34,7 +34,7 @@ describe('ImagePreview', () => {
   });
 
   it('stays below the native window controls in Electron', () => {
-    vi.mocked(isElectron).mockReturnValue(true);
+    vi.mocked(titleBarMode).mockReturnValue('electron');
 
     const { container } = render(<ImagePreview />);
 

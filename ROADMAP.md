@@ -50,3 +50,10 @@ Aucun développement applicatif avant validation de cette phase.
 ## Definition of Done — V1
 
 Fonctionnelle, native Rust, compatible serveur officiel, stable/sécurisée, multiplateforme, documentée, testée automatiquement, distribuable (binaires/installateurs), gains de performances **mesurés**.
+
+**Critère bloquant ajouté (2026-12-18)** : gestion complète des fenêtres desktop
+(F1-F9 : fermer, réduire, maximiser/restaurer, déplacer, redimensionner,
+double-clic titre, plein écran, mémorisation taille/position, multi-écrans),
+conventions natives par OS, mobile sans contrôles desktop, validation réelle par
+plateforme. Spécification : `analysis/V1-WINDOW-CONTROLS.md`. Aucune RC distribution
+sans ce correctif intégré et validé (cible : RC12). Pas d'Electron.

@@ -8,7 +8,8 @@ import { SwAutoUpdate } from './components/ui/SwUpdatePrompt';
 import { TelemetryAsk } from './components/telemetry/TelemetryAsk';
 import { ScreenShareSetup } from './components/voice/ScreenShareSetup';
 import { useAuthStore } from './stores/authStore';
-import { isElectron } from './platform/platform';
+import { titleBarMode } from './platform/platform';
+import { TitleBar } from './components/layout/TitleBar';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
@@ -47,11 +48,13 @@ export function App() {
     }
   }, []);
 
-  const showTitleBar = isElectron();
+  const barMode = titleBarMode();
+  const showTitleBar = barMode !== 'none';
 
   return (
     <div className={`flex flex-col ${showTitleBar ? 'h-screen' : 'contents'}`}>
-      {showTitleBar && (
+      {barMode === 'custom' && <TitleBar />}
+      {barMode === 'electron' && (
         <div className="flex-shrink-0 bg-surface-base border-b border-border-hard titlebar-drag"
           style={{ height: 'var(--titlebar-inset)', borderBottomWidth: 'calc(1px / var(--interface-scale))' }} />
       )}

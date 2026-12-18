@@ -18,5 +18,12 @@
     "restartNow": "Restart now",
     "download": "Download",
     "later": "Later"
+  },
+  "window": {
+    "controls": "Window controls",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "close": "Close"
   }
 }

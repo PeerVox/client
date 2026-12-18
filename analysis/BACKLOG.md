@@ -6,6 +6,21 @@ Priorités : P0 cœur V1, P1 V1 importante, P2 V2+.
 
 ## P0 — Cœur V1 (indispensable)
 
+### Gestion des fenêtres desktop (BLOQUANT V1 — spec `analysis/V1-WINDOW-CONTROLS.md`)
+- [ ] F1 Fermer la fenêtre (commande `window_close` existe ; bouton UI manquant) — Claude + Codex
+- [ ] F2 Réduire la fenêtre (commande `window_minimize` existe ; bouton UI manquant) — Claude + Codex
+- [ ] F3 Maximiser/restaurer (commande `window_toggle_maximize` existe ; bouton UI manquant) — Claude + Codex
+- [ ] F4 Déplacer depuis la barre de titre (`data-tauri-drag-region`) — Claude
+- [ ] F5 Redimensionner sans décorations (commandes Rust étroites ou core:window restreint) — Codex
+- [ ] F6 Double-clic titre → maximiser/restaurer — Claude
+- [ ] F7 Plein écran (commande `window_fullscreen` + raccourci) — Codex + Claude
+- [ ] F8 Mémorisation taille/position (config app ou plugin window-state) — Codex
+- [ ] F9 Multi-écrans (clamp restauration sur moniteur courant) — Codex
+- [ ] Conventions natives par OS (macOS traffic lights natifs, Windows/Linux custom) — Codex + Claude
+- [ ] Mobile : navigation native Android/iOS, aucun contrôle desktop — Claude (M3)
+- [ ] Permissions minimales (capability mise à jour, rien de générique) — Codex
+- [ ] Validation réelle par plateforme (matrice §6 de la spec) — OpenCode, gate RC12
+
 ### Auth & session (crate: transport, core, secrets)
 - [ ] Register local/fédéré (`POST /api/auth/register`) — transport
 - [ ] Login (`POST /api/auth/login`) — transport

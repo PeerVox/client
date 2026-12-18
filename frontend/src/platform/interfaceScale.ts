@@ -1,5 +1,5 @@
 import { useInterfaceScaleStore } from '../stores/interfaceScaleStore';
-import { isElectron } from './platform';
+import { titleBarMode } from './platform';
 
 /** DOM rects and pointer events are visual pixels; CSS positions are unzoomed. */
 export function layoutPixels(value: number): number {
@@ -42,7 +42,7 @@ export function initializeInterfaceScale(): () => void {
     document.documentElement.style.setProperty('--interface-scale', String(factor));
     // Native controls do not participate in CSS zoom. Share their full inset
     // (32px drag region + 1px separator) across normal layout and fixed overlays.
-    document.documentElement.style.setProperty('--titlebar-inset', isElectron()
+    document.documentElement.style.setProperty('--titlebar-inset', titleBarMode() !== 'none'
       ? 'calc(33px / var(--interface-scale))' : '0px');
     // CSS zoom does not fire resize, but positioning and mobile-layout hooks need it.
     window.dispatchEvent(new Event('resize'));

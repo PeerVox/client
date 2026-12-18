@@ -18,5 +18,12 @@
     "restartNow": "Reiniciar agora",
     "download": "Baixar",
     "later": "Depois"
+  },
+  "window": {
+    "controls": "Controles da janela",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Fechar"
   }
 }

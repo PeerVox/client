@@ -20,6 +20,7 @@ V1.0.0 reste conditionnée aux blocages ci-dessous.
 | 2b | (trouvé en corrigeant) `login`, `register`, `connect`, `logout` échouaient toujours avec « store déjà initialisé » : le trousseau était initialisé deux fois (`main.rs` puis `run.rs`) | ✅ Corrigé : initialisation unique dans `main`. Vérifié en lançant le binaire. |
 | 3 | `secrets::tests::overwrite` non déterministe (état global partagé) | ⚠️ **Non corrigé, non reproduit ici** (0 échec sur 30 exécutions de `-p backspace-secrets`, 6 exécutions parallèles et 1 séquentielle du workspace). Même contrainte d'accès que le n° 1 ; l'isolation par test reste à faire. |
 | 4 | Parité utilisateur P0/P1 | ✅ Périmètre réduit explicitement (préversion), matrice ci-dessous. L'implémentation de l'interface reste à faire. |
+| 5 | **Gestion des fenêtres desktop (RC11+)** | ❌ **Bloquant** — aucune RC distribution avant correctif intégré et validé réellement. F1-F9 (fermer, réduire, maximiser/restaurer, déplacer, redimensionner, double-clic titre, plein écran, mémorisation taille/position, multi-écrans), conventions natives par OS, mobile sans contrôles desktop, permissions minimales, pas d'Electron. Spécification et matrice de validation : `analysis/V1-WINDOW-CONTROLS.md`. Cible : RC12. |
 
 ## Matrice P0/P1 par fonctionnalité (preuve d'un parcours UI contre un serveur réel)
 

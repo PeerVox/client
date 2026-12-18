@@ -5,6 +5,7 @@
 mod commands;
 mod model;
 mod state;
+mod window;
 
 use std::fs;
 use std::path::PathBuf;
@@ -54,8 +55,37 @@ fn window_toggle_maximize(window: WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn window_is_maximized(window: WebviewWindow) -> Result<bool, String> {
+    window.is_maximized().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn window_close(window: WebviewWindow) -> Result<(), String> {
     window.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn window_fullscreen(window: WebviewWindow) -> Result<bool, String> {
+    let fullscreen = !window.is_fullscreen().map_err(|e| e.to_string())?;
+    window
+        .set_fullscreen(fullscreen)
+        .map_err(|e| e.to_string())?;
+    Ok(fullscreen)
+}
+
+#[tauri::command]
+fn is_fullscreen(window: WebviewWindow) -> Result<bool, String> {
+    window.is_fullscreen().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn window_set_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    crate::window::set_size(&window, width, height)
+}
+
+#[tauri::command]
+fn window_set_position(window: WebviewWindow, x: i32, y: i32) -> Result<(), String> {
+    crate::window::set_position(&window, x, y)
 }
 
 #[tauri::command]
@@ -98,6 +128,18 @@ pub fn run() {
             ));
             app.manage(state.clone());
 
+            #[cfg(desktop)]
+            if let Some(window) = app.get_webview_window("main") {
+                crate::window::configure_native_decorations(&window)
+                    .map_err(std::io::Error::other)?;
+                let window_state_path = config_dir.join("window-state.json");
+                if let Err(error) = crate::window::restore(&window, &window_state_path) {
+                    eprintln!("Restauration de la fenêtre ignorée : {error}");
+                }
+                crate::window::watch_geometry(window.clone(), window_state_path);
+                crate::window::watch_maximize_state(app.handle().clone(), window.clone());
+            }
+
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 crate::commands::restore_at_startup(handle, state).await;
@@ -108,7 +150,12 @@ pub fn run() {
             app_version,
             window_minimize,
             window_toggle_maximize,
+            window_is_maximized,
             window_close,
+            window_fullscreen,
+            is_fullscreen,
+            window_set_size,
+            window_set_position,
             instance_url_get,
             instance_url_set,
             instance_url_clear,

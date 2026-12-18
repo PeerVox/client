@@ -246,3 +246,28 @@ Dernière mise à jour : 2026-12-18 (reprise OpenCode : commits 04882e2 + 9bf973
 3. M3 : mobile (frontend responsive conservé ; build mobile à prévoir)
 4. M4 : tests réels sur backspace-test.thelasky.fr depuis client graphique (Windows ou conteneur Linux)
 5. M5 : packaging installateur réel (CI Windows runner) + signature + V1.0.0
+
+## Correctif prioritaire — gestion des fenêtres (2026-12-18, instruction utilisateur)
+
+**Défaut constaté (RC11)** : aucun contrôle de fenêtre. Cause racine vérifiée :
+`src-tauri/tauri.conf.json` → `"decorations": false` (pas de barre native) et aucun
+composant UI ne rend de contrôles (le bridge expose minimize/maximize/close mais
+rien ne les appelle). Fenêtre ni fermable, ni réductible, ni déplaçable.
+
+**Action OpenCode (coordinateur)** :
+- Spécification bloquant écrite : `analysis/V1-WINDOW-CONTROLS.md` (F1-F9, compatibilité
+  Win/Linux/macOS x64+ARM64, conventions natives par OS, mobile sans contrôles desktop,
+  pas d'Electron, matrice de validation réelle par plateforme).
+- Critère inscrit dans les critères bloquants V1 : `ROADMAP.md` (Definition of Done) +
+  `docs/RELEASE_CHECKLIST.md` (blocage n° 5) + `analysis/BACKLOG.md` (section P0 fenêtres).
+- Cible d'intégration : **RC12**. Gate : aucune RC distribution sans validation réelle.
+
+**Délégation Herdr (2026-12-18)** :
+- WIN-1 → Claude (w3:p3) : TitleBar desktop (boutons F1-F3, drag F4, double-clic F6,
+  masquage mobile/macOS, ergonomie, tests vitest).
+- WIN-2 → Codex (w3:p4) : commandes natives (fullscreen F7, resize/set_size F5,
+  mémorisation F8, multi-écrans F9, décorations natives macOS, permissions minimales).
+- WIN-3 → OpenCode : intégration, gate RC12, validation réelle par plateforme.
+
+**Statut** : en cours (agents working). Validation macOS/ARM64 non testable depuis cette
+VM → à marquer NON VALIDÉ honnêtement tant que non exécuté sur machine/runner dédié.

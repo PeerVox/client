@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
 import { saveImage, copyImageToClipboard } from '../../utils/imageActions';
-import { isElectron } from '../../platform/platform';
+import { titleBarMode } from '../../platform/platform';
 
 export function ImagePreview() {
   const { t } = useTranslation(['chat', 'common']);
@@ -14,7 +14,7 @@ export function ImagePreview() {
 
   // Fixed positioning escapes App's 32px title bar and 1px divider. Keep the
   // preview below that native-control area without changing browser layout.
-  const topInsetClass = isElectron() ? 'top-[var(--titlebar-inset)]' : 'top-0';
+  const topInsetClass = titleBarMode() !== 'none' ? 'top-[var(--titlebar-inset)]' : 'top-0';
 
   return (
     <div

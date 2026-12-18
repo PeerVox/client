@@ -18,5 +18,12 @@
     "restartNow": "立即重启",
     "download": "下载",
     "later": "稍后"
+  },
+  "window": {
+    "controls": "窗口控制",
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "close": "关闭"
   }
 }

@@ -18,5 +18,12 @@
     "restartNow": "Jetzt neu starten",
     "download": "Herunterladen",
     "later": "Später"
+  },
+  "window": {
+    "controls": "Fenstersteuerung",
+    "minimize": "Minimieren",
+    "maximize": "Maximieren",
+    "restore": "Wiederherstellen",
+    "close": "Schließen"
   }
 }
