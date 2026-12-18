@@ -27,8 +27,16 @@ Avant création, l'API Gitea est interrogée pour le tag. Un release existant pr
 - Aucun workflow n'est déclenché sur branches, pull requests ou tags hors de `v1.0.0-rc.*`.
 - La validation locale prouve la syntaxe YAML; seul un run sur l'instance Gitea confirmera l'interopérabilité exacte de ses versions d'Actions, permissions et API release.
 
-## État
+## Checkout SSH sur le runner Alpine
 
-Workflow créé; YAML et scripts embarqués validés localement. Le run Gitea n'a pas été déclenché depuis cette tâche et la publication réelle reste à vérifier sur l'instance.
+Le checkout utilise `actions/checkout@v4` avec `ssh-key: secrets.GITEA_DEPLOY_KEY`, `ssh-strict: true` et un hôte connu épinglé. La clé d'hôte ED25519 `git.thelasky.fr` utilisée dans le workflow a été comparée à l'entrée déjà présente dans le `known_hosts` de l'environnement et vérifiée contre la clé offerte par le serveur : `SHA256:UOZ2ns9e0sNhLBBA1oEMgurYa/Cv/m5YmDQ8KVtI4xo`. Le workflow ne lance pas `ssh-keyscan` à l'exécution et n'accepte donc pas dynamiquement une clé présentée par le réseau.
 
-VERDICT: COMPLETE (workflow limité aux RC, gates bloquants, packaging portable et publication Gitea sans écrasement configurés)
+Le job détecte Alpine, prépare OpenSSH/Git, utilise `apk`, installe Node/npm depuis les paquets Alpine et installe pnpm 10.34.3. Les autres runners Linux continuent d'utiliser `setup-node` et les paquets apt. Aucun fichier de clé privée n'est généré ou versionné.
+
+## Provisionnement restant
+
+Le workflow échoue volontairement avant le checkout tant que le secret du dépôt `GITEA_DEPLOY_KEY` est absent. Un mainteneur ayant accès aux paramètres du dépôt doit créer une clé de déploiement dédiée en lecture seule, ajouter sa clé publique aux Deploy Keys de ce dépôt, puis enregistrer sa clé privée comme secret d'Actions `GITEA_DEPLOY_KEY`. Cette opération ne demande pas de modification des paramètres administrateur Gitea. Le secret n'est jamais affiché par le workflow.
+
+La configuration YAML et la syntaxe shell ont été contrôlées localement. Aucun checkout SSH authentifié ni run Actions n'a été exécuté, car aucune clé de déploiement dédiée n'est fournie dans cet environnement; le succès de clone ne peut donc pas encore être attesté. Si le runner Alpine ne permet pas l'installation des paquets manquants par `apk` (ou `sudo apk`), son administrateur devra préinstaller ces outils ou autoriser leur installation.
+
+VERDICT: PROBLEMS (clé de déploiement lecture seule et secret GITEA_DEPLOY_KEY à provisionner avant de pouvoir prouver le checkout SSH)

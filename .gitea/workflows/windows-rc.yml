@@ -22,11 +22,41 @@ jobs:
       CARGO_BUILD_JOBS: '4'
       TARGET: x86_64-pc-windows-msvc
     steps:
+      - name: Prepare SSH tooling on Alpine runner
+        shell: sh
+        run: |
+          set -eu
+          if command -v apk >/dev/null 2>&1; then
+            if [ "$(id -u)" -eq 0 ]; then
+              apk add --no-cache bash curl git openssh-client
+            elif command -v sudo >/dev/null 2>&1; then
+              sudo apk add --no-cache bash curl git openssh-client
+            else
+              echo 'Le runner Alpine doit permettre apk add pour bash, git et openssh-client.' >&2
+              exit 1
+            fi
+          fi
+
+      - name: Require repository-scoped read-only deploy key
+        shell: bash
+        env:
+          GITEA_DEPLOY_KEY: ${{ secrets.GITEA_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GITEA_DEPLOY_KEY" ]]; then
+            echo 'Secret GITEA_DEPLOY_KEY absent. Ajouter une clé de déploiement dédiée, lecture seule, comme secret du dépôt.' >&2
+            exit 1
+          fi
+
       - name: Checkout requested tag
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
+          ssh-key: ${{ secrets.GITEA_DEPLOY_KEY }}
+          ssh-known-hosts: |
+            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
+          ssh-strict: true
 
       - name: Validate release tag and record compiled commit
         id: release
@@ -53,21 +83,51 @@ jobs:
           echo "Tag: $tag"
           echo "Commit compilé: $sha"
 
-      - name: Install Rust toolchain and Windows target
+      - name: Install rustup, Rust toolchain and Windows target
         run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            if command -v apk >/dev/null 2>&1; then
+              if [ "$(id -u)" -eq 0 ]; then apk add --no-cache rustup; else sudo apk add --no-cache rustup; fi
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            fi
+          fi
+          if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
           rustup target add x86_64-pc-windows-msvc
           rustc --version
           cargo --version
 
+      - name: Detect Alpine runner
+        id: platform
+        shell: bash
+        run: |
+          if command -v apk >/dev/null 2>&1; then
+            echo 'alpine=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'alpine=false' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install Node and pnpm
+        if: steps.platform.outputs.alpine != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
+      - name: Install Node and pnpm on Alpine
+        if: steps.platform.outputs.alpine == 'true'
+        run: |
+          if [ "$(id -u)" -eq 0 ]; then apk add --no-cache nodejs npm; else sudo apk add --no-cache nodejs npm; fi
+          npm install --global pnpm@10.34.3
+
       - name: Activate pnpm
-        run: corepack enable && corepack prepare pnpm@10.34.3 --activate
+        run: |
+          if ! command -v pnpm >/dev/null 2>&1; then
+            corepack enable
+            corepack prepare pnpm@10.34.3 --activate
+          fi
+          pnpm --version
 
       - name: Rust tests (quality gate)
         run: cargo test --workspace --locked
@@ -84,6 +144,24 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile && pnpm vitest run
 
+      - name: Install cross-compilation tools
+        run: |
+          if command -v apk >/dev/null 2>&1; then
+            if [ "$(id -u)" -eq 0 ]; then
+              apk add --no-cache build-base clang lld llvm cmake nasm perl zip jq pkgconf openssl-dev
+            else
+              sudo apk add --no-cache build-base clang lld llvm cmake nasm perl zip jq pkgconf openssl-dev
+            fi
+          else
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y clang lld llvm cmake nasm perl zip jq pkg-config libssl-dev
+          fi
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "CXX=clang++" >> "$GITHUB_ENV"
+          echo "AWS_LC_SYS_CMAKE_BUILDER=1" >> "$GITHUB_ENV"
+          clang --version
+          lld-link --version
+
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
 
@@ -91,16 +169,6 @@ jobs:
         run: |
           cargo audit --file Cargo.lock
           cargo audit --file src-tauri/Cargo.lock
-
-      - name: Install cross-compilation tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y clang lld llvm cmake nasm perl
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-          echo "AWS_LC_SYS_CMAKE_BUILDER=1" >> "$GITHUB_ENV"
-          clang --version
-          lld-link --version
 
       - name: Install cargo-xwin
         run: cargo install cargo-xwin --locked
