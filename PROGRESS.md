@@ -227,11 +227,17 @@ Dernière mise à jour : 2026-12-18 (reprise OpenCode : commits 04882e2 + 9bf973
 **Tâches en cours :**
 | Agent | Tâche | Statut |
 |---|---|---|
-| Codex (w3:p4) | Cross-compilation Windows via cargo-xwin (binaire desktop prioritaire) | working |
-| Claude (w3:p3) | Tests frontend verts + audit origins + CSP + navigation E2E mockée | working |
+| Codex (w3:p4) | Packaging Windows : installateur NSIS/MSI via tauri-cli bundle | working |
+| Claude (w3:p3) | Application correctifs origins (homeInstance.ts, 35 usages) | working |
+
+**Résultats validés (2026-12-18) :**
+- **Binaire Windows x64 compilé** (Codex, commit 97ad19b) : `cargo xwin build --target x86_64-pc-windows-msvc --release` → `backspace-tauri.exe` 15,6 Mo PE32+ GUI, SHA-256 `330cb75b612df4240082b7797bf42fc46e1018ce8df1489a7867cfbe59255b00` (voir `analysis/M1-WINDOWS-BUILD.md`). Exécution Windows non validée (poste Windows requis).
+- **Tests frontend 100% verts** (Claude, commit b4a4a59) : 327 fichiers, 3355 tests PASS (vérifié par OpenCode). Scripts upstream portés (`check-i18n.mjs`, `check-precache-size.mjs`). Chaîne de navigation E2E mockée (`navigationChain.test.ts`). Audits : `analysis/M1-FRONTEND-ORIGIN.md` (35 usages d'origine), `analysis/M1-FRONTEND-CSP.md` (CSP https-only pour V1).
+- **Artefacts de build retirés du Git** (commit 512848b) : `src-tauri/target/` dé-suivi.
 
 **Prochaines étapes M1 :**
-1. Valider le build Windows (Codex) → binaire réellement utilisable
-2. Frontend tests verts + navigation E2E (Claude)
-3. Intégration notifications natives (restant selon rapport Codex)
-4. Tests réels sur https://backspace-test.thelasky.fr depuis le client graphique (pas seulement API)
+1. Validé : build Windows compilé (Codex) → packaging installateur en cours
+2. Validé : frontend tests verts → correctifs origins en cours (Claude)
+3. Test du binaire Windows sur le poste utilisateur (sollicitation utilisateur requise)
+4. Intégration notifications natives (restant, périmètre Codex)
+5. Tests réels sur https://backspace-test.thelasky.fr depuis le client graphique
