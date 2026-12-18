@@ -29,8 +29,8 @@ pub use admin::{
 pub use attachment::AttachmentWire;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
 pub use chat::{
-    CategoryWire, ChannelWire, CreateMessageRequest, MessageWithUser, ReactionWire, ReadState, SpaceWire,
-    UpdateMessageRequest,
+    CategoryWire, ChannelWire, CreateMessageRequest, MessageWithUser, ReactionWire, ReadState,
+    SpaceWire, UpdateMessageRequest,
 };
 pub use dm::{
     CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, DmChannelWire, DmMessageWire,

@@ -28,6 +28,7 @@ fn main() {
             "dm_create",
             "dm_send",
             "presence_update",
+            "send_notification",
         ]),
     ))
     .expect("échec de génération du manifeste de permissions Tauri");

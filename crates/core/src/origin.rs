@@ -40,36 +40,57 @@ mod tests {
 
     #[test]
     fn valid_https_url() {
-        assert_eq!(Origin::new("https://example.com").unwrap().as_str(), "https://example.com");
+        assert_eq!(
+            Origin::new("https://example.com").unwrap().as_str(),
+            "https://example.com"
+        );
     }
 
     #[test]
     fn strips_trailing_slash() {
-        assert_eq!(Origin::new("https://example.com/").unwrap().as_str(), "https://example.com");
+        assert_eq!(
+            Origin::new("https://example.com/").unwrap().as_str(),
+            "https://example.com"
+        );
     }
 
     #[test]
     fn localhost_allowed_http() {
-        assert_eq!(Origin::new("http://localhost:8080").unwrap().as_str(), "http://localhost:8080");
+        assert_eq!(
+            Origin::new("http://localhost:8080").unwrap().as_str(),
+            "http://localhost:8080"
+        );
     }
 
     #[test]
     fn localhost_https_ok() {
-        assert_eq!(Origin::new("https://localhost").unwrap().as_str(), "https://localhost");
+        assert_eq!(
+            Origin::new("https://localhost").unwrap().as_str(),
+            "https://localhost"
+        );
     }
 
     #[test]
     fn rejects_http_non_localhost() {
-        assert!(matches!(Origin::new("http://example.com"), Err(OriginError::InvalidScheme)));
+        assert!(matches!(
+            Origin::new("http://example.com"),
+            Err(OriginError::InvalidScheme)
+        ));
     }
 
     #[test]
     fn rejects_invalid_url() {
-        assert!(matches!(Origin::new("not a url"), Err(OriginError::Invalid(_))));
+        assert!(matches!(
+            Origin::new("not a url"),
+            Err(OriginError::Invalid(_))
+        ));
     }
 
     #[test]
     fn display_trait() {
-        assert_eq!(Origin::new("https://example.com").unwrap().to_string(), "https://example.com");
+        assert_eq!(
+            Origin::new("https://example.com").unwrap().to_string(),
+            "https://example.com"
+        );
     }
 }

@@ -30,3 +30,8 @@ commands.allow = [
   "instance_url_set",
   "instance_url_clear"
 ]
+
+[[permission]]
+identifier = "notification-commands"
+description = "Autorise l'envoi de notifications natives via la commande dédiée."
+commands.allow = ["send_notification"]

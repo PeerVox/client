@@ -117,10 +117,9 @@ pub async fn open_session(
     config.auth_timeout = Duration::from_secs(10);
     let mut handle = spawn_ws(config, token.clone());
     let cancel = handle.cancel.clone();
-    let ready = wait_for_ready(&mut handle).await.map_err(|error| {
-        cancel.cancel();
-        error
-    })?;
+    let ready = wait_for_ready(&mut handle)
+        .await
+        .inspect_err(|_| cancel.cancel())?;
 
     let stores = Stores::new();
     stores.ingest_ready(&ready);

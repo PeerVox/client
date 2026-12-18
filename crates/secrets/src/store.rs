@@ -35,18 +35,26 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+            any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "linux"
+            )
         ))]
         {
             let entry = native_entry(SERVICE, origin)?;
-            entry
-                .set_password(token)
-                .map_err(map_keyring_error)
+            entry.set_password(token).map_err(map_keyring_error)
         }
 
         #[cfg(all(
             not(test),
-            not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+            not(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "linux"
+            ))
         ))]
         {
             let _ = (origin, token);
@@ -67,7 +75,12 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+            any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "linux"
+            )
         ))]
         {
             let entry = native_entry(SERVICE, origin)?;
@@ -80,7 +93,12 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+            not(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "linux"
+            ))
         ))]
         {
             let _ = origin;
@@ -100,7 +118,12 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+            any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "linux"
+            )
         ))]
         {
             let entry = native_entry(SERVICE, origin)?;
@@ -112,7 +135,12 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+            not(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "linux"
+            ))
         ))]
         {
             let _ = origin;
@@ -123,7 +151,12 @@ impl TokenStore {
 
 #[cfg(all(
     not(test),
-    any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+    any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "linux"
+    )
 ))]
 fn native_entry(service: &str, origin: &str) -> Result<keyring::Entry, SecretsError> {
     keyring::Entry::new(service, &key_user(origin))
@@ -132,7 +165,12 @@ fn native_entry(service: &str, origin: &str) -> Result<keyring::Entry, SecretsEr
 
 #[cfg(all(
     not(test),
-    any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+    any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "linux"
+    )
 ))]
 fn map_keyring_error(error: keyring::Error) -> SecretsError {
     match error {
@@ -143,7 +181,13 @@ fn map_keyring_error(error: keyring::Error) -> SecretsError {
     }
 }
 
-#[cfg(any(test, target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))]
+#[cfg(any(
+    test,
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "linux"
+))]
 const SERVICE: &str = "backspace-client";
 
 /// Initialise le store par défaut. Vérifie que le keyring est disponible.
@@ -155,7 +199,12 @@ pub fn init_default_store() -> Result<TokenStore, SecretsError> {
 
     #[cfg(all(
         not(test),
-        any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+        any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "linux"
+        )
     ))]
     {
         let entry = native_entry(SERVICE, "home")
@@ -169,7 +218,12 @@ pub fn init_default_store() -> Result<TokenStore, SecretsError> {
 
     #[cfg(all(
         not(test),
-        not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+        not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "linux"
+        ))
     ))]
     {
         unavailable()
@@ -195,14 +249,29 @@ pub fn delete_token(origin: &str) -> Result<(), SecretsError> {
     store.delete_token(origin)
 }
 
-#[cfg(any(test, target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))]
+#[cfg(any(
+    test,
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "linux"
+))]
 fn key_user(origin: &str) -> String {
-    if origin.is_empty() { "home".into() } else { origin.into() }
+    if origin.is_empty() {
+        "home".into()
+    } else {
+        origin.into()
+    }
 }
 
 #[cfg(all(
     not(test),
-    not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+    not(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "linux"
+    ))
 ))]
 fn unavailable<T>() -> Result<T, SecretsError> {
     Err(SecretsError::Unavailable(
@@ -260,8 +329,14 @@ mod tests {
         let store = TokenStore::mock();
         store.store_token("origin-a", "token-a").unwrap();
         store.store_token("origin-b", "token-b").unwrap();
-        assert_eq!(store.get_token("origin-a").unwrap().as_deref(), Some("token-a"));
-        assert_eq!(store.get_token("origin-b").unwrap().as_deref(), Some("token-b"));
+        assert_eq!(
+            store.get_token("origin-a").unwrap().as_deref(),
+            Some("token-a")
+        );
+        assert_eq!(
+            store.get_token("origin-b").unwrap().as_deref(),
+            Some("token-b")
+        );
     }
 
     #[test]
@@ -271,7 +346,9 @@ mod tests {
         first.store_token("origin", "first").unwrap();
         second.store_token("origin", "second").unwrap();
         assert_eq!(first.get_token("origin").unwrap().as_deref(), Some("first"));
-        assert_eq!(second.get_token("origin").unwrap().as_deref(), Some("second"));
+        assert_eq!(
+            second.get_token("origin").unwrap().as_deref(),
+            Some("second")
+        );
     }
 }
-

@@ -82,14 +82,27 @@ mod tests {
         Snowflake::parse(&n.to_string()).unwrap()
     }
     fn cat(id: u64, pos: i32) -> Category {
-        Category { id: s(id), space_id: s(1), name: format!("c{id}"), position: pos }
+        Category {
+            id: s(id),
+            space_id: s(1),
+            name: format!("c{id}"),
+            position: pos,
+        }
     }
 
     #[test]
     fn categories_are_ordered_and_channels_attached() {
         let st = CategoryStore::new();
-        st.replace_space(s(1), vec![cat(7, 2), cat(5, 1)], [(s(10), Some(s(5))), (s(11), None), (s(12), Some(s(7)))]);
-        let ids: Vec<_> = st.list_by_space(s(1)).iter().map(|c| c.id.as_u64()).collect();
+        st.replace_space(
+            s(1),
+            vec![cat(7, 2), cat(5, 1)],
+            [(s(10), Some(s(5))), (s(11), None), (s(12), Some(s(7)))],
+        );
+        let ids: Vec<_> = st
+            .list_by_space(s(1))
+            .iter()
+            .map(|c| c.id.as_u64())
+            .collect();
         assert_eq!(ids, [5, 7]);
         assert_eq!(st.category_of(s(10)), Some(s(5)));
         assert_eq!(st.category_of(s(11)), None);
@@ -101,7 +114,11 @@ mod tests {
     fn replacing_forgets_old_attachments_and_ignores_unknown_categories() {
         let st = CategoryStore::new();
         st.replace_space(s(1), vec![cat(5, 0)], [(s(10), Some(s(5)))]);
-        st.replace_space(s(1), vec![cat(6, 0)], [(s(10), Some(s(5))), (s(11), Some(s(6)))]);
+        st.replace_space(
+            s(1),
+            vec![cat(6, 0)],
+            [(s(10), Some(s(5))), (s(11), Some(s(6)))],
+        );
         assert_eq!(st.category_of(s(10)), None, "catégorie 5 supprimée");
         assert_eq!(st.category_of(s(11)), Some(s(6)));
         st.clear();

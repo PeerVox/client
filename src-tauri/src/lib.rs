@@ -89,6 +89,7 @@ fn instance_url_clear(app: AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             fs::create_dir_all(&config_dir)?;
@@ -131,6 +132,7 @@ pub fn run() {
             crate::commands::dm_create,
             crate::commands::dm_send,
             crate::commands::presence_update,
+            crate::commands::send_notification,
         ])
         .run(tauri::generate_context!())
         .expect("échec du lancement du shell Tauri");

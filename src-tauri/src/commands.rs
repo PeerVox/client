@@ -15,6 +15,7 @@ use bs_protocol::{
 use bs_transport::HttpClient;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
+use tauri_plugin_notification::NotificationExt;
 
 fn normalize_origin(instance: &str) -> Result<String, String> {
     Origin::new(instance)
@@ -35,6 +36,16 @@ fn parse_chosen_status(status: &str) -> Result<ChosenStatus, String> {
         "dnd" => Ok(ChosenStatus::Dnd),
         _ => Err("Statut de présence invalide".to_owned()),
     }
+}
+
+fn validate_notification_text(title: &str, body: &str) -> Result<(), String> {
+    if title.trim().is_empty() || title.chars().count() > 120 {
+        return Err("Titre de notification invalide".to_owned());
+    }
+    if body.trim().is_empty() || body.chars().count() > 1000 {
+        return Err("Corps de notification invalide".to_owned());
+    }
+    Ok(())
 }
 
 async fn install_authenticated_session(
@@ -502,9 +513,22 @@ pub async fn presence_update(
         .map_err(|_| "Connexion temps réel indisponible".to_owned())
 }
 
+#[tauri::command(rename_all = "camelCase")]
+pub fn send_notification(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    validate_notification_text(&title, &body)?;
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|_| "Notification native indisponible".to_owned())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{normalize_origin, parse_chosen_status, validate_snowflake};
+    use super::{
+        normalize_origin, parse_chosen_status, validate_notification_text, validate_snowflake,
+    };
     use bs_protocol::ChosenStatus;
 
     #[test]
@@ -529,5 +553,14 @@ mod tests {
         ));
         assert!(matches!(parse_chosen_status("dnd"), Ok(ChosenStatus::Dnd)));
         assert!(parse_chosen_status("offline").is_err());
+    }
+
+    #[test]
+    fn validation_notification_refuse_les_champs_vides_et_trop_longs() {
+        assert!(validate_notification_text("Message", "Nouveau message").is_ok());
+        assert!(validate_notification_text(" ", "Contenu").is_err());
+        assert!(validate_notification_text("Titre", " ").is_err());
+        assert!(validate_notification_text("x".repeat(121).as_str(), "Corps").is_err());
+        assert!(validate_notification_text("Titre", "x".repeat(1001).as_str()).is_err());
     }
 }

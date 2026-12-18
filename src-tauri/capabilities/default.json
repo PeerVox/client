@@ -9,6 +9,7 @@
     "session-commands",
     "chat-read-commands",
     "chat-write-commands",
+    "notification-commands",
     "native-shell-commands"
   ]
 }
