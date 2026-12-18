@@ -208,6 +208,24 @@ jobs:
       - name: Build Windows x64 release
         run: cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked
 
+      - name: Vérifier que le frontend est embarqué (custom-protocol)
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          # Sans la feature custom-protocol, l'exe charge devUrl (127.0.0.1:1420) :
+          # ERR_CONNECTION_REFUSED au lancement. Les assets doivent être dans le binaire.
+          cargo tree --manifest-path src-tauri/Cargo.toml --target "$TARGET" --locked -e features -i tauri | grep -q 'custom-protocol' \
+            || { echo "Feature tauri/custom-protocol inactive : build inutilisable." >&2; exit 1; }
+          count=0
+          for f in frontend/dist/assets/index-*.js frontend/dist/assets/index-*.css; do
+            name="$(basename "$f")"
+            grep -aq -- "$name" "$exe" || { echo "Asset non embarqué : $name" >&2; exit 1; }
+            count=$((count+1))
+          done
+          test "$count" -ge 2
+          echo "OK : $count assets frontend présents dans l'exécutable ($(stat -c%s "$exe") octets)."
+
       - name: Package portable Windows build and checksums
         id: package
         shell: bash

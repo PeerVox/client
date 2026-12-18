@@ -18,6 +18,13 @@ path = "src/main.rs"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+# Indispensable en production : sans « custom-protocol », Tauri charge `devUrl`
+# (http://127.0.0.1:1420) au lieu des assets embarqués. `cargo tauri build` l'active ;
+# un simple `cargo build` / `cargo xwin build` non, d'où l'activation par défaut.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
