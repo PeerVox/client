@@ -94,6 +94,8 @@ jobs:
             fi
           fi
           if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
+          # Les étapes suivantes sont des shells distincts : exposer cargo/rustc au job entier.
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
           rustup target add x86_64-pc-windows-msvc
