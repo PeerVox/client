@@ -63,3 +63,30 @@ describe('nativeApi / bootInstance', () => {
     await expect(m.bootInstance()).resolves.toEqual({ tauri: true, instance: null });
   });
 });
+
+describe('showNotification', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    invoke.mockReset();
+    delete (window as { backspace?: unknown }).backspace;
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  });
+
+  it('passe par la commande Rust send_notification', async () => {
+    invoke.mockResolvedValue(undefined);
+    await import('./tauriBridge');
+    window.backspace!.showNotification('Titre', 'Corps');
+    expect(invoke).toHaveBeenCalledWith('send_notification', { title: 'Titre', body: 'Corps' });
+  });
+
+  it("se replie sur Notification si la commande échoue et que la permission est accordée", async () => {
+    invoke.mockRejectedValue('indisponible');
+    const ctor = vi.fn();
+    vi.stubGlobal('Notification', Object.assign(ctor, { permission: 'granted' }));
+    await import('./tauriBridge');
+    window.backspace!.showNotification('T', 'B');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctor).toHaveBeenCalledWith('T', { body: 'B' });
+    vi.unstubAllGlobals();
+  });
+});

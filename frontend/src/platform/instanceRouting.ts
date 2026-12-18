@@ -59,6 +59,20 @@ export function installInstanceRouting(instance: string): void {
     }
   } as typeof WebSocket;
 
+  // `img.src = url` / `new Image().src = url` / `audio.src = url` : la propriété
+  // ne passe pas par setAttribute.
+  for (const proto of [HTMLImageElement.prototype, HTMLMediaElement.prototype, HTMLSourceElement.prototype]) {
+    const desc = Object.getOwnPropertyDescriptor(proto, 'src');
+    if (!desc?.set || !desc.get) continue;
+    const nativeSet = desc.set;
+    Object.defineProperty(proto, 'src', {
+      ...desc,
+      set(this: HTMLElement, value: string) {
+        nativeSet.call(this, rewrite(String(value)));
+      },
+    });
+  }
+
   const nativeSetAttribute = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (this: Element, name: string, value: string) {
     if (name === 'src' && MEDIA_TAGS.has(this.tagName)) value = rewrite(value);

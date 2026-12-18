@@ -29,8 +29,13 @@ function buildBridge(): BackspaceElectronAPI {
     maximize: () => void invoke('window_toggle_maximize'),
     close: () => void invoke('window_close'),
 
-    // M2 : plugin notification. En attendant, rien n'est affiché.
-    showNotification: () => {},
+    // Notification native via la commande Rust `send_notification` ; repli sur
+    // l'API Notification de la WebView si la commande échoue (ex. refus de l'OS).
+    showNotification: (title, body) => {
+      invoke('send_notification', { title, body }).catch(() => {
+        if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
+      });
+    },
     setBadgeCount: () => {},
 
     // M3 : plugin updater.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveInstanceUrl } from './instanceRouting';
+import { installInstanceRouting, resolveInstanceUrl } from './instanceRouting';
 
 const I = 'https://chat.example';
 const P = 'tauri://localhost';
@@ -22,5 +22,23 @@ describe('resolveInstanceUrl', () => {
   });
   it('réécrit une URL absolue vers la page (même hôte)', () => {
     expect(resolveInstanceUrl('http://localhost:1420/api/x?y=1', I, 'http://localhost:1420')).toBe('https://chat.example/api/x?y=1');
+  });
+});
+
+describe('installInstanceRouting : propriété src des médias', () => {
+  it('réécrit img.src, audio.src et setAttribute vers l\'instance', () => {
+    installInstanceRouting('https://chat.example');
+    const img = new Image();
+    img.src = '/api/uploads/a.png';
+    expect(img.getAttribute('src')).toBe('https://chat.example/api/uploads/a.png');
+    const audio = document.createElement('audio');
+    audio.src = '/uploads/x.ogg';
+    expect(audio.getAttribute('src')).toBe('https://chat.example/uploads/x.ogg');
+    const video = document.createElement('video');
+    video.setAttribute('src', '/api/uploads/v.mp4');
+    expect(video.getAttribute('src')).toBe('https://chat.example/api/uploads/v.mp4');
+    const sound = new Image();
+    sound.src = '/sounds/join.ogg';
+    expect(sound.getAttribute('src')).toBe('/sounds/join.ogg');
   });
 });

@@ -4,7 +4,7 @@ import type { ParticipantInfo } from '../hooks/useLiveKit';
 import { AudioManager } from '../audio/AudioManager';
 import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from './spaceStore';
 import { useAuthStore } from './authStore';
-import { isElectron } from '../platform/platform';
+import { defaultShareAudio } from '../platform/platform';
 
 export interface ScreenShareConfig {
   height: number | 'native';
@@ -308,7 +308,7 @@ export const useVoiceStore = create<VoiceState>()(
       outputDeviceId: 'default',
       cameraDeviceId: null,
       focusedParticipantId: null,
-      screenShareConfig: { height: 720, fps: 60, mode: 'gaming', customBitrateKbps: null, shareAudio: !isElectron(), codec: 'vp9' },
+      screenShareConfig: { height: 720, fps: 60, mode: 'gaming', customBitrateKbps: null, shareAudio: defaultShareAudio(), codec: 'vp9' },
       lastScreenShareSourceId: null,
       participantVolumes: new Map(),
       setParticipantVolume: (userId, volume) => {
@@ -906,7 +906,7 @@ export const useVoiceStore = create<VoiceState>()(
         }
         if (version < 11) {
           if (persistedState.screenShareConfig) {
-            persistedState.screenShareConfig.shareAudio = !isElectron();
+            persistedState.screenShareConfig.shareAudio = defaultShareAudio();
           }
         }
         if (version < 12) {

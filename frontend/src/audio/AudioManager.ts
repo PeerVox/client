@@ -21,6 +21,9 @@ export class AudioManager {
   
   private listeners: Set<() => void> = new Set();
   private soundBuffers: Map<string, AudioBuffer> = new Map();
+  // Sons dont le chargement ou le décodage a échoué (ex. OGG/Vorbis dans une
+  // WebView qui ne le décode pas) : pas de nouvelle requête ni de journal à chaque lecture.
+  private failedSounds: Set<string> = new Set();
   private voiceEchoCancellation = true;
   private voiceNoiseSuppression = true;
   private voiceAutoGainControl = true;
@@ -168,6 +171,8 @@ export class AudioManager {
       return this.soundBuffers.get(name)!;
     }
 
+    if (this.failedSounds.has(name)) return null;
+
     if (!this.ctx) this.initContext();
     
     try {
@@ -179,6 +184,7 @@ export class AudioManager {
       return audioBuffer;
     } catch (err) {
       console.error(`[AudioManager] Error loading sound ${name}:`, err);
+      this.failedSounds.add(name);
       return null;
     }
   }
