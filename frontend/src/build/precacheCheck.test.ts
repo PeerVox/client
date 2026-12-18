@@ -6,7 +6,7 @@ import {
   readPrecacheManifest,
   collectPrecacheCandidates,
   evaluatePrecacheBudget,
-} from '../../../../scripts/precache/check.mjs';
+} from '../../scripts/precache/check.mjs';
 import { PRECACHE_FILE_EXTENSIONS, PRECACHE_GLOB_PATTERNS } from './precache';
 
 const EXTENSIONS = PRECACHE_FILE_EXTENSIONS;

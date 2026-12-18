@@ -16,7 +16,7 @@ import {
   checkMarkup,
   listLiteralStringFiles,
   runAllChecks,
-} from '../../../../scripts/i18n/check.mjs';
+} from '../../scripts/i18n/check.mjs';
 
 type Finding = { rule: string; file: string; line?: number; message: string };
 
