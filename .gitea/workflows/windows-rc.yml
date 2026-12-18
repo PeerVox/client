@@ -1,0 +1,215 @@
+name: Windows RC distribution
+
+on:
+  push:
+    tags:
+      - 'v1.0.0-rc.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing v1.0.0-rc.* tag to build and publish
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  windows-rc:
+    name: Quality gate, Windows x64 build and Gitea prerelease
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_JOBS: '4'
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      - name: Checkout requested tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Validate release tag and record compiled commit
+        id: release
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$REF_NAME"
+          fi
+          [[ "$tag" =~ ^v1\.0\.0-rc\.[A-Za-z0-9._-]+$ ]] || {
+            echo "Refus du tag hors périmètre : $tag" >&2
+            exit 1
+          }
+          git rev-parse "refs/tags/$tag^{commit}" >/dev/null
+          sha="$(git rev-parse HEAD)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Tag: $tag"
+          echo "Commit compilé: $sha"
+
+      - name: Install Rust toolchain and Windows target
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+          rustc --version
+          cargo --version
+
+      - name: Install Node and pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Activate pnpm
+        run: corepack enable && corepack prepare pnpm@10.34.3 --activate
+
+      - name: Rust tests (quality gate)
+        run: cargo test --workspace --locked
+
+      - name: Rust Clippy (quality gate)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Rust formatting (quality gate)
+        run: |
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+
+      - name: Frontend install and Vitest (quality gate)
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile && pnpm vitest run
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Rust dependency audit (quality gate)
+        run: |
+          cargo audit --file Cargo.lock
+          cargo audit --file src-tauri/Cargo.lock
+
+      - name: Install cross-compilation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y clang lld llvm cmake nasm perl
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "CXX=clang++" >> "$GITHUB_ENV"
+          echo "AWS_LC_SYS_CMAKE_BUILDER=1" >> "$GITHUB_ENV"
+          clang --version
+          lld-link --version
+
+      - name: Install cargo-xwin
+        run: cargo install cargo-xwin --locked
+
+      - name: Build frontend
+        working-directory: frontend
+        run: pnpm build
+
+      - name: Build Windows x64 release
+        run: cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked
+
+      - name: Package portable Windows build and checksums
+        id: package
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          test -s "$exe"
+          package_dir="dist/windows-x64-portable"
+          mkdir -p "$package_dir"
+          cp "$exe" "$package_dir/backspace.exe"
+          cat > "$package_dir/README-Windows.txt" <<'EOF'
+          Backspace — Windows x64 portable
+
+          Lancement : double-cliquez sur backspace.exe.
+          Prérequis : Microsoft Edge WebView2 Runtime installé sur Windows.
+
+          Limitations de cette pré-release : le binaire n'est pas signé; le runtime Windows et les notifications n'ont pas été validés sur un poste Windows; certaines fonctionnalités peuvent être incomplètes.
+          Cette archive contient l'application compilée; elle n'inclut pas le runtime WebView2.
+          EOF
+          archive="backspace-${RELEASE_TAG}-windows-x64-portable.zip"
+          (cd dist && zip -qr "$archive" windows-x64-portable)
+          (cd dist && sha256sum "$archive" > SHA256SUMS)
+          echo "archive=dist/$archive" >> "$GITHUB_OUTPUT"
+          echo "checksums=dist/SHA256SUMS" >> "$GITHUB_OUTPUT"
+          sha256sum "dist/$archive"
+
+      - name: Optional MSI/NSIS installer
+        run: |
+          echo "SKIP: ce runner Ubuntu produit le binaire Windows via xwin, mais ne fournit pas un environnement Windows natif fiable pour MSI/NSIS. L'archive portable est le livrable principal."
+
+      - name: Publish Gitea prerelease (never overwrite)
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          COMPILED_SHA: ${{ steps.release.outputs.sha }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+          CHECKSUMS: ${{ steps.package.outputs.checksums }}
+        run: |
+          set -euo pipefail
+          test -n "$GITEA_TOKEN" || { echo 'Token Gitea absent' >&2; exit 1; }
+          api="${SERVER_URL%/}/api/v1"
+          owner="${REPOSITORY%%/*}"
+          repo="${REPOSITORY#*/}"
+          releases="$api/repos/$owner/$repo/releases"
+          auth="Authorization: token $GITEA_TOKEN"
+
+          existing_code="$(curl -sS -o /tmp/existing-release.json -w '%{http_code}' \
+            -H "$auth" "$releases/tags/$TAG")"
+          if [[ "$existing_code" == "200" ]]; then
+            echo "Le release du tag $TAG existe déjà; aucun remplacement n'est autorisé." >&2
+            exit 1
+          elif [[ "$existing_code" != "404" ]]; then
+            echo "Échec de vérification du release existant (HTTP $existing_code)." >&2
+            cat /tmp/existing-release.json >&2
+            exit 1
+          fi
+
+          previous="$(git tag --list 'v1.0.0-rc.*' --sort=-version:refname | grep -Fxv "$TAG" | head -n1 || true)"
+          if [[ -n "$previous" ]]; then
+            changelog="$(git log --no-merges --format='- %s' "$previous..$TAG")"
+          else
+            changelog="$(git log --no-merges -30 --format='- %s' "$TAG")"
+          fi
+          [[ -n "$changelog" ]] || changelog='- Aucun changement de commit détecté depuis le tag RC précédent.'
+          body_file="$(mktemp)"
+          trap 'rm -f "$body_file"' EXIT
+          {
+            printf 'Pré-release Backspace %s\n\n' "$TAG"
+            printf 'Commit compilé : `%s`\n\n' "$COMPILED_SHA"
+            printf '### Changelog\n%s\n\n' "$changelog"
+            printf '### Limitations connues\n- WebView2 Runtime requis sur Windows.\n- Binaire non signé.\n- Exécution runtime Windows non validée par ce pipeline.\n- MSI/NSIS ignorés sur le runner Linux; archive portable fournie.\n'
+          } > "$body_file"
+          payload="$(jq -n --arg tag "$TAG" --arg sha "$COMPILED_SHA" --rawfile body "$body_file" \
+            '{tag_name:$tag,target_commitish:$sha,name:$tag,body:$body,draft:false,prerelease:true}')"
+          response_code="$(curl -sS -o /tmp/created-release.json -w '%{http_code}' \
+            -X POST -H "$auth" -H 'Content-Type: application/json' \
+            --data "$payload" "$releases")"
+          [[ "$response_code" == "201" ]] || {
+            echo "Création du release échouée (HTTP $response_code)." >&2
+            cat /tmp/created-release.json >&2
+            exit 1
+          }
+          release_id="$(jq -r '.id // empty' /tmp/created-release.json)"
+          test -n "$release_id"
+          for asset in "$ARCHIVE" "$CHECKSUMS"; do
+            name="$(basename "$asset")"
+            upload_code="$(curl -sS -o /tmp/upload-response.json -w '%{http_code}' \
+              -X POST -H "$auth" -H 'Content-Type: application/octet-stream' \
+              --data-binary "@$asset" "$releases/$release_id/assets?name=$name")"
+            [[ "$upload_code" == "201" ]] || {
+              echo "Upload de $name échoué (HTTP $upload_code)." >&2
+              cat /tmp/upload-response.json >&2
+              exit 1
+            }
+          done
+          echo "Release prerelease $TAG publié pour $COMPILED_SHA."
