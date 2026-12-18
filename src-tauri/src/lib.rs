@@ -117,9 +117,17 @@ pub fn run() {
             crate::commands::auth_restore,
             crate::commands::session_status,
             crate::commands::spaces_list,
+            crate::commands::spaces_create,
             crate::commands::channels_list,
+            crate::commands::channels_create,
             crate::commands::messages_list,
             crate::commands::messages_send,
+            crate::commands::messages_edit,
+            crate::commands::messages_delete,
+            crate::commands::dm_list,
+            crate::commands::dm_create,
+            crate::commands::dm_send,
+            crate::commands::presence_update,
         ])
         .run(tauri::generate_context!())
         .expect("échec du lancement du shell Tauri");
@@ -131,13 +139,26 @@ mod tests {
 
     #[test]
     fn accepte_une_origine_http_s() {
-        assert_eq!(normalize_instance_url(" https://a.example/ ").unwrap(), "https://a.example");
-        assert_eq!(normalize_instance_url("http://localhost:3005").unwrap(), "http://localhost:3005");
+        assert_eq!(
+            normalize_instance_url(" https://a.example/ ").unwrap(),
+            "https://a.example"
+        );
+        assert_eq!(
+            normalize_instance_url("http://localhost:3005").unwrap(),
+            "http://localhost:3005"
+        );
     }
 
     #[test]
     fn refuse_schema_chemin_ou_identifiants() {
-        for bad in ["ftp://a", "a.example", "https://", "https://a/x", "https://u@a", "https://a?x=1"] {
+        for bad in [
+            "ftp://a",
+            "a.example",
+            "https://",
+            "https://a/x",
+            "https://u@a",
+            "https://a?x=1",
+        ] {
             assert!(normalize_instance_url(bad).is_err(), "{bad}");
         }
     }

@@ -11,12 +11,12 @@ commands.allow = ["session_status"]
 [[permission]]
 identifier = "chat-read-commands"
 description = "Autorise la lecture des espaces, canaux et messages accessibles."
-commands.allow = ["spaces_list", "channels_list", "messages_list"]
+commands.allow = ["spaces_list", "channels_list", "messages_list", "dm_list"]
 
 [[permission]]
 identifier = "chat-write-commands"
 description = "Autorise l'envoi d'un message sous les permissions du compte."
-commands.allow = ["messages_send"]
+commands.allow = ["spaces_create", "channels_create", "messages_send", "messages_edit", "messages_delete", "dm_create", "dm_send", "presence_update"]
 
 [[permission]]
 identifier = "native-shell-commands"

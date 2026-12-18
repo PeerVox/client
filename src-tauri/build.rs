@@ -14,9 +14,17 @@ fn main() {
             "auth_restore",
             "session_status",
             "spaces_list",
+            "spaces_create",
             "channels_list",
+            "channels_create",
             "messages_list",
             "messages_send",
+            "messages_edit",
+            "messages_delete",
+            "dm_list",
+            "dm_create",
+            "dm_send",
+            "presence_update",
         ]),
     ))
     .expect("échec de génération du manifeste de permissions Tauri");

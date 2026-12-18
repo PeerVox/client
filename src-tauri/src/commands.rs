@@ -1,5 +1,7 @@
 use crate::{
-    model::{AuthResult, PublicChannel, PublicMessage, PublicSpace},
+    model::{
+        AuthResult, PublicChannel, PublicDmChannel, PublicDmMessage, PublicMessage, PublicSpace,
+    },
     state::{
         clear_saved_origin, delete_token, emit_restore_unavailable, emit_session_restored,
         ensure_keyring, get_token, load_saved_origin, open_session, safe_transport_error,
@@ -7,7 +9,9 @@ use crate::{
     },
 };
 use bs_core::{message_from_wire, Origin};
-use bs_protocol::{LoginRequest, RegisterRequest, Secret, Snowflake};
+use bs_protocol::{
+    ChosenStatus, ClientEvent, CreateDmRequest, LoginRequest, RegisterRequest, Secret, Snowflake,
+};
 use bs_transport::HttpClient;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -22,6 +26,15 @@ fn validate_snowflake(value: &str, name: &str) -> Result<(), String> {
     Snowflake::parse(value)
         .map(|_| ())
         .map_err(|_| format!("Identifiant {name} invalide"))
+}
+
+fn parse_chosen_status(status: &str) -> Result<ChosenStatus, String> {
+    match status {
+        "online" => Ok(ChosenStatus::Online),
+        "idle" => Ok(ChosenStatus::Idle),
+        "dnd" => Ok(ChosenStatus::Dnd),
+        _ => Err("Statut de présence invalide".to_owned()),
+    }
 }
 
 async fn install_authenticated_session(
@@ -212,6 +225,29 @@ pub async fn spaces_list(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+pub async fn spaces_create(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    name: String,
+) -> Result<PublicSpace, String> {
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    let space = session
+        .http
+        .create_space(&name)
+        .await
+        .map_err(|error| safe_transport_error(&error))?;
+    session.stores.ingest_space(&space);
+    Ok(PublicSpace::from(bs_core::Space {
+        id: Snowflake::parse(&space.id).map_err(|_| "Identifiant d'espace invalide".to_owned())?,
+        name: space.name,
+        owner_id: Snowflake::parse(&space.owner_id)
+            .map_err(|_| "Identifiant de propriétaire invalide".to_owned())?,
+        created_at: space.created_at,
+    }))
+}
+
+#[tauri::command(rename_all = "camelCase")]
 pub async fn channels_list(
     state: State<'_, Arc<BackendState>>,
     instance: String,
@@ -234,6 +270,43 @@ pub async fn channels_list(
         .into_iter()
         .map(PublicChannel::from)
         .collect())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn channels_create(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    space_id: String,
+    name: String,
+    kind: String,
+) -> Result<PublicChannel, String> {
+    validate_snowflake(&space_id, "d'espace")?;
+    if !matches!(kind.as_str(), "text" | "voice") {
+        return Err("Type de canal invalide".to_owned());
+    }
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    let channel = session
+        .http
+        .create_channel(&space_id, &name, &kind)
+        .await
+        .map_err(|error| safe_transport_error(&error))?;
+    let channel_id =
+        Snowflake::parse(&channel.id).map_err(|_| "Identifiant de canal invalide".to_owned())?;
+    let space_id = Snowflake::parse(&channel.space_id)
+        .map_err(|_| "Identifiant d'espace invalide".to_owned())?;
+    Ok(PublicChannel {
+        id: channel_id.to_string(),
+        space_id: space_id.to_string(),
+        name: channel.name,
+        kind: if channel.kind == "voice" {
+            "voice"
+        } else {
+            "text"
+        },
+        position: channel.position,
+        my_permissions: channel.my_permissions,
+    })
 }
 
 #[tauri::command(rename_all = "camelCase")]
@@ -282,4 +355,140 @@ pub async fn messages_send(
         session.stores.messages.upsert(core_message);
     }
     Ok(PublicMessage::from(message))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn messages_edit(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    message_id: String,
+    content: String,
+) -> Result<PublicMessage, String> {
+    validate_snowflake(&message_id, "de message")?;
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    let message = session
+        .http
+        .edit_message(&message_id, &content)
+        .await
+        .map_err(|error| safe_transport_error(&error))?;
+    if let Some(core_message) = message_from_wire(&message) {
+        session.stores.messages.upsert(core_message);
+    }
+    Ok(PublicMessage::from(message))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn messages_delete(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    message_id: String,
+) -> Result<(), String> {
+    validate_snowflake(&message_id, "de message")?;
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    session
+        .http
+        .delete_message(&message_id)
+        .await
+        .map_err(|error| safe_transport_error(&error))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn dm_list(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+) -> Result<Vec<PublicDmChannel>, String> {
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    session
+        .http
+        .list_dms()
+        .await
+        .map(|channels| channels.into_iter().map(PublicDmChannel::from).collect())
+        .map_err(|error| safe_transport_error(&error))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn dm_create(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    user_id: String,
+) -> Result<PublicDmChannel, String> {
+    validate_snowflake(&user_id, "d'utilisateur")?;
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    session
+        .http
+        .create_dm(&CreateDmRequest {
+            user_id: Some(user_id),
+            ..Default::default()
+        })
+        .await
+        .map(|(dm, _created)| PublicDmChannel::from(dm))
+        .map_err(|error| safe_transport_error(&error))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn dm_send(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    dm_id: String,
+    content: String,
+) -> Result<PublicDmMessage, String> {
+    validate_snowflake(&dm_id, "de conversation")?;
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    session
+        .http
+        .send_dm_message(&dm_id, &content)
+        .await
+        .map(PublicDmMessage::from)
+        .map_err(|error| safe_transport_error(&error))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn presence_update(
+    state: State<'_, Arc<BackendState>>,
+    instance: String,
+    status: String,
+) -> Result<(), String> {
+    let status = parse_chosen_status(&status)?;
+    let origin = normalize_origin(&instance)?;
+    let session = state.get_session(&origin).await?;
+    session
+        .outbound
+        .send(ClientEvent::PresenceUpdate { status })
+        .await
+        .map_err(|_| "Connexion temps réel indisponible".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalize_origin, parse_chosen_status, validate_snowflake};
+    use bs_protocol::ChosenStatus;
+
+    #[test]
+    fn valide_origine_et_identifiants_snowflake() {
+        assert_eq!(
+            normalize_origin("https://example.test/").unwrap(),
+            "https://example.test"
+        );
+        assert!(validate_snowflake("123", "test").is_ok());
+        assert!(validate_snowflake("not-an-id", "test").is_err());
+    }
+
+    #[test]
+    fn statut_accepte_uniquement_les_valeurs_choisissables() {
+        assert!(matches!(
+            parse_chosen_status("online"),
+            Ok(ChosenStatus::Online)
+        ));
+        assert!(matches!(
+            parse_chosen_status("idle"),
+            Ok(ChosenStatus::Idle)
+        ));
+        assert!(matches!(parse_chosen_status("dnd"), Ok(ChosenStatus::Dnd)));
+        assert!(parse_chosen_status("offline").is_err());
+    }
 }

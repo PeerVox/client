@@ -205,6 +205,14 @@ impl HttpClient {
     pub async fn list_spaces(&self) -> Result<Vec<SpaceWire>, TransportError> {
         decode(self.get_value(self.url("api/spaces")?).await?)
     }
+    /// `POST /api/spaces` : crée un espace et ses catégories/canaux initiaux.
+    pub async fn create_space(&self, name: &str) -> Result<SpaceWire, TransportError> {
+        let body = serde_json::json!({"name": name});
+        decode(
+            self.send_value(reqwest::Method::POST, "api/spaces", Some(&body))
+                .await?,
+        )
+    }
     /// `GET /api/spaces/:id` → détail avec `channels`.
     pub async fn get_space(&self, space_id: &str) -> Result<SpaceWire, TransportError> {
         decode(
@@ -218,6 +226,17 @@ impl HttpClient {
             self.get_value(self.url(&format!("api/spaces/{space_id}/channels"))?)
                 .await?,
         )
+    }
+    /// `POST /api/spaces/:id/channels`.
+    pub async fn create_channel(
+        &self,
+        space_id: &str,
+        name: &str,
+        kind: &str,
+    ) -> Result<ChannelWire, TransportError> {
+        let u = self.url_segments(&["api", "spaces", space_id, "channels"])?;
+        let body = serde_json::json!({"name": name, "type": kind});
+        decode(self.send_url(reqwest::Method::POST, u, Some(&body)).await?)
     }
     /// `PATCH /api/messages/:id` `{content}` → 200 `MessageWithUser` (auteur seul).
     pub async fn edit_message(
@@ -1237,6 +1256,36 @@ mod tests {
             .is_ok())
     }
     #[tokio::test]
+    async fn register_posts_credentials_and_parses_201_response() {
+        use bs_protocol::RegisterRequest;
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/auth/register"))
+            .and(body_json(
+                serde_json::json!({"username":"new-user","password":"synthetic-password"}),
+            ))
+            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+                "token":"synthetic-token",
+                "user":{"id":"1","username":"new-user","status":"offline"}
+            })))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let request = RegisterRequest {
+            username: "new-user".into(),
+            password: Secret::new("synthetic-password".into()),
+            ..Default::default()
+        };
+        let response = HttpClient::new(&s.uri(), "test")
+            .unwrap()
+            .register(&request)
+            .await
+            .unwrap();
+        assert_eq!(response.user.username, "new-user");
+        assert_eq!(response.token.expose(), "synthetic-token");
+    }
+    #[tokio::test]
     async fn unauthorized_maps_api() {
         let s = MockServer::start().await;
         Mock::given(method("POST"))
@@ -1730,6 +1779,20 @@ mod tests {
         assert_eq!((d.name.as_str(), d.channels.len()), ("S", 1));
     }
     #[tokio::test]
+    async fn create_space_posts_name() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"name":"Nouveau"})))
+            .respond_with(ResponseTemplate::new(201).set_body_json(space("5")))
+            .expect(1)
+            .mount(&s)
+            .await;
+        assert_eq!(client(&s).create_space("Nouveau").await.unwrap().id, "5");
+    }
+    #[tokio::test]
     async fn list_channels_route() {
         let s = MockServer::start().await;
         Mock::given(method("GET"))
@@ -1746,6 +1809,28 @@ mod tests {
             v.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(),
             ["text", "voice"]
         );
+    }
+    #[tokio::test]
+    async fn create_channel_posts_name_and_type() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/spaces/1/channels"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(
+                serde_json::json!({"name":"general","type":"text"}),
+            ))
+            .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+                "id":"10","spaceId":"1","name":"general","type":"text","position":0
+            })))
+            .expect(1)
+            .mount(&s)
+            .await;
+        let channel = client(&s)
+            .create_channel("1", "general", "text")
+            .await
+            .unwrap();
+        assert_eq!((channel.id.as_str(), channel.kind.as_str()), ("10", "text"));
     }
     #[tokio::test]
     async fn edit_message_patches_content() {

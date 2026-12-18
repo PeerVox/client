@@ -1,5 +1,5 @@
 use bs_core::{Channel, Space};
-use bs_protocol::{AttachmentWire, EmbedWire, MessageWithUser, User};
+use bs_protocol::{AttachmentWire, DmChannelWire, DmMessageWire, EmbedWire, MessageWithUser, User};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]
@@ -164,6 +164,91 @@ pub struct PublicMessage {
     pub embeds: Vec<PublicEmbed>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicDmChannel {
+    pub id: String,
+    pub federated_id: Option<String>,
+    pub owner_id: Option<String>,
+    pub created_at: i64,
+    pub members: Vec<PublicUser>,
+    pub last_message: Option<serde_json::Value>,
+    pub name: Option<String>,
+    pub icon: Option<String>,
+}
+
+impl From<DmChannelWire> for PublicDmChannel {
+    fn from(dm: DmChannelWire) -> Self {
+        Self {
+            id: dm.id,
+            federated_id: dm.federated_id,
+            owner_id: dm.owner_id,
+            created_at: dm.created_at,
+            members: dm.members.iter().map(PublicUser::from).collect(),
+            last_message: dm.last_message.map(sanitize_json),
+            name: dm.name,
+            icon: dm.icon,
+        }
+    }
+}
+
+fn sanitize_json(value: serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(object) => serde_json::Value::Object(
+            object
+                .into_iter()
+                .filter(|(key, _)| {
+                    !["token", "password", "authorization", "secret"]
+                        .iter()
+                        .any(|blocked| key.eq_ignore_ascii_case(blocked))
+                })
+                .map(|(key, value)| (key, sanitize_json(value)))
+                .collect(),
+        ),
+        serde_json::Value::Array(values) => {
+            serde_json::Value::Array(values.into_iter().map(sanitize_json).collect())
+        }
+        other => other,
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicDmMessage {
+    pub id: String,
+    pub dm_channel_id: String,
+    pub user_id: String,
+    pub content: Option<String>,
+    pub created_at: i64,
+    pub edited_at: Option<i64>,
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    pub user: Option<PublicUser>,
+    pub attachments: Vec<PublicAttachment>,
+    pub embeds: Vec<PublicEmbed>,
+}
+
+impl From<DmMessageWire> for PublicDmMessage {
+    fn from(message: DmMessageWire) -> Self {
+        Self {
+            id: message.id,
+            dm_channel_id: message.dm_channel_id,
+            user_id: message.user_id,
+            content: message.content,
+            created_at: message.created_at,
+            edited_at: message.edited_at,
+            kind: message.kind,
+            user: message.user.as_ref().map(PublicUser::from),
+            attachments: message
+                .attachments
+                .iter()
+                .map(PublicAttachment::from)
+                .collect(),
+            embeds: message.embeds.iter().map(PublicEmbed::from).collect(),
+        }
+    }
+}
+
 impl From<MessageWithUser> for PublicMessage {
     fn from(message: MessageWithUser) -> Self {
         Self {
@@ -190,4 +275,40 @@ impl From<MessageWithUser> for PublicMessage {
 pub struct AuthResult {
     pub origin: String,
     pub user: PublicUser,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{sanitize_json, AuthResult, PublicUser};
+    use serde_json::json;
+
+    #[test]
+    fn les_champs_secrets_sont_retires_recursivement_des_donnees_dm() {
+        let value = sanitize_json(json!({
+            "content": "ok",
+            "token": "synthetic-token",
+            "nested": [{"Authorization": "Bearer synthetic-token", "visible": true}]
+        }));
+        assert_eq!(value, json!({"content":"ok", "nested":[{"visible":true}]}));
+    }
+
+    #[test]
+    fn les_resultats_auth_nont_pas_de_champ_jeton() {
+        let result = AuthResult {
+            origin: "https://example.test".into(),
+            user: PublicUser {
+                id: "1".into(),
+                username: "demo".into(),
+                display_name: None,
+                avatar: None,
+                avatar_color: None,
+                accent_color: None,
+                status: "offline".into(),
+                custom_status: None,
+                is_admin: false,
+            },
+        };
+        let json = serde_json::to_value(result).unwrap();
+        assert!(json.get("token").is_none());
+    }
 }
