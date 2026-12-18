@@ -3,5 +3,12 @@
   "identifier": "default",
   "description": "Permissions minimales de la fenêtre principale.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:event:default",
+    "auth-commands",
+    "session-commands",
+    "chat-read-commands",
+    "chat-write-commands",
+    "native-shell-commands"
+  ]
 }

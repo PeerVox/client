@@ -2,8 +2,13 @@
 //! `frontend/src/platform/tauriBridge.ts` (équivalent du preload Electron).
 //! Aucune commande générique (filesystem, exécution) n'est exposée.
 
+mod commands;
+mod model;
+mod state;
+
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, WebviewWindow};
 
@@ -84,6 +89,20 @@ fn instance_url_clear(app: AppHandle) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            let config_dir = app.path().app_config_dir()?;
+            fs::create_dir_all(&config_dir)?;
+            let state = Arc::new(crate::state::BackendState::new(
+                config_dir.join("last-session-origin"),
+            ));
+            app.manage(state.clone());
+
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                crate::commands::restore_at_startup(handle, state).await;
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             app_version,
             window_minimize,
@@ -92,6 +111,15 @@ pub fn run() {
             instance_url_get,
             instance_url_set,
             instance_url_clear,
+            crate::commands::auth_login,
+            crate::commands::auth_register,
+            crate::commands::auth_logout,
+            crate::commands::auth_restore,
+            crate::commands::session_status,
+            crate::commands::spaces_list,
+            crate::commands::channels_list,
+            crate::commands::messages_list,
+            crate::commands::messages_send,
         ])
         .run(tauri::generate_context!())
         .expect("échec du lancement du shell Tauri");

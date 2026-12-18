@@ -3,8 +3,10 @@ use crate::error::SecretsError;
 /// Stockage de jetons utilisant le keyring natif du système d'exploitation.
 ///
 /// - Windows : Credential Manager
-/// - Linux : indisponible tant qu'un backend sans dépendance système DBus n'est pas choisi
+/// - Linux : Secret Service persistant (GNOME Keyring/KWallet) avec keyutils
 /// - macOS : Keychain
+/// - iOS : Keychain
+/// - Android : indisponible tant qu'un backend Keystore dédié n'est pas intégré
 #[derive(Debug, Default)]
 pub struct TokenStore {
     #[cfg(test)]
@@ -31,15 +33,21 @@ impl TokenStore {
             Ok(())
         }
 
-        #[cfg(all(not(test), any(target_os = "windows", target_os = "macos")))]
+        #[cfg(all(
+            not(test),
+            any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+        ))]
         {
             let entry = native_entry(SERVICE, origin)?;
             entry
                 .set_password(token)
-                .map_err(|error| SecretsError::Backend(error.to_string()))
+                .map_err(map_keyring_error)
         }
 
-        #[cfg(all(not(test), not(any(target_os = "windows", target_os = "macos"))))]
+        #[cfg(all(
+            not(test),
+            not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+        ))]
         {
             let _ = (origin, token);
             unavailable()
@@ -57,17 +65,23 @@ impl TokenStore {
                 .cloned())
         }
 
-        #[cfg(all(not(test), any(target_os = "windows", target_os = "macos")))]
+        #[cfg(all(
+            not(test),
+            any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+        ))]
         {
             let entry = native_entry(SERVICE, origin)?;
             match entry.get_password() {
                 Ok(token) => Ok(Some(token)),
                 Err(keyring::Error::NoEntry) => Ok(None),
-                Err(error) => Err(SecretsError::Backend(error.to_string())),
+                Err(error) => Err(map_keyring_error(error)),
             }
         }
 
-        #[cfg(all(not(test), not(any(target_os = "windows", target_os = "macos"))))]
+        #[cfg(all(
+            not(test),
+            not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+        ))]
         {
             let _ = origin;
             unavailable()
@@ -84,16 +98,22 @@ impl TokenStore {
             Ok(())
         }
 
-        #[cfg(all(not(test), any(target_os = "windows", target_os = "macos")))]
+        #[cfg(all(
+            not(test),
+            any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+        ))]
         {
             let entry = native_entry(SERVICE, origin)?;
             match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-                Err(error) => Err(SecretsError::Backend(error.to_string())),
+                Err(error) => Err(map_keyring_error(error)),
             }
         }
 
-        #[cfg(all(not(test), not(any(target_os = "windows", target_os = "macos"))))]
+        #[cfg(all(
+            not(test),
+            not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+        ))]
         {
             let _ = origin;
             unavailable()
@@ -101,13 +121,29 @@ impl TokenStore {
     }
 }
 
-#[cfg(all(not(test), any(target_os = "windows", target_os = "macos")))]
+#[cfg(all(
+    not(test),
+    any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+))]
 fn native_entry(service: &str, origin: &str) -> Result<keyring::Entry, SecretsError> {
     keyring::Entry::new(service, &key_user(origin))
         .map_err(|error| SecretsError::Unavailable(error.to_string()))
 }
 
-#[cfg(any(test, target_os = "windows", target_os = "macos"))]
+#[cfg(all(
+    not(test),
+    any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+))]
+fn map_keyring_error(error: keyring::Error) -> SecretsError {
+    match error {
+        keyring::Error::NoStorageAccess(inner) | keyring::Error::PlatformFailure(inner) => {
+            SecretsError::Unavailable(inner.to_string())
+        }
+        other => SecretsError::Backend(other.to_string()),
+    }
+}
+
+#[cfg(any(test, target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))]
 const SERVICE: &str = "backspace-client";
 
 /// Initialise le store par défaut. Vérifie que le keyring est disponible.
@@ -117,14 +153,24 @@ pub fn init_default_store() -> Result<TokenStore, SecretsError> {
         Ok(TokenStore::new())
     }
 
-    #[cfg(all(not(test), any(target_os = "windows", target_os = "macos")))]
+    #[cfg(all(
+        not(test),
+        any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux")
+    ))]
     {
-        native_entry(SERVICE, "home")
+        let entry = native_entry(SERVICE, "home")
             .map_err(|error| SecretsError::Unavailable(error.to_string()))?;
+        match entry.get_password() {
+            Ok(_) | Err(keyring::Error::NoEntry) => {}
+            Err(error) => return Err(SecretsError::Unavailable(error.to_string())),
+        }
         Ok(TokenStore::new())
     }
 
-    #[cfg(all(not(test), not(any(target_os = "windows", target_os = "macos"))))]
+    #[cfg(all(
+        not(test),
+        not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+    ))]
     {
         unavailable()
     }
@@ -149,12 +195,15 @@ pub fn delete_token(origin: &str) -> Result<(), SecretsError> {
     store.delete_token(origin)
 }
 
-#[cfg(any(test, target_os = "windows", target_os = "macos"))]
+#[cfg(any(test, target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))]
 fn key_user(origin: &str) -> String {
     if origin.is_empty() { "home".into() } else { origin.into() }
 }
 
-#[cfg(all(not(test), not(any(target_os = "windows", target_os = "macos"))))]
+#[cfg(all(
+    not(test),
+    not(any(target_os = "windows", target_os = "macos", target_os = "ios", target_os = "linux"))
+))]
 fn unavailable<T>() -> Result<T, SecretsError> {
     Err(SecretsError::Unavailable(
         "keyring natif non configuré pour cette plateforme".into(),

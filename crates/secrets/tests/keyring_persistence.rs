@@ -1,17 +1,4 @@
-#[cfg(target_os = "linux")]
-#[test]
-fn linux_without_secret_service_fails_closed() {
-    assert!(matches!(
-        bs_secrets::init_default_store(),
-        Err(bs_secrets::SecretsError::Unavailable(_))
-    ));
-    assert!(matches!(
-        bs_secrets::store_token("home", "synthetic-test-token"),
-        Err(bs_secrets::SecretsError::Unavailable(_))
-    ));
-}
-
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 #[test]
 fn native_keyring_persists_across_processes() {
     use std::{env, process::Command, time::{SystemTime, UNIX_EPOCH}};
@@ -24,7 +11,17 @@ fn native_keyring_persists_across_processes() {
         return;
     }
 
-    bs_secrets::init_default_store().expect("le keyring natif doit être accessible");
+    match bs_secrets::init_default_store() {
+        Ok(_) => {}
+        Err(bs_secrets::SecretsError::Unavailable(_)) if cfg!(target_os = "linux") => {
+            assert!(matches!(
+                bs_secrets::store_token("home", "synthetic-test-token"),
+                Err(bs_secrets::SecretsError::Unavailable(_))
+            ));
+            return;
+        }
+        Err(error) => panic!("initialisation du keyring natif échouée: {error}"),
+    }
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
     let origin = format!("integration-test-{}-{nonce}", std::process::id());
     let token = format!("synthetic-token-{nonce}");

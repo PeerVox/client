@@ -1,0 +1,32 @@
+[[permission]]
+identifier = "auth-commands"
+description = "Autorise les opérations d'authentification sans exposer de jeton."
+commands.allow = ["auth_login", "auth_register", "auth_logout", "auth_restore"]
+
+[[permission]]
+identifier = "session-commands"
+description = "Autorise la lecture de l'état de session courant."
+commands.allow = ["session_status"]
+
+[[permission]]
+identifier = "chat-read-commands"
+description = "Autorise la lecture des espaces, canaux et messages accessibles."
+commands.allow = ["spaces_list", "channels_list", "messages_list"]
+
+[[permission]]
+identifier = "chat-write-commands"
+description = "Autorise l'envoi d'un message sous les permissions du compte."
+commands.allow = ["messages_send"]
+
+[[permission]]
+identifier = "native-shell-commands"
+description = "Autorise uniquement les commandes natives étroites du shell existant."
+commands.allow = [
+  "app_version",
+  "window_minimize",
+  "window_toggle_maximize",
+  "window_close",
+  "instance_url_get",
+  "instance_url_set",
+  "instance_url_clear"
+]
