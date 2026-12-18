@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CARGO_BUILD_JOBS: '4'
+      SCCACHE_CACHE_SIZE: 2G
       TARGET: x86_64-pc-windows-msvc
     steps:
       - name: Prepare SSH tooling on Alpine runner
@@ -85,6 +86,7 @@ jobs:
           echo "Commit compilé: $sha"
 
       - name: Install rustup, Rust toolchain and Windows target
+        id: rust
         run: |
           if ! command -v rustup >/dev/null 2>&1; then
             if command -v apk >/dev/null 2>&1; then
@@ -101,6 +103,7 @@ jobs:
           rustup target add x86_64-pc-windows-msvc
           rustc --version
           cargo --version
+          echo "toolchain=$(rustc --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
 
       - name: Detect Alpine runner
         id: platform
@@ -132,6 +135,63 @@ jobs:
           fi
           pnpm --version
 
+      - name: Define persistent cache paths
+        id: cache-paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm_store="$(pnpm store path --silent)"
+          xwin_cache="$HOME/.cache/cargo-xwin"
+          sccache_dir="$HOME/.cache/sccache"
+          mkdir -p "$xwin_cache" "$sccache_dir"
+          echo "pnpm_store=$pnpm_store" >> "$GITHUB_OUTPUT"
+          echo "xwin_cache=$xwin_cache" >> "$GITHUB_OUTPUT"
+          echo "sccache_dir=$sccache_dir" >> "$GITHUB_OUTPUT"
+          echo "XWIN_CACHE_DIR=$xwin_cache" >> "$GITHUB_ENV"
+          echo "SCCACHE_DIR=$sccache_dir" >> "$GITHUB_ENV"
+
+      - name: Cache pnpm store
+        id: cache-pnpm
+        uses: actions/cache@v4.1.0
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache-paths.outputs.pnpm_store }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-node22-pnpm10.34.3-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-${{ runner.arch }}-node22-pnpm10.34.3-
+
+      - name: Cache Cargo registry and git
+        id: cache-cargo
+        uses: actions/cache@v4.1.0
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.toolchain }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.toolchain }}-
+
+      - name: Cache cargo-xwin SDK
+        id: cache-xwin
+        uses: actions/cache@v4.1.0
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache-paths.outputs.xwin_cache }}
+          key: xwin-${{ runner.os }}-${{ runner.arch }}-${{ env.TARGET }}-${{ steps.rust.outputs.toolchain }}-${{ hashFiles('src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            xwin-${{ runner.os }}-${{ runner.arch }}-${{ env.TARGET }}-${{ steps.rust.outputs.toolchain }}-
+
+      - name: Cache sccache compilation objects
+        id: cache-sccache
+        uses: actions/cache@v4.1.0
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache-paths.outputs.sccache_dir }}
+          key: sccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.toolchain }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            sccache-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.toolchain }}-
+
       - name: Lockfiles à jour (échec rapide)
         run: |
           cargo metadata --locked --format-version 1 >/dev/null
@@ -141,16 +201,36 @@ jobs:
         run: |
           if command -v apk >/dev/null 2>&1; then
             if [ "$(id -u)" -eq 0 ]; then
-              apk add --no-cache build-base cmake perl pkgconf dbus-dev linux-headers
+              apk add --no-cache build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev
             else
-              sudo apk add --no-cache build-base cmake perl pkgconf dbus-dev linux-headers
+              sudo apk add --no-cache build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev
             fi
           else
             SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
             $SUDO apt-get update
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev libssl-dev
           fi
           cmake --version | head -1
+
+      - name: Install sccache and enable Rust compiler cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v sccache >/dev/null 2>&1; then
+            if command -v apk >/dev/null 2>&1; then
+              if [ "$(id -u)" -eq 0 ]; then
+                apk add --no-cache sccache || cargo install sccache --locked --jobs 4
+              else
+                sudo apk add --no-cache sccache || cargo install sccache --locked --jobs 4
+              fi
+            else
+              SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+              $SUDO apt-get install --no-install-recommends -y sccache || cargo install sccache --locked --jobs 4
+            fi
+          fi
+          sccache --start-server
+          echo "RUSTC_WRAPPER=$(command -v sccache)" >> "$GITHUB_ENV"
+          sccache --show-stats
 
       - name: Rust tests (quality gate)
         run: cargo test --workspace --locked
@@ -171,14 +251,14 @@ jobs:
         run: |
           if command -v apk >/dev/null 2>&1; then
             if [ "$(id -u)" -eq 0 ]; then
-              apk add --no-cache build-base clang lld llvm cmake nasm perl zip jq pkgconf openssl-dev
+              apk add --no-cache build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev
             else
-              sudo apk add --no-cache build-base clang lld llvm cmake nasm perl zip jq pkgconf openssl-dev
+              sudo apk add --no-cache build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev
             fi
           else
             SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
             $SUDO apt-get update
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y clang lld llvm cmake nasm perl zip jq pkg-config libssl-dev
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y clang lld llvm cmake nasm perl jq pkg-config libssl-dev
           fi
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
@@ -206,7 +286,39 @@ jobs:
         run: pnpm build
 
       - name: Build Windows x64 release
-        run: cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked
+        id: windows-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          started="$(date +%s)"
+          cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked
+          elapsed=$(( $(date +%s) - started ))
+          echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
+
+      - name: Record cache and build measurements
+        if: always()
+        shell: bash
+        env:
+          PNPM_HIT: ${{ steps.cache-pnpm.outputs.cache-hit }}
+          CARGO_HIT: ${{ steps.cache-cargo.outputs.cache-hit }}
+          XWIN_HIT: ${{ steps.cache-xwin.outputs.cache-hit }}
+          SCCACHE_HIT: ${{ steps.cache-sccache.outputs.cache-hit }}
+          BUILD_SECONDS: ${{ steps.windows-build.outputs.seconds }}
+        run: |
+          {
+            echo '## Cache/build report'
+            echo "- pnpm cache exact hit: ${PNPM_HIT:-false}"
+            echo "- Cargo registry/git cache exact hit: ${CARGO_HIT:-false}"
+            echo "- cargo-xwin cache exact hit: ${XWIN_HIT:-false}"
+            echo "- sccache cache exact hit: ${SCCACHE_HIT:-false}"
+            echo "- Windows x64 cargo-xwin build duration (s): ${BUILD_SECONDS:-not-run}"
+            if command -v sccache >/dev/null 2>&1; then
+              echo '```text'
+              sccache --show-stats || true
+              echo '```'
+            fi
+            echo 'A cache miss or cache-service failure does not bypass the quality gate or build; it only disables reuse for this run.'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Vérifier que le frontend est embarqué (custom-protocol)
         shell: bash
@@ -226,7 +338,7 @@ jobs:
           test "$count" -ge 2
           echo "OK : $count assets frontend présents dans l'exécutable ($(stat -c%s "$exe") octets)."
 
-      - name: Package portable Windows build and checksums
+      - name: Prepare direct Windows executable asset and checksum
         id: package
         shell: bash
         env:
@@ -235,28 +347,17 @@ jobs:
           set -euo pipefail
           exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
           test -s "$exe"
-          package_dir="dist/windows-x64-portable"
-          mkdir -p "$package_dir"
-          cp "$exe" "$package_dir/backspace.exe"
-          cat > "$package_dir/README-Windows.txt" <<'EOF'
-          Backspace — Windows x64 portable
-
-          Lancement : double-cliquez sur backspace.exe.
-          Prérequis : Microsoft Edge WebView2 Runtime installé sur Windows.
-
-          Limitations de cette pré-release : le binaire n'est pas signé; le runtime Windows et les notifications n'ont pas été validés sur un poste Windows; certaines fonctionnalités peuvent être incomplètes.
-          Cette archive contient l'application compilée; elle n'inclut pas le runtime WebView2.
-          EOF
-          archive="backspace-${RELEASE_TAG}-windows-x64-portable.zip"
-          (cd dist && zip -qr "$archive" windows-x64-portable)
-          (cd dist && sha256sum "$archive" > SHA256SUMS)
-          echo "archive=dist/$archive" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          executable="Backspace-${RELEASE_TAG}-win-x64.exe"
+          cp "$exe" "dist/$executable"
+          (cd dist && sha256sum "$executable" > SHA256SUMS)
+          echo "executable=dist/$executable" >> "$GITHUB_OUTPUT"
           echo "checksums=dist/SHA256SUMS" >> "$GITHUB_OUTPUT"
-          sha256sum "dist/$archive"
+          sha256sum "dist/$executable"
 
       - name: Optional MSI/NSIS installer
         run: |
-          echo "SKIP: ce runner Ubuntu produit le binaire Windows via xwin, mais ne fournit pas un environnement Windows natif fiable pour MSI/NSIS. L'archive portable est le livrable principal."
+          echo "SKIP: ce runner Ubuntu produit directement le binaire Windows via xwin, mais ne fournit pas un environnement Windows natif fiable pour MSI/NSIS. Le fichier .exe est le livrable principal."
 
       - name: Publish Gitea prerelease (never overwrite)
         shell: bash
@@ -266,7 +367,7 @@ jobs:
           SERVER_URL: ${{ github.server_url }}
           REPOSITORY: ${{ github.repository }}
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
-          ARCHIVE: ${{ steps.package.outputs.archive }}
+          EXECUTABLE: ${{ steps.package.outputs.executable }}
           CHECKSUMS: ${{ steps.package.outputs.checksums }}
         run: |
           set -euo pipefail
@@ -301,7 +402,8 @@ jobs:
             printf 'Pré-release Backspace %s\n\n' "$TAG"
             printf 'Commit compilé : `%s`\n\n' "$COMPILED_SHA"
             printf '### Changelog\n%s\n\n' "$changelog"
-            printf '### Limitations connues\n- WebView2 Runtime requis sur Windows.\n- Binaire non signé.\n- Exécution runtime Windows non validée par ce pipeline.\n- MSI/NSIS ignorés sur le runner Linux; archive portable fournie.\n'
+            printf '### Limitations connues\n- WebView2 Runtime requis sur Windows.\n- Binaire non signé.\n- Exécution runtime Windows non validée par ce pipeline.\n- MSI/NSIS ignorés sur le runner Linux.\n\n'
+            printf '### Assets\n- `%s` — exécutable Windows x64.\n- `SHA256SUMS` — SHA-256 des exécutables distribués.\n' "$(basename "$EXECUTABLE")"
           } > "$body_file"
           payload="$(jq -n --arg tag "$TAG" --arg sha "$COMPILED_SHA" --rawfile body "$body_file" \
             '{tag_name:$tag,target_commitish:$sha,name:$tag,body:$body,draft:false,prerelease:true}')"
@@ -315,7 +417,7 @@ jobs:
           }
           release_id="$(jq -r '.id // empty' /tmp/created-release.json)"
           test -n "$release_id"
-          for asset in "$ARCHIVE" "$CHECKSUMS"; do
+          for asset in "$EXECUTABLE" "$CHECKSUMS"; do
             name="$(basename "$asset")"
             upload_code="$(curl -sS -o /tmp/upload-response.json -w '%{http_code}' \
               -X POST -H "$auth" -H 'Content-Type: application/octet-stream' \
