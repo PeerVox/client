@@ -40,11 +40,11 @@ jobs:
       - name: Require repository-scoped read-only deploy key
         shell: bash
         env:
-          GITEA_DEPLOY_KEY: ${{ secrets.GITEA_DEPLOY_KEY }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
           set -euo pipefail
-          if [[ -z "$GITEA_DEPLOY_KEY" ]]; then
-            echo 'Secret GITEA_DEPLOY_KEY absent. Ajouter une clé de déploiement dédiée, lecture seule, comme secret du dépôt.' >&2
+          if [[ -z "$DEPLOY_SSH_KEY" ]]; then
+            echo 'Secret DEPLOY_SSH_KEY absent. Ajouter une clé de déploiement dédiée, lecture seule, comme secret du dépôt.' >&2
             exit 1
           fi
 
@@ -53,7 +53,7 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
-          ssh-key: ${{ secrets.GITEA_DEPLOY_KEY }}
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
             git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
           ssh-strict: true
