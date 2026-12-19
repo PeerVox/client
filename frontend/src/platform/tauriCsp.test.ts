@@ -30,7 +30,14 @@ describe('CSP Tauri vs chemins média', () => {
     expect(csp['img-src']).toEqual(expect.arrayContaining(['blob:', 'data:']));
   });
 
-  // Besoins identifiés par l'audit, non satisfaits par la CSP actuelle (propositions à Codex).
-  it.todo("frame-src https: — embeds iframe (VideoEmbed, RichEmbed) bloqués par default-src 'self'");
-  it.todo("connect-src blob: data: — fetch() d'URL blob:/data: (imageActions, imageMenuItems)");
+  // Besoins déjà satisfaits par la CSP actuelle (correctifs CSP, analysis/CSP-FIXES.md).
+  it('frame-src https: — embeds iframe (VideoEmbed, RichEmbed) autorisés', () => {
+    expect(csp['frame-src']).toContain('https:');
+  });
+  it('connect-src blob: data: — fetch() d\'URL blob:/data: (imageActions, imageMenuItems)', () => {
+    expect(csp['connect-src']).toEqual(expect.arrayContaining(['blob:', 'data:']));
+  });
+
+  // En attente de preuve (analysis/V1-VOICE-BUG.md §2-H1) : élargir la CSP est une décision sécurité humaine.
+  it.todo("connect-src ws: (+ http:) — signalisation LiveKit en ws:// (le serveur upstream l'autorise : utils/csp.ts) ; sans cela room.connect échoue et le vocal se ferme aussitôt (analysis/V1-VOICE-BUG.md)");
 });

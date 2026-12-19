@@ -96,3 +96,34 @@ describe('the local participant row', () => {
     expect(await listedLocalRow('n-1:jannis')).toBe(me);
   });
 });
+
+describe('échec d\'entrée vocale (diagnostic)', () => {
+  it("jeton refusé : sortie du vocal seule (session intacte), cause affichée et journalisée", async () => {
+    const { HttpError } = await import('../api/client');
+    const { useUIStore } = await import('../stores/uiStore');
+    const toast = vi.spyOn(useUIStore.getState(), 'addToast');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.token.mockRejectedValue(new HttpError(503, 'Voice/video is not configured on this server', undefined, 'voice_disabled' as never));
+    useAuthStore.setState({ token: 'session-token' } as never);
+    const { result } = renderHook(() => useLiveKit());
+    await act(async () => { await result.current.connect('channel'); });
+    expect(useVoiceStore.getState().currentVoiceChannelId).toBeNull();
+    expect(useAuthStore.getState().user).toBe(me);
+    expect(useAuthStore.getState().token).toBe('session-token');
+    expect(mocks.connect).not.toHaveBeenCalled();
+    expect(log.mock.calls.some((c) => String(c[0]).includes('stage "token"'))).toBe(true);
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('Connection Failed'), 'warning');
+  });
+
+  it("connexion LiveKit refusée (ex. CSP / URL injoignable) : étape « connect » journalisée, message affiché", async () => {
+    const { useUIStore } = await import('../stores/uiStore');
+    const toast = vi.spyOn(useUIStore.getState(), 'addToast');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.connect.mockRejectedValue(new Error('could not establish signal connection'));
+    const { result } = renderHook(() => useLiveKit());
+    await act(async () => { await result.current.connect('channel'); });
+    expect(useVoiceStore.getState().currentVoiceChannelId).toBeNull();
+    expect(log.mock.calls.some((c) => String(c[0]).includes('stage "connect"'))).toBe(true);
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('could not establish signal connection'), 'warning');
+  });
+});

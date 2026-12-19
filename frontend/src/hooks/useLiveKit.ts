@@ -21,6 +21,8 @@ import { wsSend } from './useWebSocket';
 import { useVoiceStore, type VoiceConnectionQuality } from '../stores/voiceStore';
 import { myRowForOrigin } from '../stores/authStore';
 import { useUIStore } from '../stores/uiStore';
+import i18n from '../i18n';
+import { describeError } from '../i18n/errors';
 import type { User } from '@backspace/shared';
 import { broadcastVoiceStatus, clearSpaceVoiceForDmCall } from '../utils/voice';
 import { consumeIntentionalCameraOff, markIntentionalCameraOff } from '../utils/voiceActions';
@@ -782,6 +784,8 @@ export function useLiveKit() {
     }
     if (gen !== _connectGeneration) return;
     
+    // Étape en cours, pour dire à l'utilisateur POURQUOI l'entrée vocale échoue.
+    let failedStage: 'token' | 'connect' = 'token';
     try {
       let token: string;
       let url: string;
@@ -809,6 +813,7 @@ export function useLiveKit() {
         url = resp.url;
       }
       if (gen !== _connectGeneration) return;
+      failedStage = 'connect';
       useVoiceStore.setState({ livekitHostOrigin: hostOrigin });
       // Refreshed per join; home's document arrives with every home `ready`.
       if (hostOrigin) void refreshStreamHostLimits(hostOrigin);
@@ -1143,10 +1148,19 @@ export function useLiveKit() {
       updateParticipants();
     } catch (err) {
       if (gen === _connectGeneration) {
+        // Jamais de jeton ni d'URL dans le journal : étape + nature de l'erreur seulement.
+        console.error(`[LiveKit] Voice join failed at stage "${failedStage}":`, err);
         AudioManager.getInstance().releaseInputStream();
         setConnectionError('connect_failed');
         useVoiceStore.getState().leaveVoice();
         useVoiceStore.getState().setConnectionError('connect_failed');
+        // leaveVoice() masque VoiceControls : sans ce toast l'échec est invisible.
+        useUIStore.getState().addToast(
+          `${i18n.t('voice:status.connectionFailed')} — ${
+            failedStage === 'token' ? describeError(err) : (err instanceof Error ? err.message : '')
+          }`.replace(/ — $/, ''),
+          'warning',
+        );
       }
     }
     finally { if (gen === _connectGeneration) setIsConnecting(false); }
