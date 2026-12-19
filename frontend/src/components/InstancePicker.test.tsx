@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { setLanguage } from '../i18n';
 import userEvent from '@testing-library/user-event';
 
 const invoke = vi.fn();
@@ -57,5 +60,19 @@ describe('InstancePicker', () => {
     render(<InstancePicker />);
     expect(document.activeElement).not.toBe(screen.getByRole('textbox'));
     ua.mockRestore();
+  });
+
+  it.each(['en', 'de', 'pt', 'ru', 'zh'] as const)('texte localisé (%s)', async (lang) => {
+    const msgs = JSON.parse(readFileSync(resolve(import.meta.dirname, `../locales/${lang}/desktop.json`), 'utf8')).instancePicker;
+    for (const k of ['title', 'hint', 'continue', 'invalid', 'insecure']) expect(String(msgs[k]).trim()).not.toBe('');
+    await setLanguage(lang);
+    invoke.mockReset();
+    invoke.mockRejectedValue('invalide');
+    render(<InstancePicker />);
+    expect(screen.getByRole('heading').textContent).toBe(msgs.title);
+    expect(screen.getByRole('button').textContent).toBe(msgs.continue);
+    await userEvent.click(screen.getByRole('button'));
+    expect((await screen.findByRole('alert')).textContent).toBe(msgs.invalid);
+    await setLanguage('en');
   });
 });
