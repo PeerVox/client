@@ -4,6 +4,18 @@ Dernière mise à jour : 2026-12-19 (nouvelle référence upstream : fork KriKri
 
 ## Mission prioritaire 2026-12-19 — fork KriKrixs comme référence définitive
 
+**Synchronisation frontend TERMINÉE et poussée (commit 5d84922a)** : 118 fichiers, +4977/-645. Fusion à trois voies (base c3290e3c / nôtre / fork 07afa6c8) sur les 114 fichiers web : 102 copies fork, 8 fusions manuelles avec nos correctifs conservés (instanceRouting, bridge, toast vocal, TitleBar, InstancePicker), 3 suppressions fork appliquées. Validations OpenCode indépendantes : **350 fichiers / 3542 tests PASS, tsc 0, build 0, audit prod sans vulnérabilité**. Nouveautés portées : voice channel enhancer, menus clic droit, fusion tuiles, plein écran flux, notifications/push, épingles DM, bulles sidebar.
+
+**Constats backend vérifiés par OpenCode (lecture seule)** :
+- `livekit.ts` IDENTIQUE v1.12→v1.13 : le contrat LiveKit/token n'a pas changé → la P0 déconnexion vocale n'est pas une régression d'upstream.
+- `crates/protocol` `Ready` tolère les champs additifs 1.13 (`extra` flatten + test `ready_preserves_extra`) ; `dm_pins_updated` → `Unknown` sans casser.
+- Nouvelles routes REST (dm-pins, push) absentes des crates Rust : non bloquant (frontend les porte) ; alignement ultérieur possible.
+- Web Push inactif sous Tauri par construction (notifications via `send_notification`).
+
+**Décision humaine en attente** : les URL de releases des builds Electron amont (desktopDownload/updateStore/projectLinks) pointent vers KriKrixs — Claude travaille à un masquage propre sous Tauri (`analysis/TAURI-RELEASE-LINKS.md`, en cours).
+
+**En cours** : Claude = masquage release links + contrôles finaux ; Codex = packaging (NSIS/DEB/RPM/AppImage, rc-matrix.yml, double déclenchement tag).
+
 - **Nouvelle référence** : https://github.com/KriKrixs/backspace, v1.13.0 = commit `07afa6c8` (2026-12-18). Remplace définitivement TheZwiss v1.12.0 (`c3290e3c`). Documentation : `analysis/KRIKRIXS-REFERENCE.md` (commit `ce85d5e` ultérieur).
 - **État vérifié** : `/tmp/krikrixs/repo` exactement à v1.13.0 ; `frontend/shared/src/types.ts` et `messageAlerts.ts` déjà identiques à v1.13.0 ; `client.ts` a déjà les routes dm-pins/push. 65 fichiers `packages/web/src` diffèrent (nouveautés fork : chat d'appel plein écran vocal, bascule chat en-tête, menus clic droit, fusion tuiles partageur, plein écran flux, bulles DM, voiceActions).
 - **Délégations simultanées (vérifiées `working`)** : Claude = portage frontend des nouveautés fork (fusion, pas d'écrasement des correctifs) → `analysis/KRIKRIXS-SYNC-1.13.md` ; Codex = divergences de contrat Rust/protocole (push.ts, dm-pins, ws events) + mission packaging en cours.
