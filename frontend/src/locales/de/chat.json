@@ -142,7 +142,14 @@
   "preview": {
     "save": "Bild speichern",
     "copy": "Bild kopieren",
+    "more": "Weitere Aktionen",
     "alt": "Bildvorschau"
+  },
+  "imageClipboard": {
+    "copied": "Bild kopiert",
+    "gifLinkCopied": "GIF-Link kopiert",
+    "linkCopied": "Bildlink kopiert",
+    "failed": "Das Bild konnte nicht kopiert werden"
   },
   "invite": {
     "sentBy": "{{name}} hat eine Einladung geschickt",
@@ -161,7 +168,9 @@
   },
   "notification": {
     "unknownSender": "Jemand",
-    "attachmentOnly": "Hat einen Anhang gesendet"
+    "attachmentOnly": "Hat einen Anhang gesendet",
+    "spaceMessageTitle": "{{author}} (#{{channel}}, {{space}})",
+    "groupDmTitle": "{{author}} ({{group}})"
   },
   "embed": {
     "loadAction": "Zum Laden klicken",
