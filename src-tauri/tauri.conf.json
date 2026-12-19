@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Backspace",
-  "version": "0.1.0",
+  "version": "1.0.0-rc.0",
   "identifier": "chat.backspace.client",
   "build": {
     "beforeDevCommand": "npx --yes pnpm@10.34.3 --dir ../frontend dev",
@@ -17,7 +17,7 @@
         "title": "Backspace",
         "width": 1200,
         "height": 800,
-        "minWidth": 720,
+        "minWidth": 768,
         "minHeight": 480,
         "decorations": true
       }
@@ -29,6 +29,66 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "category": "SocialNetworking"
+    "category": "SocialNetworking",
+    "shortDescription": "Client de chat Backspace",
+    "longDescription": "Client de bureau Backspace pour la messagerie et les communautés.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico",
+      "icons/icon.icns"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0"
+        ],
+        "recommends": [
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav",
+          "gstreamer1.0-pipewire",
+          "xdg-desktop-portal"
+        ],
+        "desktopTemplate": "linux/Backspace.desktop"
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3"
+        ],
+        "recommends": [
+          "gstreamer1-plugins-good",
+          "gstreamer1-plugins-bad-free",
+          "gstreamer1-libav",
+          "pipewire-gstreamer",
+          "xdg-desktop-portal"
+        ],
+        "desktopTemplate": "linux/Backspace.desktop"
+      },
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "startMenuFolder": "Backspace",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "languages": [
+          "English",
+          "French"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }

@@ -1,9 +1,6 @@
-name: Windows RC distribution
+name: Windows RC cache probe (legacy)
 
 on:
-  push:
-    tags:
-      - 'v1.0.0-rc.*'
   workflow_dispatch:
     inputs:
       tag:
@@ -30,7 +27,8 @@ permissions:
 
 jobs:
   windows-rc:
-    name: Quality gate, Windows x64 build and Gitea prerelease
+    name: Legacy Windows cache probe (no release)
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.cache_probe == 'true' }}
     runs-on: ${{ github.event.inputs.cache_runner_label || 'ubuntu-latest' }}
     timeout-minutes: 120
     env:
