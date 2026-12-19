@@ -10,7 +10,7 @@ import { windowControls } from '../../platform/windowControls';
  * - Glisser : `data-tauri-drag-region` (nécessite la permission `core:window:allow-start-dragging`).
  * - Double-clic sur la barre : maximiser/restaurer, géré ici (la permission
  *   `allow-internal-toggle-maximize` ne doit PAS être accordée, sinon double bascule).
- * - F11 : plein écran via `window_fullscreen` (sans effet tant que la commande n'existe pas).
+ * - F11 : géré globalement par `useFullscreenShortcut` (monté dans App), pas ici.
  */
 const BUTTON =
   'h-full flex items-center justify-center text-txt-secondary transition-colors ' +
@@ -40,16 +40,6 @@ export function TitleBar() {
       .then((off) => { if (alive) unlisten = off; else off(); })
       .catch(() => {});
     return () => { alive = false; unlisten?.(); };
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'F11') return;
-      e.preventDefault();
-      windowControls.toggleFullscreen().catch(() => {});
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   const toggleMaximize = useCallback(async () => {

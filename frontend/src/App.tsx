@@ -10,6 +10,7 @@ import { ScreenShareSetup } from './components/voice/ScreenShareSetup';
 import { useAuthStore } from './stores/authStore';
 import { titleBarMode } from './platform/platform';
 import { TitleBar } from './components/layout/TitleBar';
+import { useFullscreenShortcut } from './platform/useFullscreenShortcut';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
@@ -48,6 +49,7 @@ export function App() {
     }
   }, []);
 
+  useFullscreenShortcut();
   const barMode = titleBarMode();
   const showTitleBar = barMode !== 'none';
 

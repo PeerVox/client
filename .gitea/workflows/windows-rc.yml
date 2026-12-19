@@ -138,6 +138,11 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "cache_probe=$probe" >> "$GITHUB_OUTPUT"
           echo "cache_namespace=$namespace" >> "$GITHUB_OUTPUT"
+          if [[ "$probe" == true ]]; then
+            echo "SCCACHE_S3_KEY_PREFIX=backspace-clientrs/cache-probe/$CACHE_PROBE_KEY/" >> "$GITHUB_ENV"
+          else
+            echo 'SCCACHE_S3_KEY_PREFIX=backspace-clientrs/release/' >> "$GITHUB_ENV"
+          fi
           echo "Tag: $tag"
           echo "Commit compilé: $sha"
           echo "Cache probe: $probe; namespace: $namespace"
@@ -279,16 +284,16 @@ jobs:
             apk_cache="$HOME/.cache/ci-packages/apk"
             mkdir -p "$apk_cache"
             if [ "$(id -u)" -eq 0 ]; then
-              apk --cache-dir "$apk_cache" add build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev
+              apk --cache-dir "$apk_cache" add build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev aws-cli
             else
-              sudo apk --cache-dir "$apk_cache" add build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev
+              sudo apk --cache-dir "$apk_cache" add build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev aws-cli
             fi
           else
             SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
             apt_cache="$HOME/.cache/ci-packages/apt/archives"
             mkdir -p "$apt_cache/partial"
             $SUDO apt-get update
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$apt_cache" install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev libssl-dev
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$apt_cache" install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev libssl-dev awscli
           fi
           cmake --version | head -1
 
@@ -310,7 +315,7 @@ jobs:
             fi
           fi
           sccache --start-server
-          echo "RUSTC_WRAPPER=$(command -v sccache)" >> "$GITHUB_ENV"
+          echo 'RUSTC_WRAPPER=sccache' >> "$GITHUB_ENV"
           if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
             missing=()
             [[ -n "$AWS_ACCESS_KEY_ID" ]] || missing+=(AWS_ACCESS_KEY_ID)
@@ -344,15 +349,15 @@ jobs:
             apk_cache="$HOME/.cache/ci-packages/apk"
             mkdir -p "$apk_cache"
             if [ "$(id -u)" -eq 0 ]; then
-              apk --cache-dir "$apk_cache" add build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev
+              apk --cache-dir "$apk_cache" add build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev aws-cli
             else
-              sudo apk --cache-dir "$apk_cache" add build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev
+              sudo apk --cache-dir "$apk_cache" add build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev aws-cli
             fi
           else
             SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
             apt_cache="$HOME/.cache/ci-packages/apt/archives"
             mkdir -p "$apt_cache/partial"
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$apt_cache" install --no-install-recommends -y clang lld llvm cmake nasm perl jq pkg-config libssl-dev
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$apt_cache" install --no-install-recommends -y clang lld llvm cmake nasm perl jq pkg-config libssl-dev awscli
           fi
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
@@ -388,6 +393,39 @@ jobs:
           cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked
           elapsed=$(( $(date +%s) - started ))
           echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
+
+      - name: Inspect Ceph cache bucket inventory (probe only)
+        id: s3-inventory
+        if: steps.release.outputs.cache_probe == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [[ -z "$AWS_ACCESS_KEY_ID" || -z "$AWS_SECRET_ACCESS_KEY" ]]; then
+            missing=()
+            [[ -n "$AWS_ACCESS_KEY_ID" ]] || missing+=(AWS_ACCESS_KEY_ID)
+            [[ -n "$AWS_SECRET_ACCESS_KEY" ]] || missing+=(AWS_SECRET_ACCESS_KEY)
+            echo "Bucket inventory skipped; missing repository secrets: ${missing[*]}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          aws --version
+          export AWS_EC2_METADATA_DISABLED=true
+          export AWS_PAGER=''
+          for bucket in gitea-ci-cache rust-ci-sccache; do
+            errfile="$(mktemp)"
+            if count="$(aws s3api list-objects-v2 \
+              --bucket "$bucket" --max-keys 1 \
+              --endpoint-url "$SCCACHE_ENDPOINT" --region "$SCCACHE_REGION" \
+              --query KeyCount --output text 2>"$errfile")"; then
+              echo "bucket=$bucket objects_on_first_page=$count"
+              echo "- Ceph bucket \`$bucket\`: first-page object count $count" >> "$GITHUB_STEP_SUMMARY"
+            else
+              rc=$?
+              error_code="$(sed -n 's/.*An error occurred (\([^)]*\)).*/\1/p' "$errfile" | head -n1)"
+              echo "bucket=$bucket inventory_error_exit=$rc aws_error=${error_code:-unclassified}"
+              echo "- Ceph bucket \`$bucket\`: inventory unavailable (exit $rc, ${error_code:-unclassified})" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            rm -f "$errfile"
+          done
 
       - name: Record cache and build measurements
         if: always()

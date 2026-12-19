@@ -81,13 +81,4 @@ describe('TitleBar', () => {
     fireEvent.doubleClick(container.querySelector('[data-tauri-drag-region]')!);
     await waitFor(() => expect(wc.toggleMaximize).toHaveBeenCalledTimes(1));
   });
-
-  it('F11 demande le plein écran, et un échec de commande est sans effet', async () => {
-    wc.toggleFullscreen.mockRejectedValue(new Error('unknown command'));
-    render(<TitleBar />);
-    fireEvent.keyDown(window, { key: 'F11' });
-    expect(wc.toggleFullscreen).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(window, { key: 'a' });
-    expect(wc.toggleFullscreen).toHaveBeenCalledTimes(1);
-  });
 });

@@ -2,9 +2,9 @@
 
 ## État de vérification distante
 
-Je n'ai pas pu lancer les workflows dans Gitea depuis cette session : `GET /api/v1/repos/thelasky/backspace-clientrs/actions/runs` répond HTTP 401 (`token is required`), `GITEA_TOKEN` est absent localement et aucun outil Gitea connecté n'est disponible. Les secrets AWS sont également absents de l'environnement local; leurs valeurs n'ont pas été lues ni affichées. Aucun hit réel, partage inter-runner ou temps CI froid/chaud n'est donc revendiqué.
+Je n'ai pas pu lancer les workflows dans Gitea depuis cette session : `GET /api/v1/repos/thelasky/backspace-clientrs/actions/runs` répond HTTP 401 (`token is required`), `GITEA_TOKEN` est absent localement et aucun outil Gitea connecté n'est disponible. L'utilisateur indique que `AWS_ACCESS_KEY_ID` et `AWS_SECRET_ACCESS_KEY` sont désormais disponibles comme secrets du dépôt; ils ne sont pas présents localement et leurs valeurs n'ont pas été lues ni affichées. Aucun hit réel, partage inter-runner, état de bucket ou temps CI froid/chaud n'est donc revendiqué.
 
-Le workflow expose maintenant `workflow_dispatch` en mode `cache_probe=true`, avec un espace de cache isolé par `cache_probe_key`, une sélection de label runner et une garde qui saute toute publication. Il réalise toujours la compilation x64, puis inscrit les résultats cache/sccache, le nom du runner et la durée du build dans le résumé. Pour une preuve froide puis chaude : choisir une nouvelle clé, lancer une première exécution, puis relancer avec la même clé et un label unique d'un autre runner. Les clés exactes doivent rester identiques; vérifier `cache-hit=true` sur les caches d'actions et les compteurs `sccache` sur le deuxième run.
+Le workflow expose maintenant `workflow_dispatch` en mode `cache_probe=true`, avec un espace `actions/cache` isolé par `cache_probe_key`, un préfixe sccache S3 froid dédié par cette même clé, une sélection de label runner et une garde qui saute toute publication. Il réalise la compilation x64, inventorie en lecture seule le premier objet de chacun des deux buckets, puis inscrit les hits sccache/actions-cache, le nom du runner et la durée du build dans le résumé. Pour une preuve froide puis chaude : choisir une nouvelle clé, lancer une première exécution, puis relancer avec la même clé et un label unique d'un autre runner. Vérifier les hits sur les caches d'actions, les compteurs sccache et l'inventaire des buckets.
 
 La preuve cross-runner reste **à exécuter**. L'API de runs et la liste des labels runners sont protégées; `runner.name` est ajouté au résumé pour pouvoir comparer les deux exécutions. Si les trois runners n'ont pas de labels uniques, l'administrateur doit en fournir un par runner ou épingler temporairement le job à deux labels distincts. Le cache probe a encore besoin du secret SSH existant `DEPLOY_SSH_KEY` pour le checkout.
 
@@ -32,14 +32,14 @@ SCCACHE_BUCKET=rust-ci-sccache
 SCCACHE_ENDPOINT=http://10.0.45.38:7481
 SCCACHE_REGION=us-east-1
 SCCACHE_S3_USE_SSL=false
-SCCACHE_S3_KEY_PREFIX=backspace-clientrs/
+SCCACHE_S3_KEY_PREFIX=backspace-clientrs/cache-probe/<cache_probe_key>/ (probe)
 AWS_ACCESS_KEY_ID=<secret Gitea>
 AWS_SECRET_ACCESS_KEY=<secret Gitea>
 ```
 
 La variable sccache supportée pour HTTP est `SCCACHE_S3_USE_SSL=false`; `SCCACHE_NO_SSL` n'est pas le nom de configuration documenté. Le guide sccache liste `SCCACHE_BUCKET`, `SCCACHE_ENDPOINT`, `SCCACHE_REGION`, `SCCACHE_S3_USE_SSL`, le préfixe et les identifiants AWS comme configuration du backend S3 ([configuration sccache](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md), [guide S3](https://github.com/mozilla/sccache/blob/main/docs/S3.md)). Le endpoint HTTP transporte les échanges sans TLS : à réserver au réseau privé de CI, ou remplacer par HTTPS dès que l'endpoint le permet.
 
-Si une clé manque, le workflow écrit uniquement son **nom** dans le résumé et garde sccache en mode local; la compilation et les quality gates continuent. Secrets à créer dans les secrets du dépôt : **`AWS_ACCESS_KEY_ID`** et **`AWS_SECRET_ACCESS_KEY`**. Leur absence locale est constatée; l'état du coffre de secrets Gitea n'est pas consultable ici.
+Si une clé manque, le workflow écrit uniquement son **nom** dans le résumé et garde sccache en mode local; la compilation et les quality gates continuent. Les deux noms de secrets attendus sont **`AWS_ACCESS_KEY_ID`** et **`AWS_SECRET_ACCESS_KEY`**. Leur présence dans le dépôt est rapportée par l'utilisateur mais n'est pas vérifiable depuis cette session.
 
 ## Cache `actions/cache` partagé entre runners
 
@@ -71,6 +71,7 @@ Le `prefix` doit être identique sur les trois runners. L'endpoint Ceph sur IP u
 | Hits `actions/cache` | non observés sur pipeline réel |
 | Réutilisation entre runners distincts | non démontrée |
 | Durée CI froide / chaude | non mesurée; le workflow publie désormais durée et hits pour la paire de runs à venir |
+| Inventaire S3 des buckets | non réalisé; une étape de sonde liste au plus un objet par bucket sans afficher de clé |
 | Tentative xwin locale précédente | environ 109 s puis échec avant fin faute de `llvm-rc`, `llvm-ar`, `nasm`; ce n'est pas une mesure de build froid réussi |
 | Build xwin local communiqué par Claude | annoncé OK après mise à jour UI, mais pas une mesure CI ou de cache partagé |
 
@@ -78,10 +79,10 @@ La distribution directe reste en place : aucun ZIP portable n'est créé ou publ
 
 ## Validations locales et changements connexes
 
-Parsing YAML et `bash -n` sur les blocs shell : PASS après ajout du mode sonde. Contrôle statique : aucune référence ZIP portable dans le workflow. Aucun test de cache Gitea n'a pu être exécuté. La capability `src-tauri/capabilities/window-drag.json` a été retirée à la demande de Claude après activation des décorations natives et désactivation de la barre custom.
+Parsing YAML et `bash -n` sur les blocs shell : PASS après ajout du mode sonde et d'inventaire S3. Contrôle statique : aucune référence ZIP portable dans le workflow. Aucun test de cache Gitea n'a pu être exécuté. La capability `src-tauri/capabilities/window-drag.json` a été retirée à la demande de Claude après activation des décorations natives et désactivation de la barre custom. Le workflow reste modifié localement et doit être publié par le responsable des commits avant que la sonde puisse utiliser ces nouveaux contrôles sur Gitea.
 
 ## Verdict
 
-Le mécanisme de cache partagé et sccache S3 est configuré, le workflow de sonde n'a pas d'étape de publication, et les secrets absents sont signalés sans bloquer le fallback local. Les preuves demandées de runs réels, hits inter-runner et temps froid/chaud restent impossibles à obtenir depuis cette session (API Gitea protégée, secrets absents). Aucun cache hit ni succès de publication n'est revendiqué.
+Le mécanisme sccache S3 est configuré avec les secrets du dépôt, et le workflow de sonde compile sans étape de publication, avec inventaire des deux buckets. Les preuves demandées de runs réels, hits inter-runner, contenu Ceph et temps froid/chaud restent impossibles à obtenir depuis cette session : l'API Gitea répond 401, aucun jeton de déclenchement local n'est disponible et le workflow contenant la sonde est encore modifié localement. Aucun cache hit, contenu de bucket ni succès de publication n'est revendiqué.
 
-VERDICT: PROBLEMS (runs Gitea réels non exécutés; partage inter-runner et mesures froid/chaud non prouvés; créer les secrets AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY dans Gitea)
+VERDICT: PROBLEMS (aucun run réel déclenché; hits inter-runner, inventaire Ceph et durées froid/chaud non prouvés faute d'accès authentifié à Gitea)
