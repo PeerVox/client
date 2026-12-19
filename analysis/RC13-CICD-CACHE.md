@@ -1,10 +1,20 @@
 # RC13/14 — CI cache distribué, sccache S3 et preuves
 
+## Correctif du cache sccache (RC)
+
+Le runner ne doit plus installer sccache via APT/APK : la version système observée (0.4.0) n'a pas le backend S3 activé. `.gitea/workflows/windows-rc.yml` installe maintenant le binaire officiel **v0.21.0**, après comparaison du SHA-256 publié et du fichier téléchargé. Pour l'archive Linux x86_64 utilisée par le runner, le digest attendu est `178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80`; l'archive a été téléchargée et la vérification locale a renvoyé `OK`. Le Dockerfile `docker/Dockerfile.base` installe la même version, avec digests épinglés pour x86_64 et aarch64. Le binaire de release sccache v0.21.0 est construit avec le jeu de fonctionnalités par défaut incluant S3 ([Cargo.toml v0.21.0](https://github.com/mozilla/sccache/blob/v0.21.0/Cargo.toml)).
+
+Le binaire local affiche `sccache 0.21.0`; `sccache --start-server` et `sccache --show-stats` ont réussi avec le cache disque local et sans credentials. Cela valide le lancement local, **pas** l'accès à Ceph. Le workflow vérifie l'API du bucket avec AWS CLI sans afficher les credentials ni les détails de réponse. Si l'installation, la sonde distante, le démarrage du serveur ou une commande Cargo via sccache échoue, il tente le cache local puis le compilateur direct. Les quality gates conservent leur code de sortie : un défaut réel des tests/Clippy/build reste bloquant, une indisponibilité du cache ne l'est pas. Les stats sont imprimées après les commandes de compilation et dans le résumé.
+
+Le workflow garde `SCCACHE_BUCKET=rust-ci-sccache`, `SCCACHE_ENDPOINT=10.0.45.38:7481`, `SCCACHE_REGION=us-east-1`, `SCCACHE_S3_USE_SSL=false`, `SCCACHE_CACHE_SIZE=2G` et `RUSTC_WRAPPER=sccache` (dans les invocations Cargo gérées par le helper). Les secrets Gitea `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` sont limités aux étapes de lancement/probe sccache et d'inventaire AWS; ils ne sont pas définis au niveau global du job ni affichés. Pour AWS CLI seulement, l'endpoint utilise `CEPH_ENDPOINT_URL=http://10.0.45.38:7481`. Le format hôte:port pour `SCCACHE_ENDPOINT` et la variable HTTP `SCCACHE_S3_USE_SSL=false` sont ceux documentés par sccache ([guide S3 v0.21.0](https://github.com/mozilla/sccache/blob/v0.21.0/docs/S3.md)).
+
+En mode `workflow_dispatch` cache probe, le workflow chronomètre le build avec wrapper et un build témoin sans cache dans un `CARGO_TARGET_DIR` neuf; l'échec du témoin est consigné sans invalider le build RC déjà réussi. Ces mesures n'ont pas encore été produites par un run distant. La publication RC garde ses garde-fous et le binaire est toujours distribué directement, sans ZIP portable.
+
 ## État de vérification distante
 
 Je n'ai pas pu lancer les workflows dans Gitea depuis cette session : `GET /api/v1/repos/thelasky/backspace-clientrs/actions/runs` répond HTTP 401 (`token is required`), `GITEA_TOKEN` est absent localement et aucun outil Gitea connecté n'est disponible. L'utilisateur indique que `AWS_ACCESS_KEY_ID` et `AWS_SECRET_ACCESS_KEY` sont désormais disponibles comme secrets du dépôt; ils ne sont pas présents localement et leurs valeurs n'ont pas été lues ni affichées. Aucun hit réel, partage inter-runner, état de bucket ou temps CI froid/chaud n'est donc revendiqué.
 
-Le workflow expose maintenant `workflow_dispatch` en mode `cache_probe=true`, avec un espace `actions/cache` isolé par `cache_probe_key`, un préfixe sccache S3 froid dédié par cette même clé, une sélection de label runner et une garde qui saute toute publication. Il réalise la compilation x64, inventorie en lecture seule le premier objet de chacun des deux buckets, puis inscrit les hits sccache/actions-cache, le nom du runner et la durée du build dans le résumé. Pour une preuve froide puis chaude : choisir une nouvelle clé, lancer une première exécution, puis relancer avec la même clé et un label unique d'un autre runner. Vérifier les hits sur les caches d'actions, les compteurs sccache et l'inventaire des buckets.
+Le workflow expose `workflow_dispatch` en mode `cache_probe=true`, avec un espace `actions/cache` isolé par `cache_probe_key`, un préfixe S3 `build/` froid pour une nouvelle clé, un répertoire disque sccache neuf par exécution, une sélection de label runner et une garde qui saute toute publication. Il compile avec le cache activé, compile ensuite sans wrapper dans une cible Cargo distincte, inventorie en lecture seule les buckets, puis rapporte les hits des caches de dépendances, les compteurs sccache, le nom du runner et les temps. Pour comparer le cache froid puis chaud : choisir une nouvelle clé, lancer une première exécution, puis relancer avec la même clé et un label unique d'un autre runner. La première mesure sans cache peut être coûteuse; si elle échoue, elle est consignée comme indisponible sans annuler le build RC déjà réussi.
 
 La preuve cross-runner reste **à exécuter**. L'API de runs et la liste des labels runners sont protégées; `runner.name` est ajouté au résumé pour pouvoir comparer les deux exécutions. Si les trois runners n'ont pas de labels uniques, l'administrateur doit en fournir un par runner ou épingler temporairement le job à deux labels distincts. Le cache probe a encore besoin du secret SSH existant `DEPLOY_SSH_KEY` pour le checkout.
 
@@ -17,7 +27,7 @@ La preuve cross-runner reste **à exécuter**. L'API de runs et la liste des lab
 | pnpm store | chemin retourné par `pnpm store path` | `frontend/pnpm-lock.yaml`, Node 22, pnpm 10.34.3 | taille observée par Claude : ~270 Mo; `node_modules` exclu |
 | Cargo registry + git | `~/.cargo/registry`, `~/.cargo/git` | `Cargo.lock`, `src-tauri/Cargo.lock`, `rust-toolchain.toml` | footprint local observé : ~2 Go |
 | SDK xwin | `XWIN_CACHE_DIR=~/.cache/cargo-xwin` | lock Tauri, toolchain, cible MSVC | ~5,9 Go local; ~51 s de téléchargement observés par Claude |
-| Outils Cargo CI | `~/.cargo/bin/cargo-xwin`, `cargo-audit`, `sccache` | toolchain et version de workflow | estimations Claude : ~35 Mo combinés |
+| Outils Cargo CI | `~/.cargo/bin/cargo-xwin`, `cargo-audit` | toolchain et version de workflow | sccache est téléchargé et vérifié à chaque run, pas placé dans ce cache |
 | Téléchargements système | `~/.cache/ci-packages` (APK/APT archives, npm/Corepack) | OS, architecture, distribution; version `sysdeps-v1` | aucune taille mesurée; incrémenter `sysdeps-v1` après changement majeur de paquets |
 | Cibles Cargo (`target/`, `src-tauri/target/`) | non mises en cache | — | exclues pour ne jamais restaurer ni distribuer un ancien exécutable de release; sccache partage uniquement les résultats de compilation |
 
@@ -29,7 +39,7 @@ Le workflow configure, sans écrire ni afficher de credential :
 
 ```text
 SCCACHE_BUCKET=rust-ci-sccache
-SCCACHE_ENDPOINT=http://10.0.45.38:7481
+SCCACHE_ENDPOINT=10.0.45.38:7481
 SCCACHE_REGION=us-east-1
 SCCACHE_S3_USE_SSL=false
 SCCACHE_S3_KEY_PREFIX=backspace-clientrs/cache-probe/<cache_probe_key>/ (probe)
@@ -70,8 +80,8 @@ Le `prefix` doit être identique sur les trois runners. L'endpoint Ceph sur IP u
 | Runs Gitea après configuration RC13/14 | indisponibles : API HTTP 401, aucun token local |
 | Hits `actions/cache` | non observés sur pipeline réel |
 | Réutilisation entre runners distincts | non démontrée |
-| Durée CI froide / chaude | non mesurée; le workflow publie désormais durée et hits pour la paire de runs à venir |
-| Inventaire S3 des buckets | non réalisé; une étape de sonde liste au plus un objet par bucket sans afficher de clé |
+| Durée CI avec cache / témoin sans cache | non mesurée; les deux chronométrages sont ajoutés au mode cache probe |
+| Inventaire S3 des buckets | non réalisé; les étapes sonde l'accès Ceph et listent au plus un objet par bucket sans afficher de clé |
 | Tentative xwin locale précédente | environ 109 s puis échec avant fin faute de `llvm-rc`, `llvm-ar`, `nasm`; ce n'est pas une mesure de build froid réussi |
 | Build xwin local communiqué par Claude | annoncé OK après mise à jour UI, mais pas une mesure CI ou de cache partagé |
 
@@ -79,10 +89,10 @@ La distribution directe reste en place : aucun ZIP portable n'est créé ou publ
 
 ## Validations locales et changements connexes
 
-Parsing YAML et `bash -n` sur les blocs shell : PASS après ajout du mode sonde et d'inventaire S3. Contrôle statique : aucune référence ZIP portable dans le workflow. Aucun test de cache Gitea n'a pu être exécuté. La capability `src-tauri/capabilities/window-drag.json` a été retirée à la demande de Claude après activation des décorations natives et désactivation de la barre custom. Le workflow reste modifié localement et doit être publié par le responsable des commits avant que la sonde puisse utiliser ces nouveaux contrôles sur Gitea.
+Parsing YAML et `bash -n` sur les 31 blocs shell : PASS. `git diff --check` : PASS. Le binaire officiel local v0.21.0 a réussi `--start-server`/`--show-stats`; le SHA-256 x86_64 et les sidecars publiés x86_64/aarch64 correspondent aux valeurs épinglées. Le build Docker et sa validation BuildKit n'ont pas pu être lancés, le socket Docker local est inaccessible. Aucun test Gitea/S3 n'a pu être exécuté. Le workflow reste modifié localement et doit être publié par le responsable des commits avant l'exécution des sondes distantes.
 
 ## Verdict
 
-Le mécanisme sccache S3 est configuré avec les secrets du dépôt, et le workflow de sonde compile sans étape de publication, avec inventaire des deux buckets. Les preuves demandées de runs réels, hits inter-runner, contenu Ceph et temps froid/chaud restent impossibles à obtenir depuis cette session : l'API Gitea répond 401, aucun jeton de déclenchement local n'est disponible et le workflow contenant la sonde est encore modifié localement. Aucun cache hit, contenu de bucket ni succès de publication n'est revendiqué.
+Le correctif est en place et validé localement pour le digest, le binaire sccache et le démarrage du backend disque. Aucun run Gitea authentifié n'a été lancé depuis cette session; les hits S3, l'accès effectif à Ceph, le contenu des buckets et les durées sur runner restent à confirmer par un workflow. Aucun succès distant n'est revendiqué. La sonde de cache et ses builds de mesure ne publient pas de release.
 
-VERDICT: PROBLEMS (aucun run réel déclenché; hits inter-runner, inventaire Ceph et durées froid/chaud non prouvés faute d'accès authentifié à Gitea)
+VERDICT: PROBLEMS (runs Gitea et accès S3 réels non vérifiés depuis cette session)

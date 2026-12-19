@@ -48,11 +48,39 @@ ENV PATH=/usr/local/cargo/bin:$PATH
 
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --component clippy --component rustfmt
 
+# Install the official sccache release, not the old distro package (which may
+# be built without the S3 backend). Verify both the published sidecar and its
+# pinned digest before installing. The musl release runs on Debian and Alpine.
+ARG SCCACHE_VERSION=v0.21.0
+RUN set -eux; \
+    case "$(uname -m)" in \
+      x86_64) SCCACHE_TARGET=x86_64-unknown-linux-musl; SCCACHE_SHA256=178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80 ;; \
+      aarch64|arm64) SCCACHE_TARGET=aarch64-unknown-linux-musl; SCCACHE_SHA256=3665b29aa28a6bf40eb13cbc559a0597822d3cf6c868015de1dacd8372266918 ;; \
+      *) echo "Unsupported sccache build architecture: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    SCCACHE_ARCHIVE="sccache-${SCCACHE_VERSION}-${SCCACHE_TARGET}.tar.gz"; \
+    SCCACHE_URL="https://github.com/mozilla/sccache/releases/download/${SCCACHE_VERSION}"; \
+    TMP_DIR="$(mktemp -d)"; \
+    curl --proto '=https' --tlsv1.2 -fsSL "$SCCACHE_URL/$SCCACHE_ARCHIVE" -o "$TMP_DIR/$SCCACHE_ARCHIVE"; \
+    PUBLISHED_SHA256="$(curl --proto '=https' --tlsv1.2 -fsSL "$SCCACHE_URL/$SCCACHE_ARCHIVE.sha256" | awk '{print $1}')"; \
+    test "$PUBLISHED_SHA256" = "$SCCACHE_SHA256"; \
+    ACTUAL_SHA256="$(sha256sum "$TMP_DIR/$SCCACHE_ARCHIVE" | awk '{print $1}')"; \
+    test "$ACTUAL_SHA256" = "$SCCACHE_SHA256"; \
+    tar -xzf "$TMP_DIR/$SCCACHE_ARCHIVE" -C "$TMP_DIR"; \
+    install -m 0755 "$TMP_DIR/sccache-${SCCACHE_VERSION}-${SCCACHE_TARGET}/sccache" /usr/local/bin/sccache; \
+    rm -rf "$TMP_DIR"; \
+    sccache --version
+
+# No credentials or remote endpoint are baked into the image. Runtime jobs may
+# provide the Ceph S3 variables; otherwise sccache uses its local cache.
+ENV SCCACHE_DIR=/root/.cache/sccache
+ENV RUSTC_WRAPPER=sccache
+
 # Install pnpm
 RUN npm install -g pnpm@10
 
 # Install Tauri CLI
-RUN cargo install tauri-cli --version '^2' --locked
+RUN sccache --start-server && sccache --show-stats && cargo install tauri-cli --version '^2' --locked && sccache --show-stats
 
 # Create workspace directory
 WORKDIR /workspace
