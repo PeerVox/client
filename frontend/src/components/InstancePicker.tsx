@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { isMobileOs } from '../platform/platform';
 
 const fr = typeof navigator !== 'undefined' && navigator.language.startsWith('fr');
 const T = fr
@@ -26,13 +27,16 @@ export function InstancePicker() {
   }
 
   return (
-    <div className="min-h-[calc(100*var(--app-vh)-var(--titlebar-inset))] flex items-center justify-center bg-surface-base text-txt-primary p-4">
+    <div className="min-h-[calc(100*var(--app-vh)-var(--titlebar-inset))] flex items-center justify-center bg-surface-base text-txt-primary px-4"
+      style={{ paddingTop: 'max(1rem, var(--safe-top))', paddingBottom: 'max(1rem, var(--safe-bottom))' }}>
       <form onSubmit={submit} className="w-full max-w-md rounded-lg bg-surface-elevated p-8 space-y-4">
         <h1 className="text-2xl font-bold text-center">{T.title}</h1>
         <label className="block text-xs font-semibold uppercase text-txt-secondary" htmlFor="instance-url">{T.hint}</label>
         <input
           id="instance-url"
-          autoFocus
+          autoFocus={!isMobileOs()}
+          autoCapitalize="none"
+          autoCorrect="off"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           className="w-full rounded bg-surface-input px-3 py-2.5 outline-none focus:ring-2 focus:ring-accent-primary"

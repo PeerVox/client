@@ -41,4 +41,21 @@ describe('InstancePicker', () => {
     render(<InstancePicker />);
     expect(screen.queryByRole('status')).toBeNull();
   });
+
+  it('champ URL : pas de majuscule/correction automatique, zones sûres appliquées', () => {
+    const { container } = render(<InstancePicker />);
+    const input = screen.getByRole('textbox');
+    expect(input.getAttribute('autocapitalize')).toBe('none');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.style.paddingTop).toContain('var(--safe-top)');
+    expect(root.style.paddingBottom).toContain('var(--safe-bottom)');
+  });
+
+  it('mobile : pas de focus automatique (le clavier masquerait le formulaire)', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14)');
+    render(<InstancePicker />);
+    expect(document.activeElement).not.toBe(screen.getByRole('textbox'));
+    ua.mockRestore();
+  });
 });
