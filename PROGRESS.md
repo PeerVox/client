@@ -1,6 +1,15 @@
 # PROGRESS — Avancement réel
 
-Dernière mise à jour : 2026-12-19 (rc.14 VALIDÉE, matrice de distribution multiplateforme lancée).
+Dernière mise à jour : 2026-12-19 (nouvelle référence upstream : fork KriKrixs v1.13.0).
+
+## Mission prioritaire 2026-12-19 — fork KriKrixs comme référence définitive
+
+- **Nouvelle référence** : https://github.com/KriKrixs/backspace, v1.13.0 = commit `07afa6c8` (2026-12-18). Remplace définitivement TheZwiss v1.12.0 (`c3290e3c`). Documentation : `analysis/KRIKRIXS-REFERENCE.md` (commit `ce85d5e` ultérieur).
+- **État vérifié** : `/tmp/krikrixs/repo` exactement à v1.13.0 ; `frontend/shared/src/types.ts` et `messageAlerts.ts` déjà identiques à v1.13.0 ; `client.ts` a déjà les routes dm-pins/push. 65 fichiers `packages/web/src` diffèrent (nouveautés fork : chat d'appel plein écran vocal, bascule chat en-tête, menus clic droit, fusion tuiles partageur, plein écran flux, bulles DM, voiceActions).
+- **Délégations simultanées (vérifiées `working`)** : Claude = portage frontend des nouveautés fork (fusion, pas d'écrasement des correctifs) → `analysis/KRIKRIXS-SYNC-1.13.md` ; Codex = divergences de contrat Rust/protocole (push.ts, dm-pins, ws events) + mission packaging en cours.
+- **Intégrations récentes poussées** : ce85d5e (i18n erreurs vocales 8 codes × 5 locales + InstancePicker internationalisé, 122 tests PASS).
+- **Porte de régression** : tsc 0, 3415 tests PASS, build 0 (après correctif vocal 975148f).
+- **P0 vocal** : cause racine toujours non établie (test.env obsolète, 401) ; toast diagnostic en place ; hypothèse n°1 CSP `ws:` — preuve attendue côté instance (blocage utilisateur : régénérer Alice/Bob).
 
 ## Reprise 2026-12-19 (suite) — rc.14 validée et matrice de distribution
 
