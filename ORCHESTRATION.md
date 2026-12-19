@@ -126,6 +126,16 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Validation et intégration des livrables
 - Commits et suivi de la roadmap
 
+## Distribution multiplateforme des RC — règle permanente (2026-12-19)
+
+À partir de la prochaine RC, matrice complète selon `analysis/M5-DISTRIBUTION-MATRIX.md` :
+- **Windows** : EXE portable x64 et ARM64 + installateur NSIS x64 (ARM64 à vérifier, support limité). Aucun ZIP portable.
+- **Linux** : DEB/RPM/AppImage amd64 et arm64, intégration bureau (icônes, menus, dépendances déclarées).
+- **macOS** : DMG Intel et Apple Silicon ; signature/notarisation si certificats disponibles ; **non bloquant** — Windows et Linux publient sans macOS.
+- **Publication** : une seule pré-release Gitea, artefacts directs, SHA256SUMS, vérification des architectures, métadonnées updater Tauri préparées. Aucun package déclaré fonctionnel sans test réel.
+- **CI/CD** : builds parallélisés, caches Ceph S3 distribués réutilisés, dépendances cachables auditées (Cargo, pnpm, npm, SDK xwin, outils), images Docker de build précompilées, caches séparés par OS/arch/toolchain, hits et durées mesurés.
+- **Répartition** : Claude = compatibilité fonctionnelle/graphique ; Codex = pipelines/packaging/distribution ; OpenCode = intégration/coordination/validation.
+
 ## Développement continu
 
 - Dès qu'un agent termine une tâche, attribuer immédiatement une nouvelle tâche indépendante

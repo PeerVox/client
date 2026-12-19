@@ -1,6 +1,64 @@
 # PROGRESS — Avancement réel
 
-Dernière mise à jour : 2026-12-18 (reprise OpenCode : commits 04882e2 + 9bf973d, tâches Windows-build et frontend déléguées).
+Dernière mise à jour : 2026-12-19 (rc.14 VALIDÉE, matrice de distribution multiplateforme lancée).
+
+## Reprise 2026-12-19 (suite) — rc.14 validée et matrice de distribution
+
+**RC14 — pipeline réussi et artefact vérifié** (OpenCode) :
+- Release `v1.0.0-rc.14` publiée (commit `ab803a0`) : assets `Backspace-v1.0.0-rc.14-win-x64.exe` + `SHA256SUMS`, **aucun ZIP** (conforme règle distribution).
+- Intégrité vérifiée localement : SHA-256 téléchargé = `d90b75f0…1fc5c0` = checksum du fichier téléchargé ; `file` : PE32+ x86-64 GUI. 18 562 560 octets.
+- Correctif sccache v0.21.0 confirmé efficace en pipeline (rc.13 avait échoué sans release ; rc.14 publie).
+- Notes de release : limitations honnêtes (WebView2 requis, binaire non signé, runtime Windows non validé, NSIS ignoré sur runner Linux).
+
+**Intégrations Claude+Codex (commit bb776b4, poussé)** :
+- CSP : `frame-src https:` + `connect-src … blob: data:` (Codex, `cargo check/clippy` PASS, `pnpm build` PASS, rapport `analysis/CSP-FIXES.md`).
+- InstancePicker mobile : `autoFocus` désactivé sur OS mobile, `autoCapitalize=none`/`autoCorrect=off`, zones sûres, 2 tests (Claude, 6 tests PASS revérifiés par OpenCode, rapport `analysis/M3-MOBILE-AUDIT.md`).
+
+**Nouvelle priorité utilisateur (2026-12-19) : matrice de distribution multiplateforme** — spec `analysis/M5-DISTRIBUTION-MATRIX.md`, règle inscrite dans `ORCHESTRATION.md`. Délégations vérifiées `working` :
+| Agent | Tâche |
+|---|---|
+| Codex (w3:p4) | Matrice CI/CD : jobs parallèles OS/arch, bundling Linux DEB/RPM/AppImage, Windows EXE+NSIS, macOS DMG non bloquant, pré-release unique + SHA256SUMS + updater Tauri, caches par OS/arch/toolchain → `analysis/M5-DISTRIBUTION-IMPL.md` |
+| Claude (w3:p3) | Compatibilité graphique multiplateforme (Linux/macOS), attentes bundling (icônes/menus/.desktop), correctifs frontend triviaux vitest → `analysis/M5-GRAPH-COMPAT.md` |
+
+**Runners supplémentaires identifiés (à soumettre à l'utilisateur)** : Windows x64 (NSIS natif — cross-bundle NSIS Linux déjà échoué), macOS Apple Silicon (DMG ; Intel via runner x64), Linux arm64 ou QEMU (DEB/RPM/AppImage arm64), Windows ARM64 optionnel (cross xwin possible). Certificats Apple + clés minisign updater : décision utilisateur.
+
+## Reprise 2026-12-19 — règles permanentes et RC14
+
+**Règles permanentes inscrites** (commit ab803a0, `ORCHESTRATION.md` + `AGENTS.md`) :
+1. Interdiction des `sleep` supérieurs à 10 secondes.
+2. Privilégier les événements de fin de tâche Herdr plutôt que le polling.
+3. Vérifier l'état réel des agents après chaque délégation (`herdr agent get`).
+4. Dès qu'un agent termine, intégrer son travail et lui attribuer immédiatement une nouvelle tâche.
+5. Claude et Codex travaillent simultanément.
+6. Pendant leur travail, OpenCode réalise intégration, validation et suivi CI/CD.
+7. Ne jamais attendre inutilement lorsqu'une tâche est disponible.
+8. Ne jamais boucler sur un blocage identique (deux échecs = changer d'approche ou escalader).
+
+**Correctifs CI/cache de Claude+Codex intégrés** (commit 0854256) :
+- sccache officiel v0.21.0 téléchargé avec checksums SHA-256 épinglés (x86_64/aarch64 musl), remplace la version système APT/APK (0.4.0 sans backend S3).
+- Helper `scripts/ci-cargo-sccache-fallback.sh` : repli S3 → local → direct sans wrapper ; les quality gates conservent leur code de sortie, l'indisponibilité du cache n'est pas bloquante.
+- Secrets AWS limités aux étapes sccache/sonde/inventaire ; `CEPH_ENDPOINT_URL` séparé pour AWS CLI ; `SCCACHE_ENDPOINT` au format hôte:port documenté.
+- Mode sonde : build chronométré avec cache + build témoin sans cache (`CARGO_TARGET_DIR` isolé), inventaire buckets en lecture seule.
+- `docker/Dockerfile.base` aligné sur sccache v0.21.0 avec digests épinglés.
+
+**État RC13/RC14 (vérifié via HTML/feed public, API sans jeton = 403/401)** :
+- Tag `v1.0.0-rc.13` poussé (8546672) mais **aucune release publiée** : pipeline RC13 échoué (cause probable : sccache système sans backend S3, corrigée par 0854256).
+- Tag `v1.0.0-rc.14` poussé (ab803a0) → workflow `windows-rc.yml` déclenché par push de tag.
+- Surveillance : feed atom public `releases.atom` (dernière release publiée à ce jour : rc.12, assets ZIP portable — format ancien). Pas de jeton Gitea local pour l'API runs ; escalade utilisateur si besoin de logs runner.
+- Dernière release publiée : rc.12 (2026-12-18 23:36). rc.13 : tag sans release.
+
+**Tâches en cours (délégation vérifiée `working` via `herdr agent get`)** :
+| Agent | Tâche | Périmètre |
+|---|---|---|
+| Claude (w3:p3) | Audit préparation mobile frontend (M3) : responsive, tactile, safe areas, clavier virtuel | `frontend/` + `analysis/M3-MOBILE-AUDIT.md` |
+| Codex (w3:p4) | Correctifs CSP `tauri.conf.json` (M1-MEDIA-FIXES §3 : `frame-src https:`, `connect-src blob: data:`) | `src-tauri/tauri.conf.json` + `analysis/CSP-FIXES.md` |
+
+**Prochaines étapes** :
+1. Valider la release rc.14 dès publication (assets exe directs + checksums, règle distribution 2026-12-18).
+2. Intégrer les livrables CSP (Codex) et audit mobile (Claude), reallocation immédiate.
+3. M2 parité native : voice LiveKit, raccourcis PTT globaux, auto-update (à planifier).
+4. M3 mobile : cibles Android/iOS Tauri.
+5. M4 : tests réels alice/bob sur backspace-test.thelasky.fr depuis le client.
 
 ## Référence upstream
 
