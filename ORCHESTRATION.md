@@ -89,6 +89,19 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Copies de travail temporaires autorisées pour les tests.
 - OpenCode reste seul responsable des commits et push.
 
+## Distribution des RC — règle permanente (2026-12-18)
+
+- **Aucune archive ZIP/TAR.GZ pour les exécutables portables.** Les releases
+  publient directement les exécutables : `Backspace-v1.0.0-rc.N-win-x64.exe`
+  et `Backspace-v1.0.0-rc.N-win-arm64.exe`.
+- Checksums SHA-256 calculés sur les exécutables distribués (pas sur des archives).
+- Le template des notes de release liste les exécutables + checksums, jamais
+  d'archives d'exécutables.
+- Les archives automatiques « Source Code » de Gitea (ZIP/TAR.GZ) ne sont pas
+  concernées : elles restent.
+- OpenCode vérifie l'application de cette règle à chaque prochaine release
+  (liste des assets réellement publiés via l'API Gitea) avant de valider le jalon.
+
 ## Répartition des tâches
 
 **Claude** :

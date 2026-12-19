@@ -44,10 +44,17 @@ export function isMobileOs(): boolean {
  * breakpoint mobile (minWidth 720 < 768) sans perdre ses contrôles.
  */
 export type TitleBarMode = 'none' | 'electron' | 'custom';
+
+/**
+ * RC13 : les décorations natives sont actives sur tous les desktop Tauri (repli), la barre
+ * custom est désactivée pour ne jamais doubler les contrôles. Remettre à `true` uniquement
+ * avec `decorations: false` côté Rust ET une validation sur WebView2/WebKitGTK réels.
+ */
+export const CUSTOM_TITLE_BAR_ENABLED = false;
 export function titleBarMode(): TitleBarMode {
   if (!isElectron()) return 'none';
   if (!isTauriShell()) return 'electron';
-  if (isMobileOs()) return 'none';
+  if (!CUSTOM_TITLE_BAR_ENABLED || isMobileOs()) return 'none';
   const platform = window.backspace?.platform;
   if (platform && NATIVE_DECORATION_PLATFORMS.includes(platform)) return 'none';
   return 'custom';

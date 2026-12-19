@@ -1,57 +1,87 @@
-# RC13 — CI cache, assets Windows et état RC12
+# RC13/14 — CI cache distribué, sccache S3 et preuves
 
-## Distribution directe (Mission B)
+## État de vérification distante
 
-`.gitea/workflows/windows-rc.yml` copie maintenant le PE x64 vers `dist/Backspace-${RELEASE_TAG}-win-x64.exe`. `SHA256SUMS` est calculé directement sur cet exécutable et les deux fichiers sont téléversés à la release. Le corps des notes liste ces mêmes assets et les limitations; l'étape ZIP, son README embarqué et la dépendance système `zip` ont été retirés. Aucun workflow ARM64 n'existe dans `.gitea/workflows/`; le workflow actuel ne produit donc pas encore `win-arm64.exe`. Les archives « Source Code » générées par Gitea ne sont pas modifiées.
+Je n'ai pas pu lancer les workflows dans Gitea depuis cette session : `GET /api/v1/repos/thelasky/backspace-clientrs/actions/runs` répond HTTP 401 (`token is required`), `GITEA_TOKEN` est absent localement et aucun outil Gitea connecté n'est disponible. Les secrets AWS sont également absents de l'environnement local; leurs valeurs n'ont pas été lues ni affichées. Aucun hit réel, partage inter-runner ou temps CI froid/chaud n'est donc revendiqué.
 
-Contrôle statique : aucune commande `zip` ni asset `portable.zip` ne reste dans le workflow Windows RC.
-Validation de forme : parsing YAML et `bash -n` sur tous les blocs `run` réussis.
+Le workflow expose maintenant `workflow_dispatch` en mode `cache_probe=true`, avec un espace de cache isolé par `cache_probe_key`, une sélection de label runner et une garde qui saute toute publication. Il réalise toujours la compilation x64, puis inscrit les résultats cache/sccache, le nom du runner et la durée du build dans le résumé. Pour une preuve froide puis chaude : choisir une nouvelle clé, lancer une première exécution, puis relancer avec la même clé et un label unique d'un autre runner. Les clés exactes doivent rester identiques; vérifier `cache-hit=true` sur les caches d'actions et les compteurs `sccache` sur le deuxième run.
 
-## RC12 — intégrité et assets (Mission C)
+La preuve cross-runner reste **à exécuter**. L'API de runs et la liste des labels runners sont protégées; `runner.name` est ajouté au résumé pour pouvoir comparer les deux exécutions. Si les trois runners n'ont pas de labels uniques, l'administrateur doit en fournir un par runner ou épingler temporairement le job à deux labels distincts. Le cache probe a encore besoin du secret SSH existant `DEPLOY_SSH_KEY` pour le checkout.
 
-L'API Gitea anonyme a confirmé la release `v1.0.0-rc.12`. Son ZIP a été téléchargé depuis la release, testé avec `unzip -t`, puis comparé au candidat local `/tmp/rc12x/windows-x64-portable/backspace.exe`.
+## Cache des dépendances et outils
 
-| Contrôle | Résultat |
+`.gitea/workflows/windows-rc.yml` sépare les clés par OS, architecture, distribution/version quand applicable, toolchain Rust, cible et namespace. En mode normal le namespace vaut `release`; en sonde il vaut `probe-<cache_probe_key>`. Les clés de dépendances incluent leurs lockfiles; les clés de système et outils ont une version explicite à incrémenter quand leurs listes changent.
+
+| Cache | Chemin | Clé / source | Limite et remarque |
+|---|---|---|---|
+| pnpm store | chemin retourné par `pnpm store path` | `frontend/pnpm-lock.yaml`, Node 22, pnpm 10.34.3 | taille observée par Claude : ~270 Mo; `node_modules` exclu |
+| Cargo registry + git | `~/.cargo/registry`, `~/.cargo/git` | `Cargo.lock`, `src-tauri/Cargo.lock`, `rust-toolchain.toml` | footprint local observé : ~2 Go |
+| SDK xwin | `XWIN_CACHE_DIR=~/.cache/cargo-xwin` | lock Tauri, toolchain, cible MSVC | ~5,9 Go local; ~51 s de téléchargement observés par Claude |
+| Outils Cargo CI | `~/.cargo/bin/cargo-xwin`, `cargo-audit`, `sccache` | toolchain et version de workflow | estimations Claude : ~35 Mo combinés |
+| Téléchargements système | `~/.cache/ci-packages` (APK/APT archives, npm/Corepack) | OS, architecture, distribution; version `sysdeps-v1` | aucune taille mesurée; incrémenter `sysdeps-v1` après changement majeur de paquets |
+| Cibles Cargo (`target/`, `src-tauri/target/`) | non mises en cache | — | exclues pour ne jamais restaurer ni distribuer un ancien exécutable de release; sccache partage uniquement les résultats de compilation |
+
+Le cache de paquets systèmes utilise un espace dédié; les étapes APK et APT y pointent au lieu de retélécharger systématiquement les archives. Le cache sccache n'est pas limité par `SCCACHE_CACHE_SIZE` quand le backend S3 est actif; ce plafond s'applique au backend disque local seulement. La capacité S3 disponible est le quota partagé communiqué de 50 Gio, avec réplication x2. Définir côté Ceph une expiration de 14 jours pour les deux buckets et l'abandon des multipart incomplets; confirmer que cette règle est déjà appliquée avant de compter sur cette rétention.
+
+## Configuration sccache Ceph RGW
+
+Le workflow configure, sans écrire ni afficher de credential :
+
+```text
+SCCACHE_BUCKET=rust-ci-sccache
+SCCACHE_ENDPOINT=http://10.0.45.38:7481
+SCCACHE_REGION=us-east-1
+SCCACHE_S3_USE_SSL=false
+SCCACHE_S3_KEY_PREFIX=backspace-clientrs/
+AWS_ACCESS_KEY_ID=<secret Gitea>
+AWS_SECRET_ACCESS_KEY=<secret Gitea>
+```
+
+La variable sccache supportée pour HTTP est `SCCACHE_S3_USE_SSL=false`; `SCCACHE_NO_SSL` n'est pas le nom de configuration documenté. Le guide sccache liste `SCCACHE_BUCKET`, `SCCACHE_ENDPOINT`, `SCCACHE_REGION`, `SCCACHE_S3_USE_SSL`, le préfixe et les identifiants AWS comme configuration du backend S3 ([configuration sccache](https://github.com/mozilla/sccache/blob/main/docs/Configuration.md), [guide S3](https://github.com/mozilla/sccache/blob/main/docs/S3.md)). Le endpoint HTTP transporte les échanges sans TLS : à réserver au réseau privé de CI, ou remplacer par HTTPS dès que l'endpoint le permet.
+
+Si une clé manque, le workflow écrit uniquement son **nom** dans le résumé et garde sccache en mode local; la compilation et les quality gates continuent. Secrets à créer dans les secrets du dépôt : **`AWS_ACCESS_KEY_ID`** et **`AWS_SECRET_ACCESS_KEY`**. Leur absence locale est constatée; l'état du coffre de secrets Gitea n'est pas consultable ici.
+
+## Cache `actions/cache` partagé entre runners
+
+Le bucket d'Actions fourni est `gitea-ci-cache`, configuré par l'utilisateur sur les trois runners. L'API Gitea étant protégée, je n'ai pas pu vérifier les hits ou inspecter les fichiers de configuration effectifs. La documentation runner consultée décrit le stockage S3 partagé sous la section `cache.s3`; les runners partageant les mêmes paramètres utilisent le même cache. La clé de configuration comprend endpoint, region, bucket, prefix et path style; le runner expose aussi `cache.host` pour l'adresse du serveur intégré joignable par les conteneurs de jobs. Ce dernier paramètre n'est pas l'adresse Ceph. Je n'ai trouvé aucune configuration nommée `CACHE_ADHOST`; ne pas la modifier sans vérifier la version et le schéma réellement installés ([configuration runner](https://docs.gitea.com/runner/reference/config-example#cache)).
+
+Contrôle administrateur requis si deux runs n'ont pas de hits : comparer sur chacun des trois runners le bloc `cache.s3` (bucket `gitea-ci-cache`, endpoint `http://10.0.45.38:7481`, region `us-east-1`, même prefix/path style et accès), vérifier que le processus runner relaie vers ce backend plutôt que son cache local, et confirmer l'accès réseau entre job et service cache. Les règles de cycle de vie doivent supprimer les objets expirés et les uploads multipart incomplets.
+
+Forme de configuration runner attendue (sans inclure de secret) :
+
+```yaml
+cache:
+  s3:
+    endpoint: http://10.0.45.38:7481
+    region: us-east-1
+    bucket: gitea-ci-cache
+    prefix: backspace-clientrs-actions/
+    path_style: true
+    access_key_file: <chemin secret monté>
+    secret_key_file: <chemin secret monté>
+```
+
+Le `prefix` doit être identique sur les trois runners. L'endpoint Ceph sur IP utilise le style path; vérifier que cela correspond bien aux tests RGW déjà validés. Ce bloc est une vérification d'administration, pas une modification locale de configuration.
+
+## Résultats réels et intégrité RC12 conservée
+
+| Preuve | Résultat actuel |
 |---|---|
-| ZIP publié | `backspace-v1.0.0-rc.12-windows-x64-portable.zip`, 7 823 214 octets; archive intègre |
-| Exécutable | `windows-x64-portable/backspace.exe`, 18 565 120 octets |
-| Format/architecture | PE32+, Windows GUI, x86-64, 9 sections |
-| SHA-256 exécutable | `95f7858102d0df5bbb28a2c121c7c42b56c6995b444d8e238b9720a1bf032ef4` |
-| Comparaison candidat local | SHA-256 identique à l'exécutable extrait du ZIP publié |
-| Exécution minimale | non vérifiée : Wine absent; aucune machine Windows disponible dans cette session |
+| Runs Gitea après configuration RC13/14 | indisponibles : API HTTP 401, aucun token local |
+| Hits `actions/cache` | non observés sur pipeline réel |
+| Réutilisation entre runners distincts | non démontrée |
+| Durée CI froide / chaude | non mesurée; le workflow publie désormais durée et hits pour la paire de runs à venir |
+| Tentative xwin locale précédente | environ 109 s puis échec avant fin faute de `llvm-rc`, `llvm-ar`, `nasm`; ce n'est pas une mesure de build froid réussi |
+| Build xwin local communiqué par Claude | annoncé OK après mise à jour UI, mais pas une mesure CI ou de cache partagé |
 
-L'exécutable prêt à téléverser est préparé hors dépôt : `/tmp/Backspace-v1.0.0-rc.12-win-x64.exe` (18 565 120 octets), avec checksum dans `/tmp/Backspace-v1.0.0-rc.12-win-x64.exe.sha256`.
+La distribution directe reste en place : aucun ZIP portable n'est créé ou publié; les checksums couvrent l'exécutable. Pour RC12, l'asset ZIP existant reste intact. L'exécutable extrait a été vérifié PE32+ x86-64, 18 565 120 octets, SHA-256 `95f7858102d0df5bbb28a2c121c7c42b56c6995b444d8e238b9720a1bf032ef4`; l'asset additionnel préparé demeure `/tmp/Backspace-v1.0.0-rc.12-win-x64.exe`, non téléversé faute de jeton local. La liste API vérifiée contient encore seulement le ZIP historique et `SHA256SUMS`.
 
-Assets réellement listés par l'API après contrôle :
+## Validations locales et changements connexes
 
-| Asset | Taille | État |
-|---|---:|---|
-| `backspace-v1.0.0-rc.12-windows-x64-portable.zip` | 7 823 214 octets | présent, conservé |
-| `SHA256SUMS` | 114 octets | présent, conservé |
-| `Backspace-v1.0.0-rc.12-win-x64.exe` | — | absent; non téléversé |
-
-**Blocage d'upload :** `GITEA_TOKEN` n'est pas disponible dans l'environnement de cette session. L'API publique permet la lecture de la release, mais pas l'ajout d'asset. Aucun tag, asset existant ou release n'a été modifié. Pour terminer, un opérateur doit téléverser le fichier préparé avec un jeton de dépôt autorisé, puis relire `GET /api/v1/repos/thelasky/backspace-clientrs/releases/tags/v1.0.0-rc.12` et confirmer les trois assets.
-
-## Caches CI (Mission A)
-
-Le workflow utilise `actions/cache@v4.1.0`, version épinglée à l'API cache v1 documentée pour le runner Gitea 2. Les clés distinguent OS, architecture, toolchain Rust et lockfiles; le cache pnpm distingue aussi Node 22 et pnpm 10.34.3. Les chemins sauvegardés sont limités au store pnpm, `~/.cargo/registry`, `~/.cargo/git`, `XWIN_CACHE_DIR` et le répertoire sccache. Aucun `target/`, binaire d'application, asset de release ou secret n'est mis en cache. Les préfixes `restore-keys` autorisent la réutilisation d'entrées de dépendances antérieures dans la même plateforme/toolchain. Le workflow active `RUSTC_WRAPPER=sccache` et limite son cache à 2 Go.
-
-La documentation Gitea indique que chaque runner sert `actions/cache`, stocke les blobs localement (par défaut `~/.cache/actcache`) et évince les entrées expirées; elle précise aussi que le service v1 nécessite une version de `actions/cache` jusqu'à v4.1. Pour des jobs en conteneur isolé, le serveur de cache doit être joignable depuis le réseau du job ([documentation Gitea — cache runner](https://docs.gitea.com/runner/2/cache/)).
-
-| Vérification | Résultat |
-|---|---|
-| Compatibilité théorique version action / cache v1 | conforme à la documentation Gitea; action fixée à v4.1.0 |
-| Runner Alpine avec checkout SSH | le workflow conserve le checkout SSH existant; cache non exécuté sur ce runner dans cette session |
-| Persistance entre deux exécutions CI | **non vérifiée empiriquement**; nécessite deux runs du workflow sur `git-runner2` |
-| Cache Gitea inaccessible | étapes cache `continue-on-error`; le gate, le build et la publication restent conditionnés par leur réussite propre |
-| Limite/politique | sccache plafonné à 2 Go; footprint local observé: Cargo registry 2,0 Go, cargo-xwin 5,9 Go. Prévoir un volume cache runner d'au moins 15 Go, un plafond par dépôt autour de 15 Go et une expiration à 14 jours, puis surveiller l'éviction. Les paramètres exacts doivent être confirmés dans la version de configuration du runner installée; ils ne sont pas configurables par le workflow. |
-
-### Mesure froid/chaud
-
-Aucune mesure comparable de build complet n'a pu être obtenue. Une tentative xwin avec `CARGO_TARGET_DIR` neuf a compilé pendant environ **109 s** puis échoué avant la fin : l'hôte local ne fournit pas `llvm-rc`, `llvm-ar` et `nasm`. Cette durée est un essai à froid incomplet, pas un temps de build réussi. Aucun second run Gitea n'est accessible depuis cette session pour mesurer un build chaud ou tester la survie du cache. Ces chiffres doivent être collectés sur `git-runner2` en comparant le premier run après vidage/clé neuve et le deuxième run avec clés identiques; le workflow publie désormais les hits et statistiques sccache dans le résumé du run.
+Parsing YAML et `bash -n` sur les blocs shell : PASS après ajout du mode sonde. Contrôle statique : aucune référence ZIP portable dans le workflow. Aucun test de cache Gitea n'a pu être exécuté. La capability `src-tauri/capabilities/window-drag.json` a été retirée à la demande de Claude après activation des décorations natives et désactivation de la barre custom.
 
 ## Verdict
 
-Mission B réalisée et contrôlée statiquement. L'intégrité du binaire RC12 est confirmée, mais l'upload d'asset est bloqué faute de jeton local. Les caches sont configurés et compatibles selon la documentation du protocole v1; leur persistance, les temps de build froid/chaud et la politique runner restent à valider sur Gitea.
+Le mécanisme de cache partagé et sccache S3 est configuré, le workflow de sonde n'a pas d'étape de publication, et les secrets absents sont signalés sans bloquer le fallback local. Les preuves demandées de runs réels, hits inter-runner et temps froid/chaud restent impossibles à obtenir depuis cette session (API Gitea protégée, secrets absents). Aucun cache hit ni succès de publication n'est revendiqué.
 
-VERDICT: PROBLEMS (asset RC12 non téléversé faute de GITEA_TOKEN; cache non éprouvé sur deux runs Gitea; mesure complète froid/chaud indisponible)
+VERDICT: PROBLEMS (runs Gitea réels non exécutés; partage inter-runner et mesures froid/chaud non prouvés; créer les secrets AWS_ACCESS_KEY_ID et AWS_SECRET_ACCESS_KEY dans Gitea)

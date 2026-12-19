@@ -1,6 +1,8 @@
 import './platform/tauriBridge';
 import { bootInstance } from './platform/tauriBridge';
 import { InstancePicker } from './components/InstancePicker';
+import { TitleBar } from './components/layout/TitleBar';
+import { titleBarMode } from './platform/platform';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
@@ -128,7 +130,11 @@ function render(boot: { tauri: boolean; instance: string | null }): void {
     <React.StrictMode>
       <ErrorBoundary>
         {boot.tauri && !boot.instance ? (
-          <InstancePicker />
+          // Fenêtre sans décorations : le sélecteur doit aussi porter les contrôles de fenêtre.
+          <>
+            {titleBarMode() === 'custom' && <TitleBar />}
+            <InstancePicker />
+          </>
         ) : (
           <BrowserRouter>
             <App />

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { titleBarMode } from './platform';
+import { titleBarMode, CUSTOM_TITLE_BAR_ENABLED } from './platform';
 
 const UA = vi.spyOn(navigator, 'userAgent', 'get');
 const setShell = (opts: { tauri?: boolean; platform?: string }) => {
@@ -21,12 +21,11 @@ describe('titleBarMode', () => {
     setShell({ platform: 'win32' });
     expect(titleBarMode()).toBe('electron');
   });
-  it.each(['win32', 'linux'])('Tauri %s : barre custom', (platform) => {
-    setShell({ tauri: true, platform });
-    expect(titleBarMode()).toBe('custom');
+  it('repli RC13 : la barre custom est désactivée (décorations natives)', () => {
+    expect(CUSTOM_TITLE_BAR_ENABLED).toBe(false);
   });
-  it('Tauri macOS : décorations natives, pas de barre custom', () => {
-    setShell({ tauri: true, platform: 'darwin' });
+  it.each(['win32', 'linux', 'darwin'])('Tauri %s : décorations natives, aucune barre (pas de doublon)', (platform) => {
+    setShell({ tauri: true, platform });
     expect(titleBarMode()).toBe('none');
   });
   it.each([

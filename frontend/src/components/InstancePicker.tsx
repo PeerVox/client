@@ -26,7 +26,7 @@ export function InstancePicker() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-base text-txt-primary p-4">
+    <div className="min-h-[calc(100*var(--app-vh)-var(--titlebar-inset))] flex items-center justify-center bg-surface-base text-txt-primary p-4">
       <form onSubmit={submit} className="w-full max-w-md rounded-lg bg-surface-elevated p-8 space-y-4">
         <h1 className="text-2xl font-bold text-center">{T.title}</h1>
         <label className="block text-xs font-semibold uppercase text-txt-secondary" htmlFor="instance-url">{T.hint}</label>

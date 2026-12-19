@@ -220,15 +220,14 @@ pub(crate) fn watch_maximize_state(app: AppHandle, window: WebviewWindow) {
     });
 }
 
+/// Décorations natives sur toutes les plateformes desktop (RC13) : la barre de titre
+/// custom n'a pas pu être validée sur WebView2 réel, et une fenêtre sans contrôles est
+/// bloquante. Le système fournit réduire/maximiser/fermer, déplacement, redimensionnement
+/// et ancrage. Doit rester cohérent avec `decorations` dans `tauri.conf.json`.
 #[cfg(desktop)]
 pub(crate) fn configure_native_decorations(window: &WebviewWindow) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let decorations = true;
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    let decorations = false;
-
     window
-        .set_decorations(decorations)
+        .set_decorations(true)
         .map_err(|error| error.to_string())
 }
 
