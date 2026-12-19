@@ -14,7 +14,11 @@ Dernière mise à jour : 2026-12-19 (nouvelle référence upstream : fork KriKri
 
 **Décision humaine en attente** : les URL de releases des builds Electron amont (desktopDownload/updateStore/projectLinks) pointent vers KriKrixs — Claude travaille à un masquage propre sous Tauri (`analysis/TAURI-RELEASE-LINKS.md`, en cours).
 
-**En cours** : Claude = masquage release links + contrôles finaux ; Codex = packaging (NSIS/DEB/RPM/AppImage, rc-matrix.yml, double déclenchement tag).
+**En cours** : Claude = parité fonctionnelle V1 (P0 vocale d'abord) ; Codex = alignement Rust/KriKrixs + préparatif updater.
+
+**Matrice de distribution intégrée (commit ed5c2bd0)** : `rc-matrix.yml` (8 jobs parallèles : quality gates, portable x64 cross, NSIS x64 natif, DEB/RPM/AppImage x64, ARM64 optionnels, publication unique idempotente) ; `windows-rc.yml` réduit à sonde cache manuelle → **double déclenchement de tag résolu**. `tauri.conf.json` bundle complet (icônes générées, NSIS currentUser, dépendances Debian/Fedora vérifiées, minWidth 768, AppImage media framework). Verdict honnête Codex : **PROBLEMS** — publication complète bloquée tant que les runners Debian/Ubuntu x64 et Windows x64 NSIS ne sont pas configurés ; aucun package construit/testé réellement. Variables de dépôt requises : `LINUX_X64_RUNNER_LABEL`, `WINDOWS_X64_RUNNER_LABEL`, `WINDOWS_CROSS_RUNNER_LABEL`, `LINUX_ARM64_RUNNER_LABEL` (facultatif), `WINDOWS_ARM64_RUNNER_LABEL` (facultatif). Secrets : `DEPLOY_SSH_KEY`, `GITEA_TOKEN`, AWS (sccache), updater optionnel (`TAURI_SIGNING_PRIVATE_KEY` etc.).
+
+**Liens de releases amont masqués sous Tauri (commit 8fadf46b)** : `openDownloadPage` no-op sous Tauri, `WhatsNewCard` sans lien, tests +4 ; `RELEASES_URL` conservée pour navigateur. Correctif vocal vérifié intact après sync. 351 fichiers / 3547 tests PASS.
 
 - **Nouvelle référence** : https://github.com/KriKrixs/backspace, v1.13.0 = commit `07afa6c8` (2026-12-18). Remplace définitivement TheZwiss v1.12.0 (`c3290e3c`). Documentation : `analysis/KRIKRIXS-REFERENCE.md` (commit `ce85d5e` ultérieur).
 - **État vérifié** : `/tmp/krikrixs/repo` exactement à v1.13.0 ; `frontend/shared/src/types.ts` et `messageAlerts.ts` déjà identiques à v1.13.0 ; `client.ts` a déjà les routes dm-pins/push. 65 fichiers `packages/web/src` diffèrent (nouveautés fork : chat d'appel plein écran vocal, bascule chat en-tête, menus clic droit, fusion tuiles partageur, plein écran flux, bulles DM, voiceActions).
