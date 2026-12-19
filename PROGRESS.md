@@ -34,6 +34,18 @@ Intégrations intermédiaires committées : bb776b4 (CSP + InstancePicker mobile
 
 **Prochaine RC (rc.15)** : à déclencher après intégration des livrables vocal (Claude) et packaging (Codex) ; installateurs publiés directement sur la pré-release Gitea. V1 non déclarée fonctionnelle sans validation réelle du vocal (test alice/bob sur backspace-test.thelasky.fr depuis le client).
 
+### Avancement intermédiaire (11:35)
+
+- **Vocal (Claude, commit 975148f)** : défaut H0 prouvé et corrigé — l'échec d'entrée vocale était muet (`leaveVoice()` masquait `VoiceControls`, aucun log) ; désormais toast « Connection Failed — <cause> » + log par étape (token/connect), sans jeton ni URL. Portée tranchée : **vocal seul, session intacte**. Cause racine non établie (pas de reproduction : `test.env` obsolète, 401 sur les deux comptes). Hypothèse n°1 : CSP Tauri sans `ws:` bloque la signalisation LiveKit si l'URL du serveur est en `ws://` (le serveur upstream l'autorise, `utils/csp.ts`) — **élargir la CSP est une décision sécurité humaine, en attente de preuve**. Tests : useLiveKit +2, assertions CSP converties (9 PASS). En cours : porte de régression complète + `analysis/V1-VOICE-TEST-PLAN.md` (procédure de test réel Alice/Bob).
+- **Packaging (Codex, en cours)** : `rc-matrix.yml` (899 lignes, jobs parallèles, prepare/build/publish), `tauri.conf.json` enrichi (version 1.0.0-rc.N, minWidth 768, bundle.icon, deb/rpm depends+recommends gstreamer, appimage bundleMediaFramework, NSIS currentUser + WebView2 downloadBootstrapper), icônes générées (32/128/256 PNG, ICO, ICNS — validées `file`), `linux/Backspace.desktop`. Risk signalé : double déclenchement tag entre `windows-rc.yml` et `rc-matrix.yml` → Codex doit trancher (publication unique).
+- **Validations OpenCode** : rc-matrix YAML OK, scripts bash OK, icônes valides, desktop template cohérent.
+
+### Blocages nécessitant l'utilisateur
+
+1. **Identifiants de test valides** : `~/.config/backspace-clientrs/test.env` obsolète (401 invalid_credentials sur les deux comptes, constaté 19/12/2026) → régénérer Alice/Bob pour la validation réelle du vocal. Ne jamais coller les mots de passe dans le chat.
+2. **Runners supplémentaires** : Windows x64 (NSIS natif — cross-bundle Linux déjà échoué) ; Linux arm64 ou QEMU (DEB/RPM/AppImage arm64) ; Windows ARM64 optionnel. macOS suspendu (ultérieurement GitHub Actions).
+3. **Décision CSP** : si preuve que l'URL LiveKit de l'instance est en `ws://`, autoriser `ws:` (et éventuellement `http:`) dans `connect-src` — élargissement de sécurité à valider par l'utilisateur.
+
 ## Reprise 2026-12-19 — règles permanentes et RC14
 
 **Règles permanentes inscrites** (commit ab803a0, `ORCHESTRATION.md` + `AGENTS.md`) :
