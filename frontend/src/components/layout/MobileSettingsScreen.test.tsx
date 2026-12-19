@@ -136,6 +136,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
+  Reflect.deleteProperty(window as unknown as Record<string, unknown>, '__TAURI_INTERNALS__');
 });
 
 describe('MobileSettingsScreen Desktop entry', () => {
@@ -170,5 +171,17 @@ describe('MobileSettingsScreen Desktop entry', () => {
     // what tells them apart.
     expect(await screen.findByRole('button', { name: 'Change Instance' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'All releases on GitHub' })).not.toBeInTheDocument();
+  });
+
+  it('sous Tauri : panneau Desktop natif, aucun lien vers des releases amont', async () => {
+    installDesktopHost();
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    render(<MobileSettingsScreen />);
+    openDesktopPanel();
+
+    expect(await screen.findByRole('button', { name: 'Change Instance' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'All releases on GitHub' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Download for Windows' })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href*="/releases"]')).toBeNull();
   });
 });

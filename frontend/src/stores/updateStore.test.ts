@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   coerceSnapshot,
   shouldPrompt,
   canRestartToInstall,
   statusVersion,
+  useUpdateStore,
 } from './updateStore';
 
 function snap(over: Partial<DesktopUpdateSnapshot>): DesktopUpdateSnapshot {
@@ -166,5 +167,28 @@ describe('canRestartToInstall', () => {
   it('is false for any other phase, and before a snapshot exists', () => {
     expect(canRestartToInstall(snap({ status: { phase: 'available', version: '1.0.4' } }))).toBe(false);
     expect(canRestartToInstall(null)).toBe(false);
+  });
+});
+
+describe('openDownloadPage', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(window as unknown as Record<string, unknown>, '__TAURI_INTERNALS__');
+    Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
+  });
+
+  it('Electron sans canal dédié : ouvre la page de releases amont (comportement inchangé)', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    (window as unknown as Record<string, unknown>).backspace = {};
+    useUpdateStore.getState().openDownloadPage();
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('/releases/latest'), '_blank', 'noopener');
+  });
+
+  it('Tauri : n\'ouvre aucun lien de releases', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    (window as unknown as Record<string, unknown>).backspace = {};
+    useUpdateStore.getState().openDownloadPage();
+    expect(open).not.toHaveBeenCalled();
   });
 });

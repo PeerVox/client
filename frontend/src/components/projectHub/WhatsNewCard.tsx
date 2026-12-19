@@ -2,6 +2,7 @@ import React, { type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HubUpdateState } from '../../stores/projectHubStore';
 import { releaseNotesUrl } from '../../utils/projectLinks';
+import { isTauriShell } from '../../platform/platform';
 import { HubCard, HubLinkAction } from './HubCard';
 
 function WhatsNewIcon() {
@@ -35,7 +36,8 @@ export function WhatsNewCard(props: { state: HubUpdateState; version: string | n
 
   return (
     <HubCard accent="lavender" icon={<WhatsNewIcon />} title={t('whatsNew.title')} body={line}>
-      <HubLinkAction href={releaseNotesUrl(version)}>{t('whatsNew.action')}</HubLinkAction>
+      {/* Sous Tauri : pas de lien vers les releases d'un dépôt amont (builds Electron, sans objet). */}
+      {!isTauriShell() && <HubLinkAction href={releaseNotesUrl(version)}>{t('whatsNew.action')}</HubLinkAction>}
     </HubCard>
   );
 }

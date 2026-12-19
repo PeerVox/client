@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isElectron } from '../platform/platform';
+import { isElectron, isTauriShell } from '../platform/platform';
 
 /**
  * Desktop update state for the renderer.
@@ -202,6 +202,8 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
   },
 
   openDownloadPage: () => {
+    // Tauri : les builds Electron amont n'ont pas de sens ici (pas de lien vers un dépôt tiers).
+    if (isTauriShell()) return;
     const api = window.backspace;
     if (api?.openReleasePage) {
       api.openReleasePage();
