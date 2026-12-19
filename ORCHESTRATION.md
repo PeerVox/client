@@ -136,6 +136,17 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Ne pas boucler sur les mêmes erreurs
 - Prioriser les implémentations et les tests ciblés
 
+## Règles permanentes d'orchestration (2026-12-19)
+
+1. **Interdiction des `sleep` supérieurs à 10 secondes.** Aucune attente passive ; toute surveillance par événements.
+2. **Privilégier les événements de fin de tâche Herdr** (completion notifications) plutôt que le polling.
+3. **Vérifier l'état réel des agents après chaque délégation** (`herdr agent get` / `herdr agent list`), jamais supposer l'état.
+4. **Dès qu'un agent termine, intégrer immédiatement son travail** (validation, commit/push) **et lui attribuer immédiatement une nouvelle tâche.**
+5. **Claude et Codex doivent travailler simultanément** ; aucun des deux ne reste idle alors que des tâches backlog sont disponibles.
+6. **Pendant le travail des agents, OpenCode réalise ses propres tâches** : intégration, validation des livrables, suivi CI/CD, documentation.
+7. **Ne jamais attendre inutilement lorsqu'une tâche est disponible.**
+8. **Ne jamais boucler sur un blocage identique** : après deux échecs consécutifs sur la même cause, changer d'approche ou escalader à l'utilisateur.
+
 ## Ressources
 
 - La VM héberge également le LLM local
