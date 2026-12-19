@@ -34,4 +34,12 @@ describe('MobileScreenHeader', () => {
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
   });
+
+  it('keeps a 44px touch target without changing the header layout width', () => {
+    render(<MobileScreenHeader title="Conversation" />);
+    const cls = screen.getByRole('button', { name: 'Back' }).className;
+    expect(cls).toContain('w-11');
+    expect(cls).toContain('h-11');
+    expect(cls).toContain('-mx-1.5');
+  });
 });

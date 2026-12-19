@@ -277,7 +277,7 @@ export function MobileVoiceFullScreen() {
       <header className="h-12 flex items-center gap-2 px-3 border-b border-border-soft shrink-0">
         <button
           onClick={popMobileScreen}
-          className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
+          className="w-11 h-11 -mx-1.5 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
           aria-label={t('voice:mobileCall.collapse')}
         >
           <svg
@@ -308,7 +308,7 @@ export function MobileVoiceFullScreen() {
         {!isDmCall && (
           <button
             onClick={() => pushMobileScreen('members')}
-            className="w-8 h-8 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
+            className="w-11 h-11 -mx-1.5 flex items-center justify-center text-txt-secondary hover:text-txt-primary"
             aria-label={t('voice:mobileCall.viewMembers')}
           >
             <svg
