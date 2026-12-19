@@ -2,6 +2,8 @@
 
 Date : 2026-12-19 — instruction utilisateur. Source de vérité pour la prochaine RC et au-delà.
 
+**Mise à jour 2026-12-19 (priorités V1 bloquantes)** : **macOS suspendu** — traité ultérieurement via runners GitHub Actions. Priorités : vocal (Claude, correctif bloqué par déconnexion vocale sur instance de test) et installateurs NSIS Windows + packages Linux (Codex). La V1 n'est pas déclarée fonctionnelle sans validation réelle du vocal.
+
 ## Matrice cible
 
 | OS | Artefacts | Runner requis | Notes |

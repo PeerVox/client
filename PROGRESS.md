@@ -22,6 +22,18 @@ Dernière mise à jour : 2026-12-19 (rc.14 VALIDÉE, matrice de distribution mul
 
 **Runners supplémentaires identifiés (à soumettre à l'utilisateur)** : Windows x64 (NSIS natif — cross-bundle NSIS Linux déjà échoué), macOS Apple Silicon (DMG ; Intel via runner x64), Linux arm64 ou QEMU (DEB/RPM/AppImage arm64), Windows ARM64 optionnel (cross xwin possible). Certificats Apple + clés minisign updater : décision utilisateur.
 
+## Reprise 2026-12-19 (2) — priorités V1 bloquantes (instruction utilisateur)
+
+**macOS suspendu** (ultérieurement via runners GitHub Actions). Délégations simultanées vérifiées `working` :
+| Agent | Tâche | Périmètre |
+|---|---|---|
+| Claude (w3:p3) | **Correctif vocal bloquant** : connexion salon vocal = déconnexion immédiate sur instance de test. Comparaison upstream KriKrixs, jeton LiveKit, WS/ICE/STUN/TURN, vocal seul vs session entière, tests audio bidirectionnel/appels privés/caméra/partage d'écran/PTT/périphériques | `frontend/` (diagnostic `src-tauri/` en lecture) → `analysis/V1-VOICE-BUG.md` |
+| Codex (w3:p4) | **Installateurs NSIS** (x64 setup.exe, arm64 setup.exe, install utilisateur sans admin, WebView2, désinstallation, auto-update) + DEB/RPM/AppImage amd64/arm64 + caches Ceph, builds froids/chauds | `.gitea/workflows/`, `src-tauri/` (packaging) → `analysis/M5-DISTRIBUTION-IMPL.md` |
+
+Intégrations intermédiaires committées : bb776b4 (CSP + InstancePicker mobile), 4f16219 (cibles tactiles 44 px + audit graphique), cb9167f (spec matrice + rc.14 validée).
+
+**Prochaine RC (rc.15)** : à déclencher après intégration des livrables vocal (Claude) et packaging (Codex) ; installateurs publiés directement sur la pré-release Gitea. V1 non déclarée fonctionnelle sans validation réelle du vocal (test alice/bob sur backspace-test.thelasky.fr depuis le client).
+
 ## Reprise 2026-12-19 — règles permanentes et RC14
 
 **Règles permanentes inscrites** (commit ab803a0, `ORCHESTRATION.md` + `AGENTS.md`) :
