@@ -85,6 +85,7 @@ jobs:
             echo 'Le packaging Tauri Linux requiert ici un runner Debian/Ubuntu x64; le runner sélectionné est Alpine ou sans apt.' >&2
             exit 1
           fi
+          mkdir -p "$HOME/.cache/ci-packages/apt/archives/partial"
           SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
           $SUDO apt-get update
           $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$HOME/.cache/ci-packages/apt/archives" install --no-install-recommends -y \
