@@ -105,6 +105,11 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 - Conséquence intégration frontend : le frontend dépend du snapshot initial pour `supportsPins`/`voiceUserStates`/`isAfk`. Soit le frontend tolère l'absence initiale (dégradation gracieuse, apprend via events), soit Codex enrichit `SessionSnapshot` (portée future si requis).
 - Acceptation : rapport « tout existe / gaps de données » livré ; aucune modification Rust (donc pas de gates cargo à re-vérifier cette passe).
 
+### PAQUET R2 — Codex : enrichir SessionSnapshot (FAIT 2026-12-20, seq 680, commit 023402fb)
+- Verdict : **enrichi**. Champ additif `#[serde(flatten)] extra: Map<String,Value>` sur `SessionSnapshot`, rempli depuis `ready.extra` dans `open_session` (`state.rs:136`), reconnexion `forward_ws_events` (`state.rs:199`) et commande `session_snapshot` (`commands.rs:302`) ; `LiveSession.ready_extra` persisté (`state.rs:149`). `supportsPins` (F2) et `voiceUserStates`/`isAfk` (F1, F9) arrivent désormais en premier niveau du snapshot initial. Champs existants inchangés (additif). Test Rust `snapshot_aplatit_les_champs_ready_additifs` vérifie la sérialisation flatten.
+- Preuves : `cargo check --locked` exit 0, `clippy --all-targets -D warnings` exit 0, `fmt --check` exit 0. `cargo test` bloqué hôte (glib-2.0/gobject-2.0 absents pkg-config) → vérification réelle par job linux-x64 au tag. Frontend inchangé (périmètre Codex respecté).
+- Conséquence : la dégradation gracieuse « pas de bouton pin si supportsPins absent » de F2 n'est plus nécessaire au snapshot initial — le flag arrive maintenant. (Le frontend tolère toujours l'absence, donc pas de régression.)
+
 ## 4. Séquencement et coordination
 
 - F1+F4 touchent `voiceStore.ts` → **éditionséquentiel** (F1 puis F4, ou F4 puis F1) ; F7 touche aussi `voiceStore` (joinConfirm) → séquence F7 après F1/F4.
