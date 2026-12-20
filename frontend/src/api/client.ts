@@ -89,6 +89,7 @@ import type {
   TelemetryStatus,
 } from '@backspace/shared';
 import { MESSAGE_PAGING_AFTER, MESSAGE_PAGING_HEADER } from '@backspace/shared';
+import { clearSessionToken, getSessionToken } from '../platform/sessionToken';
 
 export type { FederationPeer, FederationOrphanedAccount, FederationResetEvent, FederationResetEventsResponse, ApprovalRequest, PeeringSubscription, PeeringNotification };
 
@@ -1021,7 +1022,7 @@ export class BackspaceApiClient {
 }
 
 function handleUnauthorized(): void {
-  localStorage.removeItem('backspace_token');
+  clearSessionToken();
   if (
     !window.location.pathname.startsWith('/login') &&
     !window.location.pathname.startsWith('/register')
@@ -1032,7 +1033,7 @@ function handleUnauthorized(): void {
 
 export const api = new BackspaceApiClient(
   '/api',
-  () => localStorage.getItem('backspace_token'),
+  () => getSessionToken(),
   handleUnauthorized,
 );
 

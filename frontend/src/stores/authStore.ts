@@ -20,6 +20,7 @@ import { revokePushOnSignOut } from '../platform/webPush';
 import { homeHostOf, homeIdentityOf, isMine, ownRowAt, selfIdentityOf, type IdentityFields, type SelfIdentity } from '../utils/identity';
 import { myChosenStatus, statusAuthority, type OwnStatusReport } from '../utils/selfStatus';
 import i18n from '../i18n';
+import { clearSessionToken, getSessionToken, setSessionToken } from '../platform/sessionToken';
 
 interface AuthState {
   token: string | null;
@@ -210,7 +211,7 @@ export function selectMyChosenStatus(state: Pick<AuthState, 'user' | 'trueHomeSt
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
-  token: localStorage.getItem('backspace_token'),
+  token: getSessionToken(),
   user: null,
   trueHomeStatus: null,
   myRowIds: new Map(),
@@ -219,7 +220,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   initSession: (token: string, user: User) => {
     resetUserStores();
-    localStorage.setItem('backspace_token', token);
+    setSessionToken(token);
     set({ token, user, trueHomeStatus: seedTrueHomeStatus(user), myRowIds: new Map(), isLoading: false });
     useInstanceStore.getState().autoConnectAll().catch(() => {});
   },
@@ -249,7 +250,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     // Before the token goes: the unregister requests need this session's credentials.
     revokePushOnSignOut();
-    localStorage.removeItem('backspace_token');
+    clearSessionToken();
     resetUserStores();
     cancelKeptStatusExpiry();
     set({ token: null, user: null, trueHomeStatus: null, myRowIds: new Map() });
@@ -268,7 +269,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Auto-connect to remote instances (fire-and-forget)
       useInstanceStore.getState().autoConnectAll().catch(() => {});
     } catch {
-      localStorage.removeItem('backspace_token');
+      clearSessionToken();
       cancelKeptStatusExpiry();
       set({ token: null, user: null, trueHomeStatus: null, myRowIds: new Map(), isLoading: false });
     }
@@ -306,7 +307,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const response = await api.users.changePassword({ currentPassword, newPassword });
 
     // Update token in state and localStorage
-    localStorage.setItem('backspace_token', response.token);
+    setSessionToken(response.token);
     set({ token: response.token });
   },
 
@@ -318,7 +319,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await api.users.deleteAccount({ password, username });
 
     // Clear all state
-    localStorage.removeItem('backspace_token');
+    clearSessionToken();
     resetUserStores();
     cancelKeptStatusExpiry();
     set({ token: null, user: null, trueHomeStatus: null, myRowIds: new Map() });

@@ -6,6 +6,7 @@ import { useSpaceStore } from '../../stores/spaceStore';
 import { api } from '../../api/client';
 import { describeError } from '../../i18n/errors';
 import { deleteAccountOnRemotes, type FederationOpResult } from '../../utils/federationOps';
+import { clearSessionToken } from '../../platform/sessionToken';
 
 interface DeleteAccountModalProps {
   isOpen: boolean;
@@ -89,7 +90,7 @@ export function DeleteAccountModal({ isOpen, onClose }: DeleteAccountModalProps)
   useEffect(() => {
     if (deletionComplete && step === 'complete') {
       const timer = setTimeout(() => {
-        localStorage.removeItem('backspace_token');
+        clearSessionToken();
         window.location.href = '/login';
       }, 3000);
       return () => clearTimeout(timer);

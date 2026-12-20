@@ -12,6 +12,8 @@ import i18n, { initI18n } from './i18n';
 import './styles/globals.css';
 import { initializeInterfaceScale } from './platform/interfaceScale';
 import { waitForEmojiShortcodeNames } from './utils/emojiShortcodes';
+import { loadSessionToken } from './platform/sessionToken';
+import { useAuthStore } from './stores/authStore';
 
 const stopInterfaceScale = initializeInterfaceScale();
 if (import.meta.hot) import.meta.hot.dispose(stopInterfaceScale);
@@ -159,7 +161,14 @@ const i18nReady = initI18n()
 const EMOJI_NAMES_MAX_WAIT_MS = 1000;
 // Tauri : l'instance configurée doit être connue (et le routage /api, /ws
 // installé) avant le premier rendu ; sans instance, on affiche le sélecteur.
-const booted = bootInstance();
+const booted = bootInstance().then(async (boot) => {
+  // Tauri : le jeton vient du trousseau (asynchrone) ; le store a été créé avant.
+  if (boot.tauri && boot.instance) {
+    const token = await loadSessionToken();
+    if (token) useAuthStore.setState({ token });
+  }
+  return boot;
+});
 Promise.all([i18nReady, waitForEmojiShortcodeNames(EMOJI_NAMES_MAX_WAIT_MS), booted])
   .then(([, , boot]) => render(boot))
   .catch(() => render({ tauri: false, instance: null }));

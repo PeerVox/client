@@ -28,6 +28,7 @@ import { isMyFederatedIdentity } from '../utils/selfStatus';
 import { registryReason } from '../i18n/registryErrors';
 import i18n from '../i18n';
 import { homeHost, homeHostname, homeOrigin as getHomeOrigin } from '../platform/homeInstance';
+import { getSessionToken } from '../platform/sessionToken';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -1654,7 +1655,7 @@ setApiForOriginResolver((origin: string): BackspaceApiClient => {
 // gap and gives one source of truth for the home JWT.
 
 setTokenForOriginResolver((origin: string): string | null => {
-  if (!origin) return localStorage.getItem('backspace_token');
+  if (!origin) return getSessionToken();
   const instance = useInstanceStore.getState().instances.find(i => i.origin === origin);
   return instance?.token ?? null;
 });
