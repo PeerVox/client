@@ -65,6 +65,21 @@ fn window_close(window: WebviewWindow) -> Result<(), String> {
     window.close().map_err(|e| e.to_string())
 }
 
+fn focus_window(window: &WebviewWindow) -> Result<(), String> {
+    if window.is_minimized().map_err(|e| e.to_string())? {
+        window.unminimize().map_err(|e| e.to_string())?;
+    }
+    if !window.is_visible().map_err(|e| e.to_string())? {
+        window.show().map_err(|e| e.to_string())?;
+    }
+    window.set_focus().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn window_focus(window: WebviewWindow) -> Result<(), String> {
+    focus_window(&window)
+}
+
 #[tauri::command]
 fn window_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     let fullscreen = !window.is_fullscreen().map_err(|e| e.to_string())?;
@@ -132,6 +147,9 @@ pub fn run() {
                     let Some(notification) = action.notification() else {
                         return;
                     };
+                    if let Some(window) = click_app.get_webview_window("main") {
+                        let _ = focus_window(&window);
+                    }
                     let mut payload = serde_json::Map::new();
                     for key in ["channelId", "spaceId"] {
                         if let Some(serde_json::Value::String(value)) =
@@ -181,6 +199,7 @@ pub fn run() {
             window_toggle_maximize,
             window_is_maximized,
             window_close,
+            window_focus,
             window_fullscreen,
             is_fullscreen,
             window_set_size,

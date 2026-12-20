@@ -37,6 +37,11 @@ commands.allow = [
 ]
 
 [[permission]]
+identifier = "window-focus-command"
+description = "Autorise uniquement la remise au premier plan de la fenêtre principale."
+commands.allow = ["window_focus"]
+
+[[permission]]
 identifier = "notification-commands"
 description = "Autorise l'envoi de notifications natives via la commande dédiée."
 commands.allow = ["send_notification"]

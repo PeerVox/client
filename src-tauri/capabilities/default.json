@@ -18,6 +18,7 @@
         }
       ]
     },
+    "window-focus-command",
     "native-shell-commands"
   ]
 }
