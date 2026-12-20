@@ -140,11 +140,12 @@ statut du job `linux-x64` avant d'utiliser un artefact.
 - `cargo build --release` local abandonné au profit du pipeline : compilation release complète = minutes CPU, redondante avec `tauri build` au tag.
 - Un seul build par RC : 3 runners partagés et ~11+4+7 min par build → le tag évite les builds gaspillés sur chaque commit.
 
-### Décisions soumises à l'utilisateur (non prises ici)
+### Décisions utilisateur (accord du 2026-12-20, appliquées)
 
-1. **Déclencheur du workflow** : `.gitea/workflows/rc-matrix.yml` déclenche encore sur `push: branches: feat/v1.0.0` + `workflow_dispatch`. Honororer la décision « tag uniquement » exige de le remplacer par `tags: 'v*'`. **Modification du déclencheur soumise à accord explicite** — proposition formulée, non appliquée.
-2. **Ajout de `cargo audit` au job `linux-x64`** : proposition (une ligne, coût ~10 s, sans runner supplémentaire). Modification de workflow soumise à accord explicite.
-3. **`cargo build --release` à chaque intégration** : abandonné au profit du pipeline (voir justification). Ce relâchement de barme qualité est signalé, pas pris unilatéralement.
+1. **Déclencheur du workflow** : accordé — `rc-matrix.yml` déclenche désormais **uniquement sur `push: tags: 'v*'`** (push de branche et `workflow_dispatch` supprimés). Un tag = un build.
+2. **`cargo audit` au job `linux-x64`** : accordé — étape « Cargo audit gate » ajoutée (installation `cargo install cargo-audit --locked` si absent, puis `cargo audit` ; exit non nul = gate bloquant pour le job).
+3. **`cargo build --release` à chaque intégration** : abandonné au profit du pipeline au tag (voir justification). Relâchement de barme qualité signalé, pas pris unilatéralement.
+4. **Variables runner Gitea** : aucune — les workflows utilisent `runs-on: ubuntu-latest` codé en dur, aucune variable repo n'est référencée (vérifié par grep sur `.gitea/workflows/`). Rien à définir côté utilisateur.
 
 ## Distribution des RC — règle permanente (2026-12-18)
 
