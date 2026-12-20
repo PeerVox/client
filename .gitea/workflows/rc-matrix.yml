@@ -107,11 +107,102 @@ jobs:
           echo "cache_namespace=$namespace" >> "$GITHUB_OUTPUT"
           echo "Tag=$tag commit=$sha cache_probe=$probe namespace=$namespace"
 
+  # Quality gates de repli : tant qu'aucun runner Debian/Ubuntu x64 n'est
+  # configuré (LINUX_X64_RUNNER_LABEL), le job linux-x64 est sauté et ses gates
+  # avec lui. Ce job rejoue sur le runner par défaut les gates éprouvées de la
+  # rc.14 (windows-rc.yml) : tests/clippy/fmt du workspace Rust et Vitest.
+  quality-gates:
+    name: Quality gates (fallback runner, no Linux x64 packaging runner)
+    if: ${{ vars.LINUX_X64_RUNNER_LABEL == '' }}
+    needs: prepare
+    runs-on: ${{ vars.WINDOWS_CROSS_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    env:
+      SCCACHE_DIR: ${{ runner.temp }}/sccache
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 1
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          ssh-known-hosts: |
+            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
+          ssh-strict: true
+          ssh-user: gitea
+
+      - name: Cache Cargo and pnpm dependencies
+        uses: actions/cache@v4.1.0
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/pnpm/store
+            ~/.cache/ci-packages
+          key: quality-gates-${{ runner.os }}-${{ runner.arch }}-stable-${{ needs.prepare.outputs.cache_namespace }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+
+      - name: Install native dependencies, Rust, Node and pnpm
+        shell: bash
+        run: |
+          set -euo pipefail
+          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          if command -v apk >/dev/null 2>&1; then
+            apk_cache="$HOME/.cache/ci-packages/apk"; mkdir -p "$apk_cache"
+            $SUDO apk --cache-dir "$apk_cache" add build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev nodejs npm curl
+            command -v rustup >/dev/null 2>&1 || $SUDO apk --cache-dir "$apk_cache" add rustup
+          else
+            $SUDO apt-get update
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev libssl-dev curl
+          fi
+          if ! command -v rustup >/dev/null 2>&1; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
+          if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          if ! command -v pnpm >/dev/null 2>&1; then
+            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
+          fi
+          pnpm config set store-dir "$HOME/.cache/pnpm/store"
+          rustc --version; node --version; pnpm --version
+
+      - name: Start verified sccache backend
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          lockhash="$(sha256sum Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
+          export SCCACHE_S3_KEY_PREFIX="backspace-clientrs/rc-matrix/quality-gates/$lockhash/"
+          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
+          bash scripts/ci-sccache-start.sh
+
+      - name: Lockfile and formatting gates
+        run: |
+          cargo metadata --locked --format-version 1 >/dev/null
+          cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 >/dev/null
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+
+      - name: Rust test and Clippy gates (workspace)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ci-cargo-sccache-fallback.sh cargo test --workspace --locked
+          bash scripts/ci-cargo-sccache-fallback.sh cargo clippy --workspace --all-targets --locked -- -D warnings
+          sccache --show-stats || true
+
+      - name: Frontend tests and build
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile && pnpm vitest run && pnpm build
+
   linux-x64:
     name: Linux x64 quality gate + DEB/RPM/AppImage
     if: ${{ vars.LINUX_X64_RUNNER_LABEL != '' }}
     needs: prepare
-    runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL }}
+    # Repli non vide : un runs-on vide est soupçonné d'avoir figé le run rc.15
+    # (run 2845, tous les jobs dépendants bloqués) même quand le `if` saute le job.
+    runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 150
     env:
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
@@ -333,15 +424,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          corepack enable
-          corepack prepare "pnpm@$PNPM_VERSION" --activate
-          pnpm config set store-dir "$HOME/.cache/pnpm/store"
+          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
           if command -v apk >/dev/null 2>&1; then
-            apk add --no-cache build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev
+            $SUDO apk add --no-cache build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev nodejs npm python3 file
           else
-            sudo apt-get update
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential clang lld llvm cmake nasm perl jq pkg-config libssl-dev
+            $SUDO apt-get update
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
           fi
+          if ! command -v pnpm >/dev/null 2>&1; then
+            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
+          fi
+          pnpm config set store-dir "$HOME/.cache/pnpm/store"
           bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
           echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
 
@@ -502,7 +595,7 @@ jobs:
     name: Linux ARM64 DEB/RPM/AppImage (optional native runner)
     if: ${{ vars.LINUX_ARM64_RUNNER_LABEL != '' }}
     needs: prepare
-    runs-on: ${{ vars.LINUX_ARM64_RUNNER_LABEL }}
+    runs-on: ${{ vars.LINUX_ARM64_RUNNER_LABEL || 'ubuntu-latest' }}
     continue-on-error: true
     timeout-minutes: 150
     env:
@@ -601,7 +694,7 @@ jobs:
     name: Windows x64 NSIS per-user installer (required to publish)
     if: ${{ vars.WINDOWS_X64_RUNNER_LABEL != '' }}
     needs: prepare
-    runs-on: ${{ vars.WINDOWS_X64_RUNNER_LABEL }}
+    runs-on: ${{ vars.WINDOWS_X64_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 150
     env:
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
@@ -711,7 +804,7 @@ jobs:
     name: Windows ARM64 NSIS attempt (best effort; support not guaranteed)
     if: ${{ vars.WINDOWS_ARM64_RUNNER_LABEL != '' }}
     needs: prepare
-    runs-on: ${{ vars.WINDOWS_ARM64_RUNNER_LABEL }}
+    runs-on: ${{ vars.WINDOWS_ARM64_RUNNER_LABEL || 'ubuntu-latest' }}
     continue-on-error: true
     timeout-minutes: 150
     env:
@@ -770,20 +863,33 @@ jobs:
     name: Verify artifacts and publish one Gitea prerelease
     needs:
       - prepare
+      - quality-gates
       - linux-x64
       - windows-x64-portable
       - windows-nsis-x64
       - linux-arm64
       - windows-arm64-portable
       - windows-nsis-arm64
-    if: ${{ always() && needs.prepare.result == 'success' && needs.prepare.outputs.cache_probe != 'true' && needs['linux-x64'].result == 'success' && needs['windows-x64-portable'].result == 'success' && needs['windows-nsis-x64'].result == 'success' }}
-    runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL }}
+    # Publication minimale : EXE portable x64 + quality gates (linux-x64 ou repli).
+    # linux-x64 et NSIS x64 sont requis seulement s'ils sont configurés : sautés
+    # (runner absent) ils n'empêchent pas la release, en échec ils la bloquent.
+    if: >-
+      ${{ always()
+      && needs.prepare.result == 'success'
+      && needs.prepare.outputs.cache_probe != 'true'
+      && needs['windows-x64-portable'].result == 'success'
+      && (needs['linux-x64'].result == 'success' || needs['quality-gates'].result == 'success')
+      && (needs['linux-x64'].result == 'success' || needs['linux-x64'].result == 'skipped')
+      && (needs['windows-nsis-x64'].result == 'success' || needs['windows-nsis-x64'].result == 'skipped') }}
+    runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL || 'ubuntu-latest' }}
     env:
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       COMPILED_SHA: ${{ needs.prepare.outputs.sha }}
       SERVER_URL: ${{ github.server_url }}
       REPOSITORY: ${{ github.repository }}
+      LINUX_X64_RESULT: ${{ needs['linux-x64'].result }}
+      NSIS_X64_RESULT: ${{ needs['windows-nsis-x64'].result }}
     steps:
       - name: Checkout helpers for release notes
         uses: actions/checkout@v4
@@ -807,11 +913,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
           if command -v apt-get >/dev/null; then
-            sudo apt-get update
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y file dpkg-dev rpm jq
+            $SUDO apt-get update
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y file dpkg-dev rpm jq
           elif command -v apk >/dev/null; then
-            sudo apk add --no-cache file dpkg rpm jq
+            $SUDO apk add --no-cache file dpkg rpm jq coreutils
           fi
 
       - name: Verify names, architectures and SHA-256
@@ -823,7 +930,10 @@ jobs:
           find incoming -maxdepth 1 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' \) -exec cp {} release-assets/ \;
           shopt -s nullglob
           files=(release-assets/*)
-          ((${#files[@]} >= 5)) || { echo 'Artefacts Windows/Linux x64 incomplets.' >&2; exit 1; }
+          require() { [[ -s "release-assets/Backspace-${RELEASE_TAG}-$1" ]] || { echo "Artefact requis absent : $1" >&2; exit 1; }; }
+          require win-x64.exe
+          if [[ "$LINUX_X64_RESULT" == success ]]; then require linux-x64.deb; require linux-x64.rpm; require linux-x64.AppImage; fi
+          if [[ "$NSIS_X64_RESULT" == success ]]; then require win-x64-setup.exe; fi
           for file_path in "${files[@]}"; do
             name="$(basename "$file_path")"
             case "$name" in
@@ -910,10 +1020,15 @@ jobs:
           {
             printf 'Pré-release Backspace %s\n\nCommit compilé : `%s`\n\n' "$RELEASE_TAG" "$COMPILED_SHA"
             printf '### Changelog\n%s\n\n### État de validation\nLes paquets sont construits mais non déclarés fonctionnels : aucun test runtime réel sur chaque OS/architecture n''a été exécuté.\n\n' "$changelog"
-            printf '### Plateformes suspendues/absentes\n- macOS : distribution suspendue dans cette étape.\n- Windows ARM64 NSIS : tentative facultative; prise en charge non garantie.\n- Linux ARM64 : publié seulement si le runner natif configuré a réussi.\n\n'
-            printf '### Installation Windows\n- Le setup NSIS x64 est configuré en installation par utilisateur, menu Démarrer et bootstrapper WebView2.\n- L’EXE portable x64 est distribué directement, sans ZIP.\n- La conservation des paramètres après désinstallation et l’installation/mise à jour restent à vérifier sur Windows réel.\n\n'
+            printf '### Plateformes suspendues/absentes\n- macOS : distribution suspendue dans cette étape.\n'
+            [[ "$NSIS_X64_RESULT" == success ]] || printf '%s\n' '- Windows x64 NSIS : absent (aucun runner Windows natif configuré).'
+            [[ "$LINUX_X64_RESULT" == success ]] || printf '%s\n' '- Linux x64 DEB/RPM/AppImage : absents (aucun runner Debian/Ubuntu x64 configuré).'
+            printf -- '- Windows ARM64 NSIS : tentative facultative; prise en charge non garantie.\n- Linux ARM64 : publié seulement si le runner natif configuré a réussi.\n\n'
+            printf '### Installation Windows\n'
+            if [[ "$NSIS_X64_RESULT" == success ]]; then printf '%s\n' '- Le setup NSIS x64 est configuré en installation par utilisateur, menu Démarrer et bootstrapper WebView2.'; fi
+            printf '%s\n' '- L’EXE portable x64 est distribué directement, sans ZIP.' '- La conservation des paramètres après désinstallation et l’installation/mise à jour restent à vérifier sur Windows réel.' ''
             printf '### Assets\n'
-            find release-assets -maxdepth 1 -type f -printf '%f\n' | sort | sed 's/^/- `/; s/$/`/'
+            for asset in release-assets/*; do printf -- '- `%s`\n' "$(basename "$asset")"; done | sort
             printf '\n'
           } > "$body_file"
           payload="$(jq -n --arg tag "$RELEASE_TAG" --arg sha "$COMPILED_SHA" --rawfile body "$body_file" '{tag_name:$tag,target_commitish:$sha,name:$tag,body:$body,draft:false,prerelease:true}')"
