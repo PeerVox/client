@@ -6,18 +6,18 @@ Ces règles s'appliquent à toute la durée du projet et doivent être conservé
 
 Hermes est définitivement retiré de cette architecture. OpenCode le remplace comme coordinateur.
 
-- **OpenCode (Qwen4 35B / P100)** : coordinateur technique et développeur complémentaire. Roadmap, backlog, intégration, Git (seul responsable des commits et push), suivi des agents et validation des livrables. Prend en charge des tâches indépendantes si cela accélère réellement le développement. Ne pas dupliquer Claude/Codex avec des sous-agents internes (P100 partagée).
+- **Superviseur Python/systemd** : ordonnanceur durable, stockage SQLite, reprise et verrou de projet, synchronisation Gitea/upstream, dispatch Herdr et checkpoints. Aucun Hermes.
+- **OpenCode (Qwen4 35B via LiteLLM)** : Product Owner, décompose/priorise le travail et revoit l'intégration. L'inférence reste un service externe; l'ordonnanceur persiste ses sessions et ses résultats.
 - **Claude Code** : frontend upstream React/Vite, intégration graphique Tauri, UX desktop et mobile, audio/vidéo/partage d'écran, tests graphiques et fonctionnels.
 - **Codex** : backend Rust et Tauri, IPC et intégration native, protocole/WebSocket/transport, authentification, secrets et keyring (exclusif), sécurité, permissions, capabilities, compilation et packaging.
 
 ## Orchestration Herdr
 
-- Créer les onglets nécessaires dans le workspace courant.
-- Démarrer Claude et Codex dans le dossier du projet (`/home/ai/projects/backspace-clientrs`).
-- Préfixer leurs noms par le nom du projet (`backspace-clientrs-claude`, `backspace-clientrs-codex`).
-- Utiliser prioritairement Claude et Codex pour les tâches techniques.
-- Faire collaborer les agents et organiser des revues croisées (Claude revoie Codex, Codex revoie Claude).
-- Ne pas utiliser les sous-agents internes OpenCode pour dupliquer Claude/Codex (P100 partagée avec l'inférence locale).
+- Le superviseur Herdr observe les agents et envoie les tâches aux panes de travail dédiées.
+- Les agents Herdr travaillent dans le répertoire partagé du projet (`/home/ai/projects/backspace-clientrs`), sur la branche commune `feat/v1.0.0`. **Aucun worktree Git** (règle globale AGENTS.md : worktrees strictement interdits, un seul clone, fichiers ownership explicites, éditions parallèles seulement sur fichiers disjoints, fichiers partagés édités en série).
+- Les délégations, branches, résultats, checkpoints et états CI sont persistés en SQLite avant les opérations externes.
+- OpenCode fournit la priorisation et la revue; les tâches déclarées bloquées n'empêchent pas l'autre rôle d'avancer.
+- Après une interruption, le superviseur réconcilie l'agent Herdr par son nom/pane avant toute nouvelle soumission.
 
 ## Surveillance native Herdr (CORRIGÉ 2026-12-16)
 
@@ -82,12 +82,11 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 
 ## Organisation Git
 
-- Une seule branche `feat/v1.0.0` active.
-- Aucun nouveau worktree Git nécessaire.
-- Workspaces Docker indépendants autorisés.
-- Périmètres de modification distincts entre agents.
-- Copies de travail temporaires autorisées pour les tests.
-- OpenCode reste seul responsable des commits et push.
+- Branche d'intégration : `feat/v1.0.0`, partagée par tous les agents dans le clone principal (pas de worktree).
+- Ownership de fichiers explicite avant toute édition ; éditions parallèles uniquement sur fichiers disjoints ; fichiers partagés édités en série.
+- OpenCode reste seul responsable des commits, pushes et tags ; le merge/intégration se fait par passage séquentiel quand le clone principal est propre et sur la branche attendue.
+- Les conflits conservent les branches et checkpoints; aucun push/tag stable n'est réalisé par le superviseur.
+- La pré-release passe par Gitea Actions et doit recevoir un retour utilisateur avant toute progression qui l'exige.
 
 ## Distribution des RC — règle permanente (2026-12-18)
 
@@ -151,7 +150,7 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 1. **Interdiction des `sleep` supérieurs à 10 secondes.** Aucune attente passive ; toute surveillance par événements.
 2. **Privilégier les événements de fin de tâche Herdr** (completion notifications) plutôt que le polling.
 3. **Vérifier l'état réel des agents après chaque délégation** (`herdr agent get` / `herdr agent list`), jamais supposer l'état.
-4. **Dès qu'un agent termine, intégrer immédiatement son travail** (validation, commit/push) **et lui attribuer immédiatement une nouvelle tâche.**
+4. **Dès qu'un agent termine, vérifier les fichiers et contrôles, puis intégrer séquentiellement si le clone principal est propre; attribuer ensuite une tâche indépendante.**
 5. **Claude et Codex doivent travailler simultanément** ; aucun des deux ne reste idle alors que des tâches backlog sont disponibles.
 6. **Pendant le travail des agents, OpenCode réalise ses propres tâches** : intégration, validation des livrables, suivi CI/CD, documentation.
 7. **Ne jamais attendre inutilement lorsqu'une tâche est disponible.**
@@ -183,6 +182,8 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 
 - OpenCode maintient le backlog (`analysis/BACKLOG.md`) et la roadmap (`analysis/ROADMAP.md`) à jour.
 - OpenCode enchaîne automatiquement les tâches validées jusqu'à la V1.0.0.
+- `backspace-supervisor.service` (service systemd utilisateur) maintient cette boucle même sans session OpenCode attachée; données sous `~/.local/state/backspace-supervisor/`.
+- Commandes opérateur : `backspace-supervisor status|pause|resume|stop|feedback` (voir `tools/backspace-supervisor/README.md`).
 - Ne solliciter l'utilisateur que pour : blocages réels, opérations sensibles (merge, release, credentials), décisions structurantes (choix Iced vs egui, licence, stratégie auto-update).
 
 ## État de l'équipe (à maintenir)

@@ -44,6 +44,8 @@ Le texte exact du message du SDK n'a **pas** été observé ici ; il ne doit pas
 
 ### 3.2 Départager H1 / H2 bis avec `curl` (poste de l'utilisateur)
 
+**Fait le 20/12/2026 depuis ce poste** (ne pas refaire aveuglément) : login `alice` OK (200 + jeton) ; `POST /api/livekit/token {channelId: 392620073421090820}` → 200, `url = wss://…` (non vide) ; **Chrome headless + `livekit-client` 2.26.3 avec le même jeton → connexion réussie, stable, déconnexion propre**. Donc H1 et H2 sont écartées pour cette instance ; ce qui reste à vérifier est le comportement **dans la RC Tauri/WebView2** (§2) et l'hypothèse H4.
+
 Avec un **jeton de session valide** (ne pas le partager : le lire dans l'application ou en se connectant par l'API depuis un terminal local) :
 
 ```
