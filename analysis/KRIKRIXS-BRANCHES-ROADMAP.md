@@ -84,7 +84,7 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 ### PAQUET F7 — Confirmation avant rejoindre un canal vocal (Claude, components/voice/VoiceJoinConfirmDialog.tsx, hooks/useVoiceChannelClick.ts, stores/voiceStore.joinConfirm) — **PORTÉ 2026-12-20 (commit b0f29f53)**
 - Source dev : `3d737a55`. Acceptation : tsc 0, tests joinConfirm, build 0 ; clic simple → dialog de confirmation avant join.
 
-### PAQUET F8 — Préfixe « You: » sur son dernier DM (Claude, utils/dmFormatters — déjà présent, compléter)
+### PAQUET F8 — Préfixe « You: » sur son dernier DM (Claude, utils/dmFormatters — déjà présent, compléter) — **PORTÉ 2026-12-20 (commit b1dcc823)**
 - Source dev : `77b88f9c`. Acceptation : tsc 0, tests dmFormatters, build 0 ; préfixe « You: » sur le dernier message personnel dans la liste DM.
 
 ### PAQUET F9 — Présence vocale au survol d'un space (Claude, components/layout/SpaceHoverCard.tsx, SpaceVoiceIndicator.tsx, hooks/useSpaceVoicePresence.ts, stores/spaceVoiceRosterStore.ts, utils/spaceVoicePresence.ts)
