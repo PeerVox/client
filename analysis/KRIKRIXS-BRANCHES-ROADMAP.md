@@ -68,7 +68,7 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 - Dépendances : serveur doit annoncer `supportsPins` ; dégradation gracieuse sinon (pas de bouton).
 - Acceptation : tsc 0, tests pinStore/pinActions verts, build 0 ; pin offert seulement si l'origine l'annonce ; panel liste newest-pin-first, marque stale si message non détenu.
 
-### PAQUET F3 — Statut utilisateur depuis sa carte profil (Claude, components/ui/ProfileStatusPicker.tsx)
+### PAQUET F3 — Statut utilisateur depuis sa carte profil (Claude, components/ui/ProfileStatusPicker.tsx) — **PORTÉ 2026-12-20 (commit e3951a6c)**
 - Source dev : `a81ca05b`. Acceptation : tsc 0, tests, build 0 ; statut choisi depuis la carte du profil utilisateur.
 
 ### PAQUET F4 — Pause/reprise caméra et partage (Claude, components/voice/CameraControl.tsx) — **PORTÉ 2026-12-20 (commit cefb981a, JEU 1)**
