@@ -2,18 +2,20 @@ name: Backspace build matrix
 
 # Un seul build par RC : le workflow ne part QUE sur le push d'un tag
 # v1.0.0-rc.N (ni push de branche, ni lancement manuel). Les fichiers produits
-# sont téléchargeables comme artefacts du run Gitea ; aucune release n'est créée.
+# sont uploadés comme artefacts du run Gitea ET publiés dans une pré-release
+# Gitea par chaque job de build (script idempotent ci-publish-release.sh :
+# création si absent, ajout d'assets sinon ; jamais de remplacement).
 on:
   push:
     tags:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
-# Aucun `needs` ni `concurrency` : sous Gitea 1.27.3, tous les jobs dépendants
-# restaient Blocked après leur job amont (runs 2845, 2852, 2853). Chaque job
-# est autonome, comme le workflow mono-job de la rc.14 qui fonctionnait.
+# Gitea 1.27.3 : les jobs avec `needs:` restent bloqués indéfiniment (runs
+# 2845/2852/2853) → aucun `needs:` ni `concurrency:`. Chaque job de build est
+# autonome et publie ses propres assets dans le même release (idempotent).
 
 env:
   # Nom des fichiers : le tag lui-même (ex. Backspace-v1.0.0-rc.16-win-x64.exe).
@@ -47,7 +49,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
             git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
@@ -202,6 +204,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Publish Gitea prerelease (Linux assets)
+        shell: bash
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
+        run: bash scripts/ci-publish-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
+
   windows-x64-portable:
     name: Windows x64 portable EXE (xwin)
     runs-on: ubuntu-latest
@@ -215,7 +225,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
             git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
@@ -320,6 +330,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Publish Gitea prerelease (Windows portable assets)
+        shell: bash
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
+        run: bash scripts/ci-publish-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
+
   windows-nsis-x64:
     name: Windows x64 NSIS per-user installer (cross from Linux)
     runs-on: ubuntu-latest
@@ -335,7 +353,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 0
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
             git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
@@ -421,3 +439,12 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish Gitea prerelease (Windows NSIS assets)
+        shell: bash
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
+        run: bash scripts/ci-publish-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
+
