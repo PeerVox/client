@@ -87,7 +87,10 @@ function buildBridge(): BackspaceElectronAPI {
       ensureClickEventBridge();
       return () => void clickListeners.delete(cb);
     },
-    setBadgeCount: () => {},
+    // Badge (pastille d'icône / superposition barre des tâches) : commande Rust `set_badge_count`.
+    setBadgeCount: (count) => {
+      invoke('set_badge_count', { count: Math.max(0, Math.floor(Number.isFinite(count) ? count : 0)) }).catch(() => {});
+    },
 
     // M3 : plugin updater.
     onUpdateAvailable: () => {},
@@ -122,8 +125,21 @@ function buildBridge(): BackspaceElectronAPI {
       window.location.reload();
     },
 
-    getAutoLaunchSettings: async () => ({ openAtLogin: false, startMinimized: false }),
-    setAutoLaunchSettings: async () => ({ openAtLogin: false, startMinimized: false }),
+    // Démarrage automatique : commandes Rust autostart_*. Pas de « démarrer réduit »
+    // côté Rust : `startMinimized` reste false (le panneau masque ce réglage sous Tauri).
+    getAutoLaunchSettings: async () => ({
+      openAtLogin: await invoke<boolean>('autostart_is_enabled').catch(() => false),
+      startMinimized: false,
+    }),
+    setAutoLaunchSettings: async (settings) => {
+      if (typeof settings.openAtLogin === 'boolean') {
+        await invoke('autostart_set_enabled', { enabled: settings.openAtLogin });
+      }
+      return {
+        openAtLogin: await invoke<boolean>('autostart_is_enabled').catch(() => false),
+        startMinimized: false,
+      };
+    },
 
     onActivityDetected: noopUnsub,
     getCurrentActivity: async () => null,

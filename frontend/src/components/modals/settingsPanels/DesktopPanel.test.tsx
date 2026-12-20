@@ -63,4 +63,22 @@ describe('DesktopPanel auto-launch capability', () => {
     expect(await screen.findByText('Start at boot')).toBeInTheDocument();
     expect(host.getAutoLaunchSettings).toHaveBeenCalledOnce();
   });
+
+  it('Tauri : masque « démarrer réduit » (pas d\'équivalent natif), garde le démarrage au boot', async () => {
+    installHost(false);
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    try {
+      render(<DesktopPanel />);
+      expect(await screen.findByText('Start at boot')).toBeInTheDocument();
+      expect(screen.queryByText('Start minimized')).not.toBeInTheDocument();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    }
+  });
+
+  it('Electron : « démarrer réduit » reste affiché', async () => {
+    installHost(false);
+    render(<DesktopPanel />);
+    expect(await screen.findByText('Start minimized')).toBeInTheDocument();
+  });
 });

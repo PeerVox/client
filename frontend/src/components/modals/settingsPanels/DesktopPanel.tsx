@@ -5,6 +5,7 @@ import { Toggle } from '../../ui/Toggle';
 import { useUpdateStore } from '../../../stores/updateStore';
 import { useFormatters, type Formatters } from '../../../i18n/formatters';
 import { homeOrigin } from '../../../platform/homeInstance';
+import { isTauriShell } from '../../../platform/platform';
 
 function AutoLaunchSettings() {
   const { t } = useTranslation('settings');
@@ -50,6 +51,8 @@ function AutoLaunchSettings() {
   };
 
   if (loading) return null;
+  // Tauri : le démarrage réduit n'a pas d'équivalent natif, on ne montre pas de réglage inopérant.
+  const showStartMinimized = !isTauriShell();
 
   return (
     <>
@@ -62,7 +65,7 @@ function AutoLaunchSettings() {
         </div>
         <Toggle enabled={openAtLogin} onChange={handleOpenAtLoginChange} disabled={busy} />
       </div>
-      <div className="flex items-center justify-between py-1">
+      {showStartMinimized && <div className="flex items-center justify-between py-1">
         <div className="flex-1 mr-4">
           <div className={`text-sm ${openAtLogin ? 'text-txt-primary' : 'text-txt-tertiary'}`}>{t('desktop.autoLaunch.startMinimized.label')}</div>
           <div className="text-xs text-txt-tertiary mt-0.5">
@@ -70,7 +73,7 @@ function AutoLaunchSettings() {
           </div>
         </div>
         <Toggle enabled={startMinimized} onChange={handleStartMinimizedChange} disabled={busy || !openAtLogin} />
-      </div>
+      </div>}
     </>
   );
 }

@@ -238,3 +238,55 @@ describe('PTT global', () => {
     expect(unlisten).toHaveBeenCalled();
   });
 });
+
+describe('badge et démarrage automatique', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    invoke.mockReset();
+    invoke.mockResolvedValue(undefined);
+    delete (window as { backspace?: unknown }).backspace;
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  });
+
+  it('setBadgeCount appelle set_badge_count avec un entier >= 0', async () => {
+    await import('./tauriBridge');
+    window.backspace!.setBadgeCount(7);
+    expect(invoke).toHaveBeenLastCalledWith('set_badge_count', { count: 7 });
+    window.backspace!.setBadgeCount(-3);
+    expect(invoke).toHaveBeenLastCalledWith('set_badge_count', { count: 0 });
+    window.backspace!.setBadgeCount(Number.NaN);
+    expect(invoke).toHaveBeenLastCalledWith('set_badge_count', { count: 0 });
+  });
+
+  it('setBadgeCount ignore un échec Rust', async () => {
+    await import('./tauriBridge');
+    invoke.mockRejectedValue('nope');
+    expect(() => window.backspace!.setBadgeCount(1)).not.toThrow();
+  });
+
+  it('getAutoLaunchSettings lit autostart_is_enabled (false si la commande échoue)', async () => {
+    await import('./tauriBridge');
+    invoke.mockResolvedValue(true);
+    await expect(window.backspace!.getAutoLaunchSettings()).resolves.toEqual({ openAtLogin: true, startMinimized: false });
+    expect(invoke).toHaveBeenCalledWith('autostart_is_enabled');
+    invoke.mockRejectedValue('x');
+    await expect(window.backspace!.getAutoLaunchSettings()).resolves.toEqual({ openAtLogin: false, startMinimized: false });
+  });
+
+  it('setAutoLaunchSettings appelle autostart_set_enabled puis relit l\'état réel', async () => {
+    await import('./tauriBridge');
+    invoke.mockImplementation(async (cmd: string) => (cmd === 'autostart_is_enabled' ? true : undefined));
+    const r = await window.backspace!.setAutoLaunchSettings({ openAtLogin: true });
+    expect(invoke).toHaveBeenCalledWith('autostart_set_enabled', { enabled: true });
+    expect(r).toEqual({ openAtLogin: true, startMinimized: false });
+    invoke.mockClear();
+    await window.backspace!.setAutoLaunchSettings({ startMinimized: true });
+    expect(invoke).not.toHaveBeenCalledWith('autostart_set_enabled', expect.anything());
+  });
+
+  it('setAutoLaunchSettings propage l\'échec Rust (le panneau le journalise)', async () => {
+    await import('./tauriBridge');
+    invoke.mockRejectedValue('Impossible de modifier le démarrage automatique');
+    await expect(window.backspace!.setAutoLaunchSettings({ openAtLogin: true })).rejects.toBeDefined();
+  });
+});
