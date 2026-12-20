@@ -74,7 +74,7 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 ### PAQUET F4 — Pause/reprise caméra et partage (Claude, components/voice/CameraControl.tsx) — **PORTÉ 2026-12-20 (commit cefb981a, JEU 1)**
 - Source dev : `4df590b1`. Acceptation : tsc 0, tests, build 0 ; pause mute en place (reste订阅), reprise un-mute ; partagé avec F1 (AFK pause) — séquence les éditions `voiceStore.ts`.
 
-### PAQUET F5 — Pas de son/notification pour le canal affiché (Claude, utils/windowAttention.ts)
+### PAQUET F5 — Pas de son/notification pour le canal affiché (Claude, utils/windowAttention.ts) — **PORTÉ 2026-12-20 (commit b7ca62b4)**
 - Source dev : `25042a7f`. Acceptation : tsc 0, tests windowAttention, build 0 ; aucun son/notification quand le canal est à l'écran.
 
 ### PAQUET F6 — Photos verticales upright + Escape (Claude, upload/preview)
