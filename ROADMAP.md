@@ -19,11 +19,12 @@
 > preuves tsc 0/vitest 3609+1todo/build 0) ; F2 épinglés porté (`43e77c09`, preuves
 > tsc 0/vitest 3627+1todo/build 0) ; F3 statut profil porté (`e3951a6c`, preuves
 > tsc 0/vitest 3638+1todo/build 0, statut via authStore.updateProfile chemin WS JS) ;
-> F5 silence canal-affiché porté (`b7ca62b4`, preuves tsc 0/vitest 3648+1todo/build 0,
-> windowAttention.ts + NotificationController/SoundController/alerts) ; R1 rendu (aucune
-> commande Tauri requise), R2 enrichissement SessionSnapshot fait (`023402fb`,
-> supportsPins/voiceUserStates/isAfk top-level du snapshot initial) ; F7 confirmation
-> join vocal en cours (Claude, voiceStore libre après F1/F4).
+> F5 silence canal-affiché porté (`b7ca62b4`, preuves tsc 0/vitest 3648+1todo/build 0) ;
+> F7 confirmation join vocal porté (`b0f29f53`, preuves tsc 0/vitest 3684+1todo/build 0,
+> VoiceJoinConfirmDialog/useVoiceChannelClick + voiceJoinConfirmEnabled/ClickDelayMs) ;
+> R1 rendu (aucune commande Tauri requise), R2 enrichissement SessionSnapshot fait
+> (`023402fb`, supportsPins/voiceUserStates/isAfk top-level du snapshot initial) ;
+> F8 « You: » DM en cours (Claude, dmFormatters à compléter).
 
 Découpage en jalons. Chaque tâche a un responsable, des dépendances, des critères d'acceptation et des tests associés (voir `BACKLOG.md`).
 

@@ -81,7 +81,7 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 - Source dev : `8f65128c`, `74f2ce2d` (partie client : display upright, Escape ferme preview/couche, un Escape ferme une couche au-dessus d'un appel plein écran). Le strip EXIF est serveur → hors périmètre.
 - Acceptation : tsc 0, tests, build 0 ; photo portrait affichée droite ; Escape ferme la preview puis les couches une par une.
 
-### PAQUET F7 — Confirmation avant rejoindre un canal vocal (Claude, components/voice/VoiceJoinConfirmDialog.tsx, hooks/useVoiceChannelClick.ts, stores/voiceStore.joinConfirm)
+### PAQUET F7 — Confirmation avant rejoindre un canal vocal (Claude, components/voice/VoiceJoinConfirmDialog.tsx, hooks/useVoiceChannelClick.ts, stores/voiceStore.joinConfirm) — **PORTÉ 2026-12-20 (commit b0f29f53)**
 - Source dev : `3d737a55`. Acceptation : tsc 0, tests joinConfirm, build 0 ; clic simple → dialog de confirmation avant join.
 
 ### PAQUET F8 — Préfixe « You: » sur son dernier DM (Claude, utils/dmFormatters — déjà présent, compléter)
