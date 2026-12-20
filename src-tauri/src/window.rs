@@ -13,7 +13,7 @@ use tauri::{
 };
 use tokio::{sync::mpsc, time::timeout};
 
-const MIN_WIDTH_LOGICAL: f64 = 720.0;
+const MIN_WIDTH_LOGICAL: f64 = 768.0;
 const MIN_HEIGHT_LOGICAL: f64 = 480.0;
 const MAX_SIZE_LOGICAL: f64 = 16_384.0;
 const SAVE_DEBOUNCE: Duration = Duration::from_millis(300);
@@ -220,14 +220,12 @@ pub(crate) fn watch_maximize_state(app: AppHandle, window: WebviewWindow) {
     });
 }
 
-/// Décorations natives sur toutes les plateformes desktop (RC13) : la barre de titre
-/// custom n'a pas pu être validée sur WebView2 réel, et une fenêtre sans contrôles est
-/// bloquante. Le système fournit réduire/maximiser/fermer, déplacement, redimensionnement
-/// et ancrage. Doit rester cohérent avec `decorations` dans `tauri.conf.json`.
+/// Conserve les traffic lights natifs sur macOS. Windows et Linux gardent la fenêtre
+/// sans décorations système et utilisent la barre custom du frontend.
 #[cfg(desktop)]
 pub(crate) fn configure_native_decorations(window: &WebviewWindow) -> Result<(), String> {
     window
-        .set_decorations(true)
+        .set_decorations(cfg!(target_os = "macos"))
         .map_err(|error| error.to_string())
 }
 
@@ -320,7 +318,7 @@ mod tests {
             scale_factor: 1.0,
         };
 
-        let restored = clamp_to_work_area(saved, area, 720.0, 480.0);
+        let restored = clamp_to_work_area(saved, area, 768.0, 480.0);
 
         assert_eq!(restored.x, 0);
         assert_eq!(restored.y, 0);
@@ -345,7 +343,7 @@ mod tests {
             scale_factor: 1.0,
         };
 
-        let restored = clamp_to_work_area(saved, area, 720.0, 480.0);
+        let restored = clamp_to_work_area(saved, area, 768.0, 480.0);
 
         assert_eq!(restored.x, 1920);
         assert_eq!(restored.width, 800);
