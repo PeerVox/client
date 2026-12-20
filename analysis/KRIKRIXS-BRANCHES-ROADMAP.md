@@ -60,7 +60,7 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 
 ### PAQUET F1 — AFK (Claude, frontend/src/components/voice/AfkButton.tsx, stores/voiceStore.ts, hooks)
 - Source dev : `886ab03a` + `79dbe3ab` + `29f849fa` + `dc0f67e8`. État client-only `voiceStore.afkPreviousAudio` (persisté via partialize), `toggleAfk()` force mute+deafen, pause (pas tear-down) caméra/partage via `afkMedia` WeakMap, exits PTT/keybinds/mute/deafen reprennent le média.
-- Dépendances : aucune (client-only ; le serveur traité comme self-mute/deafen).
+- Dépendances : **F4 (pause caméra/partage) est un prérequis réel** — découvert à l'implémentation (Claude, seq 655) : le commit AFK `886ab03a` a pour parent un état de dev contenant déjà la pause (`4df590b1`), qui n'existe pas chez nous ; la fusion 3 voies AFK donne 11 conflits sans le socle pause. Décision coordinateur 2026-12-20 : **enchaîner F4 puis F1** dans une tâche Claude, deux jeux de preuves séparés (tsc/vitest/build chacun). Le serveur traite AFK comme self-mute/deafen (pas de changement serveur).
 - Acceptation : tsc 0, vitest ciblé + complet verts, `pnpm build` 0 ; bouton rendu seulement dans un canal vocal (pas d'appel DM) ; mute/deafen désactivés pendant AFK ; reprise du média exact au exit. RÉEL à vérifier : audio réel Windows/macOS/Linux.
 
 ### PAQUET F2 — Messages épinglés (Claude, stores/pinStore.ts, utils/pinActions.ts, components/chat/Pin*)
@@ -99,9 +99,11 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 ### PAQUET F12 — Statut du partenaire sur bulles DM (Claude, components/layout/SidebarDmBubbles.tsx + .test.tsx)
 - Source dev : `f8286829` (+ `ff014ffa` équivalent). Acceptation : tsc 0, tests SidebarDmBubbles, build 0 ; statut du partenaire visible sur les bulles DM 1-on-1.
 
-### PAQUET R1 — Codex : vérification Rust des paquets client (aucun nouveau code attendu)
-- Vérifier que les commandes IPC utilisées par F1-F12 existent déjà (`voice_status`, `message_pin_updated`, instance commands, window attention) et signaler toute commande manquante à porter côté Rust (fichiers `src-tauri/` uniquement).
-- Acceptation : rapport写明 « tout existe / il manque X », gates cargo check/clippy/fmt 0 si modification.
+### PAQUET R1 — Codex : vérification Rust des paquets client (FAIT 2026-12-20, seq 656)
+- Verdict : **aucune nouvelle commande Tauri requise pour F1-F12**. IPC enregistré et permissions segmentées (`lib.rs:276-318`, `app.toml:1-24`, `default.json:3-13`). F3 `presence_update` OK (`commands.rs:574-588`), F5 `send_notification` OK (`commands.rs:590-615`), F7 contrat `voice_join` existe (`ws.rs:47-53`), F9 `space_voice_state` décodé (`ws.rs:408-415`), F11 `instance_url_get/set/clear` OK (`lib.rs:165-190`, `app.toml:26-42`).
+- **Gaps de données (pas de commandes, mais snapshot `ready` réduit)** : `isAfk` absent de `VoiceFlags` (`ws.rs:54-61,135-147,230-235`) ; `ready` converti en `SessionSnapshot` omet `extra` → `supportsPins` (F2) et `voiceUserStates` (F1) absents du snapshot initial (`ws.rs:166-174`, `state.rs:186-198`) ; `space_voice_state` du snapshot initial non transmis (F9). Les updates WS bruts (`voice_status_update`, `space_voice_state`) sont relayés en JSON brut (`state.rs:200-213`) → champs additionnels préservés en cours de session.
+- Conséquence intégration frontend : le frontend dépend du snapshot initial pour `supportsPins`/`voiceUserStates`/`isAfk`. Soit le frontend tolère l'absence initiale (dégradation gracieuse, apprend via events), soit Codex enrichit `SessionSnapshot` (portée future si requis).
+- Acceptation : rapport « tout existe / gaps de données » livré ; aucune modification Rust (donc pas de gates cargo à re-vérifier cette passe).
 
 ## 4. Séquencement et coordination
 
