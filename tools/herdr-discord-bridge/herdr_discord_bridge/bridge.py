@@ -1,12 +1,14 @@
 """Logique du bridge : états Herdr -> Discord, réponses Discord -> agents."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from urllib.parse import urlencode
 
 from .options import parse_options
 from .store import Store
+from .summarize import last_turn, summarize
 from .text import chunks, clean, fingerprint, strip_footer, to_markdown
 
 log = logging.getLogger("bridge")
@@ -51,6 +53,17 @@ class Bridge:
     def __init__(self, settings, herdr, discord, store: Store, clock=time.time):
         self.s, self.herdr, self.discord, self.store, self.now = settings, herdr, discord, store, clock
         self._seen_blocked: dict[str, tuple[int, int]] = {}
+        self._tasks: set[asyncio.Task] = set()
+        self._summarizing: set[str] = set()
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.ensure_future(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def drain(self) -> None:
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks), return_exceptions=True)
 
     # ---------- Herdr -> Discord ----------
     def link(self, a: dict) -> str | None:
@@ -85,8 +98,9 @@ class Bridge:
                     self._seen_blocked.pop(pid, None)
                     if p and p["open_q"]:
                         await self.resolve_question(pid)
-                    if st in ("done", "idle") and prev == "working":
-                        await self.notify_done(a)
+                    if st in ("done", "idle") and prev == "working" and pid not in self._summarizing:
+                        self._summarizing.add(pid)  # le résumé LLM ne bloque pas la détection des questions
+                        self._spawn(self._notify_done_safe(a))
             except Exception as exc:
                 log.error("Notification %s : %s", pid, type(exc).__name__)
 
@@ -122,13 +136,23 @@ class Bridge:
                 log.warning("Retrait boutons impossible : %s", type(exc).__name__)
             self.store.update_pane(pane_id, open_q=None)
 
+    async def _notify_done_safe(self, a: dict) -> None:
+        try:
+            await self.notify_done(a)
+        except Exception as exc:
+            log.error("Résumé %s : %s", a["pane_id"], type(exc).__name__)
+        finally:
+            self._summarizing.discard(a["pane_id"])
+
     async def notify_done(self, a: dict) -> None:
         pid, now = a["pane_id"], self.now()
-        body = last_response(strip_footer(await self._read(pid, 60)))
-        fp = fingerprint(pid, body)
+        turn = last_turn(strip_footer(await self._read(pid, 200)))
+        fp = fingerprint(pid, turn)
         p = self.store.pane(pid) or {}
         if p.get("summary_fp") == fp:
             return
+        body = await summarize(turn, self.s.llm_base, self.s.llm_model, self.s.llm_key) \
+            or last_response(turn, max_lines=8, max_chars=800)  # repli par règles si le modèle est indisponible
         embed = {"title": f"✅ {agent_label(a)[:200]}", "color": 0x2ECC71,
                  "description": body or "_(aucune sortie lisible)_",
                  "footer": {"text": f"{a.get('agent')} · {pid}"}}

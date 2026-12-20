@@ -30,10 +30,13 @@ class Settings:
     db_path: Path = HOME / ".local/state/herdr-discord-bridge/state.sqlite3"
     poll_seconds: float = 2.0
     min_summary_interval: float = 30.0
+    llm_base: str | None = "https://litellm.thelasky.fr/v1"
+    llm_model: str | None = "qwen4-35b-a3b"
+    llm_key: str | None = None
 
     @property
     def secrets(self) -> tuple[str, ...]:
-        return (self.token,)
+        return tuple(x for x in (self.token, self.llm_key) if x)
 
 
 def load() -> Settings:
@@ -50,4 +53,10 @@ def load() -> Settings:
             link = json.loads((HOME / ".config/ovis/alert-webhook.json").read_text()).get("link_base")
         except (OSError, ValueError):
             link = None
-    return Settings(env["DISCORD_BOT_TOKEN"], env["DISCORD_CHANNEL_ID"], env["DISCORD_OWNER_ID"], link)
+    key = None
+    try:  # clé LiteLLM lue depuis son fichier dédié, jamais affichée
+        key = (HOME / ".config/ai-agents/litellm.key").read_text().strip() or None
+    except OSError:
+        pass
+    return Settings(env["DISCORD_BOT_TOKEN"], env["DISCORD_CHANNEL_ID"], env["DISCORD_OWNER_ID"], link,
+                    llm_key=key, **({"llm_base": None} if env.get("BRIDGE_NO_LLM") else {}))

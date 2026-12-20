@@ -47,7 +47,7 @@ def run(c): return asyncio.run(c)
 
 class BridgeTest(unittest.TestCase):
     def setUp(self):
-        self.s = Settings(TOKEN, CHAN, OWNER, "https://ovis.example")
+        self.s = Settings(TOKEN, CHAN, OWNER, "https://ovis.example", llm_base=None)
         self.h, self.d, self.store = FakeHerdr(), FakeDiscord(), Store(":memory:")
         self.t = 1000.0
         self.b = Bridge(self.s, self.h, self.d, self.store, clock=lambda: self.t)
@@ -55,6 +55,7 @@ class BridgeTest(unittest.TestCase):
     def tick(self, *agents):
         self.h.agents_list = list(agents)
         run(self.b.tick())
+        run(self.b.drain())
 
     def test_question_needs_two_ticks_then_mentions_once(self):
         self.tick(agent("working"))
@@ -150,6 +151,31 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(e["description"], "Fini\ndétail")
         self.assertIn("ovis.example", e["url"])
         self.assertNotIn("fields", e)
+
+    def test_summary_uses_llm_on_last_turn_only(self):
+        import herdr_discord_bridge.bridge as br
+        seen = {}
+
+        async def fake(text, base, model, key, timeout=20):
+            seen["text"] = text
+            return "- a modifié X\n- tests OK"
+        old, br.summarize = br.summarize, fake
+        self.addCleanup(setattr, br, "summarize", old)
+        self.h.text = "❯ ancienne demande\nvieille réponse\n❯ nouvelle demande\n⏺ travail fait"
+        self.tick(agent("working")); self.tick(agent("done", 2))
+        self.assertNotIn("ancienne", seen["text"])
+        self.assertIn("nouvelle demande", seen["text"])
+        self.assertEqual(self.d.posts[0]["embeds"][0]["description"], "- a modifié X\n- tests OK")
+
+    def test_summary_fallback_when_llm_down(self):
+        import herdr_discord_bridge.bridge as br
+
+        async def down(*a, **k): return None
+        old, br.summarize = br.summarize, down
+        self.addCleanup(setattr, br, "summarize", old)
+        self.h.text = "⏺ résultat court"
+        self.tick(agent("working")); self.tick(agent("done", 2))
+        self.assertEqual(self.d.posts[0]["embeds"][0]["description"], "résultat court")
 
     def modal_submit(self, uid, mid, text):
         return {"id": "i", "token": "t", "type": 5, "member": {"user": {"id": uid}},
