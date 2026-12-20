@@ -76,3 +76,21 @@ describe('InstancePicker', () => {
     await setLanguage('en');
   });
 });
+
+describe('InstancePicker : changement d\'instance depuis la connexion', () => {
+  it("préremplit l'instance actuelle et propose Annuler (sans rien enregistrer)", async () => {
+    await setLanguage('en');
+    invoke.mockReset();
+    const onCancel = vi.fn();
+    render(<InstancePicker initialUrl="https://current.example" onCancel={onCancel} />);
+    expect(screen.getByRole('textbox')).toHaveValue('https://current.example');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('sans onCancel, pas de bouton Annuler', () => {
+    render(<InstancePicker />);
+    expect(screen.queryByRole('button', { name: /cancel/i })).toBeNull();
+  });
+});

@@ -13,6 +13,9 @@ import { installInstanceRouting } from './instanceRouting';
 import type { NotificationOptions } from './notifications';
 import { pttShortcutFromKeybinds } from './pttShortcut';
 
+/** Drapeau de session : au prochain démarrage, afficher le sélecteur d'instance prérempli. */
+export const CHANGE_INSTANCE_FLAG = 'backspace_change_instance';
+
 type Unsubscribe = () => void;
 const noopUnsub = (): Unsubscribe => () => {};
 
@@ -179,7 +182,13 @@ function buildBridge(): BackspaceElectronAPI {
       lastCheckResult: null,
     }),
     onRecoveryStateChanged: noopUnsub,
-    recoveryAction: () => {},
+    // « Changer d'instance » depuis la page de connexion : réaffiche le sélecteur,
+    // prérempli avec l'instance actuelle (sans l'oublier : Annuler la conserve).
+    recoveryAction: (action) => {
+      if (action !== 'change-instance') return;
+      try { sessionStorage.setItem(CHANGE_INSTANCE_FLAG, '1'); } catch { /* repli : rien */ }
+      window.location.reload();
+    },
   };
 }
 

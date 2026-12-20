@@ -30,6 +30,7 @@
     "title": "Escolher uma instância",
     "hint": "Endereço do seu servidor Backspace",
     "continue": "Continuar",
+    "cancel": "Cancelar",
     "invalid": "Endereço inválido ou inacessível",
     "insecure": "Ligação não cifrada (http://): a palavra-passe e o token circulam em texto simples. Apenas para uma rede de teste local; a CSP da aplicação pode bloqueá-la."
   }

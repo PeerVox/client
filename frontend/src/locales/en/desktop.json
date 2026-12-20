@@ -30,6 +30,7 @@
     "title": "Choose an instance",
     "hint": "Your Backspace server address",
     "continue": "Continue",
+    "cancel": "Cancel",
     "invalid": "Invalid or unreachable address",
     "insecure": "Unencrypted connection (http://): password and token travel in clear text. Intended for a local test network only; the app CSP may block it."
   }

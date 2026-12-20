@@ -1,5 +1,5 @@
 import './platform/tauriBridge';
-import { bootInstance } from './platform/tauriBridge';
+import { bootInstance, CHANGE_INSTANCE_FLAG } from './platform/tauriBridge';
 import { InstancePicker } from './components/InstancePicker';
 import { TitleBar } from './components/layout/TitleBar';
 import { titleBarMode } from './platform/platform';
@@ -127,15 +127,30 @@ if (!root) throw new Error('Root element not found');
 
 startPendingMessageOrchestrator();
 
+/** Demande de changement d'instance (page de connexion) : consommée une seule fois. */
+function takeChangeInstanceRequest(): boolean {
+  try {
+    const asked = sessionStorage.getItem(CHANGE_INSTANCE_FLAG) === '1';
+    sessionStorage.removeItem(CHANGE_INSTANCE_FLAG);
+    return asked;
+  } catch {
+    return false;
+  }
+}
+
 function render(boot: { tauri: boolean; instance: string | null }): void {
+  const changeInstance = boot.tauri && !!boot.instance && takeChangeInstanceRequest();
   ReactDOM.createRoot(root!).render(
     <React.StrictMode>
       <ErrorBoundary>
-        {boot.tauri && !boot.instance ? (
+        {boot.tauri && (!boot.instance || changeInstance) ? (
           // Fenêtre sans décorations : le sélecteur doit aussi porter les contrôles de fenêtre.
           <>
             {titleBarMode() === 'custom' && <TitleBar />}
-            <InstancePicker />
+            <InstancePicker
+              initialUrl={changeInstance ? boot.instance ?? undefined : undefined}
+              onCancel={changeInstance ? () => window.location.reload() : undefined}
+            />
           </>
         ) : (
           <BrowserRouter>

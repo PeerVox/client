@@ -30,6 +30,7 @@
     "title": "Instanz auswählen",
     "hint": "Adresse deines Backspace-Servers",
     "continue": "Weiter",
+    "cancel": "Abbrechen",
     "invalid": "Ungültige oder nicht erreichbare Adresse",
     "insecure": "Unverschlüsselte Verbindung (http://): Passwort und Token werden im Klartext übertragen. Nur für ein lokales Testnetz gedacht; die CSP der App kann sie blockieren."
   }

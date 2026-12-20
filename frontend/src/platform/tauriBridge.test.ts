@@ -290,3 +290,24 @@ describe('badge et démarrage automatique', () => {
     await expect(window.backspace!.setAutoLaunchSettings({ openAtLogin: true })).rejects.toBeDefined();
   });
 });
+
+describe('changement d\'instance (recoveryAction)', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    delete (window as { backspace?: unknown }).backspace;
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    sessionStorage.clear();
+  });
+
+  it("'change-instance' pose le drapeau de session et recharge ; les autres actions ne font rien", async () => {
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, writable: true });
+    const { CHANGE_INSTANCE_FLAG } = await import('./tauriBridge');
+    window.backspace!.recoveryAction('reload');
+    expect(reload).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(CHANGE_INSTANCE_FLAG)).toBeNull();
+    window.backspace!.recoveryAction('change-instance');
+    expect(sessionStorage.getItem(CHANGE_INSTANCE_FLAG)).toBe('1');
+    expect(reload).toHaveBeenCalledOnce();
+  });
+});

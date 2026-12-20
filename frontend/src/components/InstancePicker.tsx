@@ -4,9 +4,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { isMobileOs } from '../platform/platform';
 
 /** Écran affiché au premier lancement Tauri (aucune instance configurée). */
-export function InstancePicker() {
+export function InstancePicker({ initialUrl, onCancel }: { initialUrl?: string; onCancel?: () => void } = {}) {
   const { t } = useTranslation('desktop');
-  const [url, setUrl] = useState('https://');
+  const [url, setUrl] = useState(initialUrl ?? 'https://');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,6 +43,9 @@ export function InstancePicker() {
         {/^http:\/\//i.test(url.trim()) && <p role="status" className="text-sm text-txt-warning">{t('instancePicker.insecure')}</p>}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <button disabled={busy} className="w-full rounded bg-accent-primary py-2.5 font-medium text-white disabled:opacity-50">{t('instancePicker.continue')}</button>
+        {onCancel && (
+          <button type="button" onClick={onCancel} disabled={busy} className="w-full rounded bg-surface-input py-2.5 font-medium text-txt-secondary disabled:opacity-50">{t('instancePicker.cancel')}</button>
+        )}
       </form>
     </div>
   );

@@ -30,6 +30,7 @@
     "title": "选择实例",
     "hint": "你的 Backspace 服务器地址",
     "continue": "继续",
+    "cancel": "取消",
     "invalid": "地址无效或无法访问",
     "insecure": "未加密连接（http://）：密码和令牌将以明文传输。仅限本地测试网络；应用的 CSP 可能会阻止该连接。"
   }
