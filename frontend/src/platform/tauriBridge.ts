@@ -36,6 +36,13 @@ function sanitizeClick(raw: unknown): NotificationOptions | null {
   return out.channelId || out.userId ? out : null;
 }
 
+/** Le Rust valide des Snowflake (chiffres) et rejette la notification sinon : on omet les ids invalides (ex. `@me`). */
+function nativeNotificationIds(options?: NotificationOptions): { channelId?: string; spaceId?: string } {
+  const isId = (v: unknown): v is string => typeof v === 'string' && /^\d+$/.test(v);
+  if (!isId(options?.channelId)) return {};
+  return isId(options.spaceId) ? { channelId: options.channelId, spaceId: options.spaceId } : { channelId: options.channelId };
+}
+
 function emitNotificationClick(raw: unknown): void {
   const options = sanitizeClick(raw);
   if (options) clickListeners.forEach((cb) => cb(options));
@@ -63,7 +70,7 @@ function buildBridge(): BackspaceElectronAPI {
     // (onclick) ou l'événement `backspace://notification-click` (à émettre côté
     // Rust) déclenchent la navigation.
     showNotification: (title, body, options) => {
-      invoke('send_notification', { title, body }).catch(() => {
+      invoke('send_notification', { title, body, ...nativeNotificationIds(options) }).catch(() => {
         if ('Notification' in window && Notification.permission === 'granted') {
           const n = new Notification(title, { body });
           n.onclick = () => {

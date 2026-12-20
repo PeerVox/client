@@ -166,4 +166,24 @@ describe('clic de notification', () => {
     expect(cb).toHaveBeenCalledWith({ channelId: '5', spaceId: '1' });
     vi.unstubAllGlobals();
   });
+
+  it('transmet channelId/spaceId (camelCase) à send_notification', async () => {
+    await import('./tauriBridge');
+    invoke.mockResolvedValue(undefined);
+    window.backspace!.showNotification('t', 'b', { channelId: '123', spaceId: '45' });
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123', spaceId: '45' });
+    window.backspace!.showNotification('t', 'b', { channelId: '123' });
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123' });
+    window.backspace!.showNotification('t', 'b');
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b' });
+  });
+
+  it("n'envoie pas d'identifiant non numérique (le Rust rejetterait la notification)", async () => {
+    await import('./tauriBridge');
+    invoke.mockResolvedValue(undefined);
+    window.backspace!.showNotification('t', 'b', { channelId: '123', spaceId: '@me' });
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123' });
+    window.backspace!.showNotification('t', 'b', { channelId: 'abc', spaceId: '4' });
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b' });
+  });
 });
