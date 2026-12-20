@@ -34,99 +34,17 @@ env:
   TAURI_CLI_VERSION: 2.13.1
 
 jobs:
-  quality-gates:
-    name: Quality gates (fallback runner, no Linux x64 packaging runner)
-    if: ${{ vars.LINUX_X64_RUNNER_LABEL == '' }}
-    runs-on: ${{ vars.WINDOWS_CROSS_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 120
-    env:
-      SCCACHE_DIR: ${{ runner.temp }}/sccache
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
-
-      - name: Cache Cargo and pnpm dependencies
-        uses: actions/cache@v4.1.0
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cache/pnpm/store
-            ~/.cache/ci-packages
-          key: quality-gates-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
-
-      - name: Install native dependencies, Rust, Node and pnpm
-        shell: bash
-        run: |
-          set -euo pipefail
-          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
-          if command -v apk >/dev/null 2>&1; then
-            apk_cache="$HOME/.cache/ci-packages/apk"; mkdir -p "$apk_cache"
-            $SUDO apk --cache-dir "$apk_cache" add build-base cmake perl pkgconf dbus-dev linux-headers openssl-dev nodejs npm curl
-            command -v rustup >/dev/null 2>&1 || $SUDO apk --cache-dir "$apk_cache" add rustup
-          else
-            $SUDO apt-get update
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential cmake perl pkg-config libdbus-1-dev libssl-dev curl
-          fi
-          if ! command -v rustup >/dev/null 2>&1; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
-          if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-          rustup default stable
-          if ! command -v pnpm >/dev/null 2>&1; then
-            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
-          fi
-          pnpm config set store-dir "$HOME/.cache/pnpm/store"
-          rustc --version; node --version; pnpm --version
-
-      - name: Start verified sccache backend
-        shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: |
-          lockhash="$(sha256sum Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          export SCCACHE_S3_KEY_PREFIX="backspace-clientrs/rc-matrix/quality-gates/$lockhash/"
-          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
-          bash scripts/ci-sccache-start.sh
-
-      - name: Lockfile and formatting gates
-        run: |
-          cargo metadata --locked --format-version 1 >/dev/null
-          cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 >/dev/null
-          cargo fmt --all -- --check
-          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-
-      - name: Rust test and Clippy gates (workspace)
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash scripts/ci-cargo-sccache-fallback.sh cargo test --workspace --locked
-          bash scripts/ci-cargo-sccache-fallback.sh cargo clippy --workspace --all-targets --locked -- -D warnings
-          sccache --show-stats || true
-
-      - name: Frontend tests and build
-        working-directory: frontend
-        run: pnpm install --frozen-lockfile && pnpm vitest run && pnpm build
-
   linux-x64:
-    name: Linux x64 quality gate + DEB/RPM/AppImage
-    if: ${{ vars.LINUX_X64_RUNNER_LABEL != '' }}
-    # Repli non vide : le job reste sauté par son `if` sans variable de runner,
-    # mais garde un label valide.
-    runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL || 'ubuntu-latest' }}
+    name: Linux x64 quality gates + DEB/RPM/AppImage
+    runs-on: ubuntu-latest
+    # Les runners `ubuntu-latest` mélangent Alpine et Debian : le conteneur
+    # garantit Debian 12 (glibc, apt, WebKitGTK) quel que soit le runner.
+    container:
+      image: node:22-bookworm
     timeout-minutes: 150
     env:
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-x64/
+      APPIMAGE_EXTRACT_AND_RUN: '1'
       SCCACHE_DIR: ${{ runner.temp }}/sccache
     steps:
       - name: Checkout exact commit
@@ -171,7 +89,7 @@ jobs:
           $SUDO apt-get update
           $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$HOME/.cache/ci-packages/apt/archives" install --no-install-recommends -y \
             build-essential curl file pkg-config libssl-dev libdbus-1-dev \
-            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm xdg-utils \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
@@ -282,7 +200,7 @@ jobs:
 
   windows-x64-portable:
     name: Windows x64 portable EXE (xwin)
-    runs-on: ${{ vars.WINDOWS_CROSS_RUNNER_LABEL || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
       TARGET: x86_64-pc-windows-msvc
@@ -398,14 +316,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  windows-arm64-portable:
-    name: Windows ARM64 portable EXE (cross, experimental)
-    runs-on: ${{ vars.WINDOWS_CROSS_RUNNER_LABEL || 'ubuntu-latest' }}
-    continue-on-error: true
+  windows-nsis-x64:
+    name: Windows x64 NSIS per-user installer (cross from Linux)
+    runs-on: ubuntu-latest
+    container:
+      image: node:22-bookworm
     timeout-minutes: 150
     env:
-      TARGET: aarch64-pc-windows-msvc
-      SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/windows-arm64/
+      TARGET: x86_64-pc-windows-msvc
       SCCACHE_DIR: ${{ runner.temp }}/sccache
       XWIN_CACHE_DIR: ~/.cache/cargo-xwin
     steps:
@@ -420,199 +338,7 @@ jobs:
           ssh-strict: true
           ssh-user: gitea
 
-      - name: Cache Cargo and xwin SDK
-        uses: actions/cache@v4.1.0
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cache/cargo-xwin
-            ~/.cargo/bin/cargo-xwin
-          key: windows-arm64-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
-
-      - name: Install Rust, target, LLVM and xwin
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
-          source "$HOME/.cargo/env"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          rustup target add "$TARGET"
-          # Runner Debian en root sans sudo (git-runner2) : sudo seulement si non-root.
-          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
-          if command -v apk >/dev/null 2>&1; then
-            $SUDO apk add --no-cache build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev nodejs npm python3 file
-          else
-            $SUDO apt-get update
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
-          fi
-          bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
-          echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
-          if ! command -v pnpm >/dev/null 2>&1; then
-            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
-          fi
-          pnpm config set store-dir "$HOME/.cache/pnpm/store"
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir frontend build
-
-      - name: Start sccache and install cargo-xwin
-        shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: |
-          set -euo pipefail
-          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          export SCCACHE_S3_KEY_PREFIX="backspace-clientrs/rc-matrix/windows-arm64/$lockhash/"
-          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
-          bash scripts/ci-sccache-start.sh
-          if ! command -v cargo-xwin >/dev/null; then bash scripts/ci-cargo-sccache-fallback.sh cargo install cargo-xwin --locked --jobs 4; fi
-
-      - name: Build and verify ARM64 portable EXE
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash scripts/ci-cargo-sccache-fallback.sh cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked
-          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
-          test -s "$exe"
-          file "$exe" | tee /tmp/backspace-win-arm64-file.txt
-          grep -Eqi 'PE32\+.*(ARM aarch64|ARM64|aarch64)' /tmp/backspace-win-arm64-file.txt
-          mkdir -p dist
-          cp "$exe" "dist/Backspace-${BUILD_ID}-win-arm64.exe"
-          printf 'Construit par xwin; non exécuté sur Windows ARM64 réel.\n' > dist/STATUS-win-arm64.txt
-          sccache --show-stats || true
-
-      - name: Upload experimental Windows ARM64 files
-        if: always()
-        uses: actions/upload-artifact@v5.0.0
-        with:
-          name: distribution-windows-arm64-portable
-          path: dist/*
-          if-no-files-found: ignore
-          retention-days: 14
-
-  linux-arm64:
-    name: Linux ARM64 DEB/RPM/AppImage (optional native runner)
-    if: ${{ vars.LINUX_ARM64_RUNNER_LABEL != '' }}
-    runs-on: ${{ vars.LINUX_ARM64_RUNNER_LABEL || 'ubuntu-latest' }}
-    continue-on-error: true
-    timeout-minutes: 150
-    env:
-      SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-arm64/
-      SCCACHE_DIR: ${{ runner.temp }}/sccache
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
-
-      - name: Cache Cargo and pnpm by ARM64 toolchain and lockfiles
-        uses: actions/cache@v4.1.0
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cache/pnpm/store
-            ~/.npm
-          key: linux-arm64-deps-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
-
-      - name: Require native Debian/Ubuntu ARM64 and install Tauri dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v apt-get >/dev/null || { echo 'Linux ARM64 package job requires Debian/Ubuntu native runner.' >&2; exit 1; }
-          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
-          $SUDO apt-get update
-          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential curl file pkg-config libssl-dev libdbus-1-dev libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm gstreamer1.0-plugins-base gstreamer1.0-plugins-good libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
-          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
-          source "$HOME/.cargo/env"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-          rustup default stable
-          corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate
-          pnpm config set store-dir "$HOME/.cache/pnpm/store"
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir frontend build
-
-      - name: Start ARM64 sccache
-        shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: |
-          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          export SCCACHE_S3_KEY_PREFIX="backspace-clientrs/rc-matrix/linux-arm64/$lockhash/"
-          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
-          bash scripts/ci-sccache-start.sh
-
-      - name: Build Linux ARM64 bundles
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          cd src-tauri
-          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --ci
-          cd ..
-          deb="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -type f -print -quit)"
-          rpm="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -type f -print -quit)"
-          appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
-          test -s "$deb" && test -s "$rpm" && test -s "$appimage"
-          cp "$deb" "dist/Backspace-${BUILD_ID}-linux-arm64.deb"
-          cp "$rpm" "dist/Backspace-${BUILD_ID}-linux-arm64.rpm"
-          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-arm64.AppImage"
-          chmod +x dist/*.AppImage
-          [[ "$(dpkg-deb -f "dist/Backspace-${BUILD_ID}-linux-arm64.deb" Architecture)" == arm64 ]]
-          [[ "$(rpm -qp --qf '%{ARCH}' "dist/Backspace-${BUILD_ID}-linux-arm64.rpm")" == aarch64 ]]
-          file dist/Backspace-${BUILD_ID}-linux-arm64.AppImage | tee dist/architecture-linux-arm64.txt
-          grep -Eqi 'ARM aarch64|aarch64|ARM64' dist/architecture-linux-arm64.txt
-          printf 'Construit sur runner ARM64; runtime non testé.\n' > dist/STATUS-linux-arm64.txt
-          sccache --show-stats || true
-
-      - name: Upload optional Linux ARM64 files
-        if: always()
-        uses: actions/upload-artifact@v5.0.0
-        with:
-          name: distribution-linux-arm64
-          path: dist/*
-          if-no-files-found: ignore
-          retention-days: 14
-
-  windows-nsis-x64:
-    name: Windows x64 NSIS per-user installer
-    if: ${{ vars.WINDOWS_X64_RUNNER_LABEL != '' }}
-    runs-on: ${{ vars.WINDOWS_X64_RUNNER_LABEL || 'ubuntu-latest' }}
-    timeout-minutes: 150
-    env:
-      TARGET: x86_64-pc-windows-msvc
-      SCCACHE_BUCKET: rust-ci-sccache
-      SCCACHE_ENDPOINT: 10.0.45.38:7481
-      SCCACHE_REGION: us-east-1
-      SCCACHE_S3_USE_SSL: 'false'
-      SCCACHE_CACHE_SIZE: 2G
-      SCCACHE_DIR: ${{ runner.temp }}/sccache
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
-
-      - name: Cache Windows Cargo, npm and pnpm
+      - name: Cache Cargo, pnpm, xwin SDK and tools
         id: cache-deps
         uses: actions/cache@v4.1.0
         continue-on-error: true
@@ -621,52 +347,54 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cache/pnpm/store
-            ~/.npm
-          key: windows-native-x64-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+            ~/.cache/cargo-xwin
+            ~/.cargo/bin/cargo-xwin
+          key: windows-nsis-x64-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
 
-      - name: Install toolchains and frontend dependencies
-        shell: pwsh
+      - name: Install NSIS, LLVM, Rust target and pnpm
+        shell: bash
         run: |
+          set -euo pipefail
+          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update
+          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y nsis clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
+          makensis -VERSION
+          if ! command -v rustup >/dev/null 2>&1; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
+          . "$HOME/.cargo/env"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add $env:TARGET
-          corepack enable
-          corepack prepare "pnpm@$env:PNPM_VERSION" --activate
+          rustup target add "$TARGET"
+          bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
+          echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
+          if ! command -v pnpm >/dev/null 2>&1; then
+            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
+          fi
           pnpm config set store-dir "$HOME/.cache/pnpm/store"
           pnpm --dir frontend install --frozen-lockfile
 
-      - name: Require native NSIS compiler
-        shell: pwsh
-        run: |
-          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
-            throw 'Runner Windows x64 requis : installer NSIS makensis accessible dans PATH.'
-          }
-          makensis -VERSION
-
-      - name: Start verified Windows sccache
-        id: sccache
+      - name: Start verified sccache backend
         shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          CACHE_PROBE: 'false'
-          CACHE_NAMESPACE: release
         run: |
           set -euo pipefail
           lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          if [[ "$CACHE_PROBE" == true ]]; then prefix="backspace-clientrs/cache-probe/$CACHE_NAMESPACE/windows-native-x64/$lockhash/"; else prefix="backspace-clientrs/rc-matrix/windows-native-x64/$lockhash/"; fi
-          echo "SCCACHE_S3_KEY_PREFIX=$prefix" >> "$GITHUB_ENV"
-          export SCCACHE_S3_KEY_PREFIX="$prefix"
+          export SCCACHE_S3_KEY_PREFIX="backspace-clientrs/rc-matrix/windows-nsis-x64/$lockhash/"
+          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
           bash scripts/ci-sccache-start.sh
 
+      - name: Install cargo-xwin
+        run: if ! command -v cargo-xwin >/dev/null; then bash scripts/ci-cargo-sccache-fallback.sh cargo install cargo-xwin --locked --jobs 4; fi
+
       - name: Build NSIS setup executable and validate payload architecture
-        id: nsis-build
         shell: bash
         run: |
           set -euo pipefail
           started="$(date +%s)"
           cd src-tauri
-          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --target "$TARGET" --bundles nsis --ci
+          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --ci
           cd ..
           app="src-tauri/target/$TARGET/release/backspace-tauri.exe"
           setup="$(find "src-tauri/target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"
@@ -676,11 +404,9 @@ jobs:
           grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' dist/architecture-win-x64-nsis.txt
           file "$setup" | tee dist/architecture-win-x64-setup.txt
           cp "$setup" "dist/Backspace-${BUILD_ID}-win-x64-setup.exe"
-          printf 'NSIS per-user setup; payload x64 confirmé; installation/exécution sur Windows réel non testée.\n' > dist/STATUS-win-x64-nsis.txt
-          elapsed=$(( $(date +%s) - started ))
-          echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
+          printf 'NSIS per-user setup construit depuis Linux (cargo-xwin); installation/exécution sur Windows réel non testée.\n' > dist/STATUS-win-x64-nsis.txt
           sccache --show-stats || true
-          echo "Windows NSIS x64: ${elapsed}s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Windows NSIS x64 (cross): $(( $(date +%s) - started ))s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Windows x64 NSIS installer
         uses: actions/upload-artifact@v5.0.0
@@ -688,56 +414,4 @@ jobs:
           name: distribution-windows-x64-nsis
           path: dist/*
           if-no-files-found: error
-          retention-days: 14
-
-  windows-nsis-arm64:
-    name: Windows ARM64 NSIS attempt (best effort; support not guaranteed)
-    if: ${{ vars.WINDOWS_ARM64_RUNNER_LABEL != '' }}
-    runs-on: ${{ vars.WINDOWS_ARM64_RUNNER_LABEL || 'ubuntu-latest' }}
-    continue-on-error: true
-    timeout-minutes: 150
-    env:
-      TARGET: aarch64-pc-windows-msvc
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
-
-      - name: Build experimental NSIS ARM64 and upload if produced
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          try {
-            rustup toolchain install stable --profile minimal
-            rustup default stable
-            rustup target add $env:TARGET
-            corepack enable
-            corepack prepare "pnpm@$env:PNPM_VERSION" --activate
-            pnpm --dir frontend install --frozen-lockfile
-            Push-Location src-tauri
-            npx --yes "@tauri-apps/cli@$env:TAURI_CLI_VERSION" build --target $env:TARGET --bundles nsis --ci
-            Pop-Location
-            $setup = Get-ChildItem "src-tauri/target/$env:TARGET/release/bundle/nsis/*.exe" | Select-Object -First 1
-            if (-not $setup) { throw 'Tauri n’a produit aucun setup NSIS ARM64.' }
-            Copy-Item $setup.FullName "dist/Backspace-$env:BUILD_ID-win-arm64-setup.exe"
-            'NSIS ARM64 produit; test machine réelle requis.' | Set-Content 'dist/STATUS-win-arm64-nsis.txt'
-          } catch {
-            "NSIS ARM64 non produit : $($_.Exception.Message)" | Set-Content 'dist/STATUS-win-arm64-nsis.txt'
-            Write-Host 'NSIS ARM64 demeure expérimental et ne bloque pas la RC.'
-          }
-
-      - name: Upload ARM64 NSIS status or installer
-        if: always()
-        uses: actions/upload-artifact@v5.0.0
-        with:
-          name: distribution-windows-arm64-nsis
-          path: dist/*
-          if-no-files-found: ignore
           retention-days: 14
