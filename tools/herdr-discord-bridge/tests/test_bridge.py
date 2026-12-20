@@ -5,7 +5,7 @@ from herdr_discord_bridge.bridge import Bridge, validate_reply
 from herdr_discord_bridge.config import Settings
 from herdr_discord_bridge.options import parse_options
 from herdr_discord_bridge.store import Store
-from herdr_discord_bridge.text import chunks, clean, strip_footer
+from herdr_discord_bridge.text import chunks, clean, strip_footer, to_markdown
 
 TOKEN = "MTIzNDU2Nzg5MDEyMzQ1Njc4OTA.AbCdEf.abcdefghijklmnopqrstuvwxyz1"
 OWNER, CHAN = "111", "222"
@@ -144,6 +144,13 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(self.h.calls, [("keys", "w1:p1", ("3",))])
         self.assertEqual(self.d.responds[-1][0], 7)
 
+    def test_summary_embed_layout(self):
+        self.tick(agent("working")); self.h.text = "⏺ Fini\n  détail"; self.tick(agent("done", 2))
+        e = self.d.posts[0]["embeds"][0]
+        self.assertEqual(e["description"], "Fini\ndétail")
+        self.assertIn("ovis.example", e["url"])
+        self.assertNotIn("fields", e)
+
     def modal_submit(self, uid, mid, text):
         return {"id": "i", "token": "t", "type": 5, "member": {"user": {"id": uid}},
                 "data": {"custom_id": f"r:{mid}", "components": [{"type": 1, "components": [
@@ -189,6 +196,13 @@ class UnitTest(unittest.TestCase):
     def test_chunks_keep_tail(self):
         parts, trunc = chunks("\n".join(f"ligne {i}" for i in range(2000)), 500, 3)
         self.assertTrue(trunc and "ligne 1999" in parts[-1] and len(parts) == 3)
+
+    def test_markdown_rendering(self):
+        raw = "⏺ Résultat\n  - point un\n  - point deux\n\n  │ vitest   │ 31 fichiers │\n  ├────┼────┤\n  │ build    │ exit 0      │"
+        md = to_markdown(clean(raw))
+        self.assertEqual(md, "Résultat\n- point un\n- point deux\n\nvitest | 31 fichiers\nbuild | exit 0")
+        self.assertNotIn("│", md)
+        self.assertEqual(to_markdown("```\ncode"), "```\ncode\n```")
 
     def test_strip_footer(self):
         raw = "Résultat utile\n\n✻ Sautéed for 2m 13s · done 9:44 PM\n\n❯\n\n  ⏵⏵ auto mode on (shift+tab to cycle)"

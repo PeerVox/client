@@ -29,12 +29,38 @@ def redact(value: str, known: tuple[str, ...] = ()) -> str:
     return value
 
 
+_VERT = re.compile(r"[│┃║]")
+_MARK = re.compile(r"^(\s*)[⏺●]\s+")
+
+
+def _unframe(line: str) -> str:
+    """Ligne de tableau/cadre TUI -> cellules séparées par ' | ' (sans bordures ni remplissage)."""
+    if not _VERT.search(line):
+        return line
+    cells = [c.strip() for c in _VERT.split(line) if c.strip()]
+    return line[:len(line) - len(line.lstrip())] + " | ".join(cells)
+
+
+def to_markdown(text: str) -> str:
+    """Texte d'agent nettoyé -> Markdown Discord lisible (marqueurs TUI et indentation retirés)."""
+    lines = text.splitlines()
+    marked = [bool(_MARK.match(l)) for l in lines]
+    lines = [_MARK.sub(r"\1", l) for l in lines]
+    body = [len(l) - len(l.lstrip()) for l, m in zip(lines, marked) if l.strip() and not m]
+    k = min(body, default=0)
+    lines = [l if m or not l.strip() else l[k:] for l, m in zip(lines, marked)]
+    md = "\n".join(l.lstrip() if m else l for l, m in zip(lines, marked)).strip()
+    return md + "\n```" if md.count("```") % 2 else md
+
+
 def clean(text: str, known: tuple[str, ...] = ()) -> str:
     """Retire ANSI, cadres de TUI et lignes vides répétées, puis masque les secrets."""
     lines, blank = [], 0
     for line in redact(_ANSI.sub("", text), known).splitlines():
-        line = line.rstrip()
+        line = _unframe(line.rstrip())
         if _BOX.match(line):
+            if line.strip():  # filet décoratif (─, ═, cadres) : supprimé
+                continue
             blank += 1
             if blank > 1 or not lines:
                 continue

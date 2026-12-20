@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from .options import parse_options
 from .store import Store
-from .text import chunks, clean, fingerprint, strip_footer
+from .text import chunks, clean, fingerprint, strip_footer, to_markdown
 
 log = logging.getLogger("bridge")
 STATUS_FLAGS = 64  # message éphémère
@@ -18,9 +18,12 @@ def agent_label(a: dict) -> str:
     return a.get("name") or a.get("terminal_title_stripped") or f"{a.get('agent')} {a['pane_id']}"
 
 
-def last_response(text: str, max_lines: int = 14, max_chars: int = 1200) -> str:
-    body = "\n".join(text.splitlines()[-max_lines:]).strip()
-    return body[-max_chars:] if len(body) > max_chars else body
+def last_response(text: str, max_lines: int = 30, max_chars: int = 3500) -> str:
+    """Fin de la sortie de l'agent, en Markdown, coupée sur une limite de ligne."""
+    body = to_markdown("\n".join(text.splitlines()[-max_lines:]))
+    if len(body) > max_chars:
+        body = "…\n" + body[-max_chars:].split("\n", 1)[-1]
+    return body
 
 
 def buttons(opts: list[dict]) -> list[dict]:
@@ -127,10 +130,10 @@ class Bridge:
         if p.get("summary_fp") == fp:
             return
         embed = {"title": f"✅ {agent_label(a)[:200]}", "color": 0x2ECC71,
-                 "description": (f"```\n{body.replace('```', 'ʼʼʼ')}\n```" if body else "_(aucune sortie lisible)_"),
-                 "fields": [{"name": "Agent", "value": str(a.get("agent")), "inline": True},
-                            {"name": "Pane", "value": f"`{pid}`", "inline": True},
-                            {"name": "Lien", "value": self._link_md(a), "inline": True}]}
+                 "description": body or "_(aucune sortie lisible)_",
+                 "footer": {"text": f"{a.get('agent')} · {pid}"}}
+        if self.link(a):
+            embed["url"] = self.link(a)
         if p.get("summary_msg") and now - (p.get("summary_at") or 0) < self.s.min_summary_interval:
             await self.discord.edit(p["summary_msg"], embeds=[embed])  # coalescence : pas de nouvelle notification
             mid = p["summary_msg"]
