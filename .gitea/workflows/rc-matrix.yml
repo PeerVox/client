@@ -1,34 +1,27 @@
-name: Backspace RC distribution matrix
+name: Backspace build matrix
 
+# Aucun tag : un build par push sur feat/v1.0.0 (hors documentation) ou par
+# lancement manuel. Les fichiers produits sont téléchargeables comme artefacts
+# du run Gitea ; aucune release n'est créée.
 on:
   push:
-    tags:
-      - 'v1.0.0-rc.*'
+    branches:
+      - feat/v1.0.0
+    paths-ignore:
+      - '**.md'
+      - 'analysis/**'
+      - 'docs/**'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing v1.0.0-rc.N tag to build and publish
-        required: false
-        type: string
-      cache_probe:
-        description: Build matrix and report cache results without publishing
-        required: false
-        default: false
-        type: boolean
-      cache_probe_key:
-        description: Same key for a cold/warm pair of runs
-        required: false
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
-# Pas de `concurrency` au niveau workflow : sous Gitea 1.27, un run dont les
-# jobs ont des `needs` se bloque lui-même (shouldBlockRunByConcurrency compte
-# sa propre tentative). rc.15 : runs 2845 et 2852 figés après `prepare`.
-# La sérialisation par tag est portée par le job `publish` (concurrency de job).
+# Aucun `needs` ni `concurrency` : sous Gitea 1.27.3, tous les jobs dépendants
+# restaient Blocked après leur job amont (runs 2845, 2852, 2853). Chaque job
+# est autonome, comme le workflow mono-job de la rc.14 qui fonctionnait.
 
 env:
+  BUILD_ID: build-${{ github.run_number }}
   SCCACHE_BUCKET: rust-ci-sccache
   SCCACHE_ENDPOINT: 10.0.45.38:7481
   CEPH_ENDPOINT_URL: http://10.0.45.38:7481
@@ -41,81 +34,9 @@ env:
   TAURI_CLI_VERSION: 2.13.1
 
 jobs:
-  prepare:
-    name: Validate tag and reserve one release
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.meta.outputs.tag }}
-      version: ${{ steps.meta.outputs.version }}
-      sha: ${{ steps.meta.outputs.sha }}
-      cache_probe: ${{ steps.meta.outputs.cache_probe }}
-      cache_namespace: ${{ steps.meta.outputs.cache_namespace }}
-    steps:
-      - name: Require deploy key
-        shell: bash
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        run: test -n "$DEPLOY_SSH_KEY" || { echo 'Secret DEPLOY_SSH_KEY absent.' >&2; exit 1; }
-
-      - name: Checkout release ref
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
-
-      - name: Validate tag, probe namespace and release uniqueness
-        id: meta
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_TAG: ${{ github.event.inputs.tag }}
-          CACHE_PROBE: ${{ github.event.inputs.cache_probe }}
-          CACHE_PROBE_KEY: ${{ github.event.inputs.cache_probe_key }}
-          REF_NAME: ${{ github.ref_name }}
-          SERVER_URL: ${{ github.server_url }}
-          REPOSITORY: ${{ github.repository }}
-          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
-        run: |
-          set -euo pipefail
-          probe=false
-          if [[ "$EVENT_NAME" == workflow_dispatch && "$CACHE_PROBE" == true ]]; then
-            [[ "$CACHE_PROBE_KEY" =~ ^[A-Za-z0-9._-]{1,48}$ ]] || { echo 'cache_probe_key invalide.' >&2; exit 1; }
-            tag=cache-probe
-            namespace="probe-$CACHE_PROBE_KEY"
-            probe=true
-            sha="$(git rev-parse HEAD)"
-          else
-            if [[ "$EVENT_NAME" == workflow_dispatch ]]; then tag="$INPUT_TAG"; else tag="$REF_NAME"; fi
-            [[ "$tag" =~ ^v1\.0\.0-rc\.[0-9]+$ ]] || { echo "Tag RC invalide : $tag" >&2; exit 1; }
-            git rev-parse "refs/tags/$tag^{commit}" >/dev/null
-            sha="$(git rev-parse "refs/tags/$tag^{commit}")"
-            namespace=release
-            test -n "$GITEA_TOKEN" || { echo 'Token Gitea absent; pré-release impossible.' >&2; exit 1; }
-            api="${SERVER_URL%/}/api/v1/repos/${REPOSITORY}/releases/tags/$tag"
-            code="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: token $GITEA_TOKEN" "$api")"
-            [[ "$code" == 404 ]] || { echo "Le tag a déjà une release ou l'API est indisponible (HTTP $code); aucun écrasement." >&2; exit 1; }
-          fi
-          version="${tag#v}"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "cache_probe=$probe" >> "$GITHUB_OUTPUT"
-          echo "cache_namespace=$namespace" >> "$GITHUB_OUTPUT"
-          echo "Tag=$tag commit=$sha cache_probe=$probe namespace=$namespace"
-
-  # Quality gates de repli : tant qu'aucun runner Debian/Ubuntu x64 n'est
-  # configuré (LINUX_X64_RUNNER_LABEL), le job linux-x64 est sauté et ses gates
-  # avec lui. Ce job rejoue sur le runner par défaut les gates éprouvées de la
-  # rc.14 (windows-rc.yml) : tests/clippy/fmt du workspace Rust et Vitest.
   quality-gates:
     name: Quality gates (fallback runner, no Linux x64 packaging runner)
     if: ${{ vars.LINUX_X64_RUNNER_LABEL == '' }}
-    needs: prepare
     runs-on: ${{ vars.WINDOWS_CROSS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 120
     env:
@@ -124,7 +45,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
@@ -141,7 +62,7 @@ jobs:
             ~/.cargo/git
             ~/.cache/pnpm/store
             ~/.cache/ci-packages
-          key: quality-gates-${{ runner.os }}-${{ runner.arch }}-stable-${{ needs.prepare.outputs.cache_namespace }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+          key: quality-gates-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
 
       - name: Install native dependencies, Rust, Node and pnpm
         shell: bash
@@ -200,21 +121,18 @@ jobs:
   linux-x64:
     name: Linux x64 quality gate + DEB/RPM/AppImage
     if: ${{ vars.LINUX_X64_RUNNER_LABEL != '' }}
-    needs: prepare
     # Repli non vide : le job reste sauté par son `if` sans variable de runner,
     # mais garde un label valide.
     runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 150
     env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-x64/
       SCCACHE_DIR: ${{ runner.temp }}/sccache
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
@@ -227,7 +145,7 @@ jobs:
         continue-on-error: true
         with:
           path: ~/.cache/ci-packages
-          key: linux-sysdeps-${{ runner.os }}-${{ runner.arch }}-${{ needs.prepare.outputs.cache_namespace }}-debian12-v2
+          key: linux-sysdeps-${{ runner.os }}-${{ runner.arch }}-release-debian12-v2
 
       - name: Cache Cargo and pnpm dependencies
         id: cache-deps
@@ -239,7 +157,7 @@ jobs:
             ~/.cargo/git
             ~/.cache/pnpm/store
             ~/.npm
-          key: linux-x64-deps-${{ runner.os }}-${{ runner.arch }}-stable-${{ needs.prepare.outputs.cache_namespace }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+          key: linux-x64-deps-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
 
       - name: Require Debian or Ubuntu GNU host and install Tauri build dependencies
         shell: bash
@@ -283,16 +201,6 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      - name: Configure exact Tauri release version
-        shell: bash
-        run: |
-          python3 - "$RELEASE_VERSION" <<'PY'
-          import json, pathlib, sys
-          path = pathlib.Path('src-tauri/tauri.conf.json')
-          config = json.loads(path.read_text())
-          config['version'] = sys.argv[1]
-          path.write_text(json.dumps(config, indent=2) + '\n')
-          PY
 
       - name: Select sccache namespace and start verified backend
         id: sccache
@@ -300,8 +208,8 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          CACHE_PROBE: ${{ needs.prepare.outputs.cache_probe }}
-          CACHE_NAMESPACE: ${{ needs.prepare.outputs.cache_namespace }}
+          CACHE_PROBE: 'false'
+          CACHE_NAMESPACE: release
         run: |
           set -euo pipefail
           lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
@@ -350,13 +258,13 @@ jobs:
           rpm="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -type f -print -quit)"
           appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
           test -s "$deb" && test -s "$rpm" && test -s "$appimage"
-          cp "$deb" "dist/Backspace-${RELEASE_TAG}-linux-x64.deb"
-          cp "$rpm" "dist/Backspace-${RELEASE_TAG}-linux-x64.rpm"
-          cp "$appimage" "dist/Backspace-${RELEASE_TAG}-linux-x64.AppImage"
+          cp "$deb" "dist/Backspace-${BUILD_ID}-linux-x64.deb"
+          cp "$rpm" "dist/Backspace-${BUILD_ID}-linux-x64.rpm"
+          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-x64.AppImage"
           chmod +x dist/*.AppImage
-          [[ "$(dpkg-deb -f "dist/Backspace-${RELEASE_TAG}-linux-x64.deb" Architecture)" == amd64 ]]
-          [[ "$(rpm -qp --qf '%{ARCH}' "dist/Backspace-${RELEASE_TAG}-linux-x64.rpm")" == x86_64 ]]
-          file dist/Backspace-${RELEASE_TAG}-linux-x64.AppImage | tee dist/architecture-linux-x64.txt
+          [[ "$(dpkg-deb -f "dist/Backspace-${BUILD_ID}-linux-x64.deb" Architecture)" == amd64 ]]
+          [[ "$(rpm -qp --qf '%{ARCH}' "dist/Backspace-${BUILD_ID}-linux-x64.rpm")" == x86_64 ]]
+          file dist/Backspace-${BUILD_ID}-linux-x64.AppImage | tee dist/architecture-linux-x64.txt
           grep -Eqi 'x86-64|x86_64' dist/architecture-linux-x64.txt
           printf 'Construit sur GNU/Linux x64; non testé en exécution sur une machine Linux cible.\n' > dist/STATUS-linux-x64.txt
           sccache --show-stats || true
@@ -373,12 +281,9 @@ jobs:
 
   windows-x64-portable:
     name: Windows x64 portable EXE (xwin)
-    needs: prepare
     runs-on: ${{ vars.WINDOWS_CROSS_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 150
     env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       TARGET: x86_64-pc-windows-msvc
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/windows-x64/
       SCCACHE_DIR: ${{ runner.temp }}/sccache
@@ -387,7 +292,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
@@ -407,7 +312,7 @@ jobs:
             ~/.npm
             ~/.cache/cargo-xwin
             ~/.cargo/bin/cargo-xwin
-          key: windows-x64-deps-${{ runner.os }}-${{ runner.arch }}-stable-${{ needs.prepare.outputs.cache_namespace }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+          key: windows-x64-deps-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
 
       - name: Install Rust, target and Node
         shell: bash
@@ -439,18 +344,12 @@ jobs:
           bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
           echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
 
-      - name: Install frontend dependencies and set Tauri release version
+      - name: Install and build frontend
         shell: bash
         run: |
           set -euo pipefail
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
-          python3 - "$RELEASE_VERSION" <<'PY'
-          import json, pathlib, sys
-          p = pathlib.Path('src-tauri/tauri.conf.json')
-          c = json.loads(p.read_text()); c['version'] = sys.argv[1]
-          p.write_text(json.dumps(c, indent=2) + '\n')
-          PY
 
       - name: Start verified sccache backend
         id: sccache
@@ -458,8 +357,8 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          CACHE_PROBE: ${{ needs.prepare.outputs.cache_probe }}
-          CACHE_NAMESPACE: ${{ needs.prepare.outputs.cache_namespace }}
+          CACHE_PROBE: 'false'
+          CACHE_NAMESPACE: release
         run: |
           set -euo pipefail
           lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
@@ -484,7 +383,7 @@ jobs:
           file "$exe" | tee /tmp/backspace-win-x64-file.txt
           grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' /tmp/backspace-win-x64-file.txt
           mkdir -p dist
-          cp "$exe" "dist/Backspace-${RELEASE_TAG}-win-x64.exe"
+          cp "$exe" "dist/Backspace-${BUILD_ID}-win-x64.exe"
           printf 'Construit par xwin; non exécuté sur Windows/WebView2 réel.\n' > dist/STATUS-win-x64.txt
           sccache --show-stats || true
           echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
@@ -500,13 +399,10 @@ jobs:
 
   windows-arm64-portable:
     name: Windows ARM64 portable EXE (cross, experimental)
-    needs: prepare
     runs-on: ${{ vars.WINDOWS_CROSS_RUNNER_LABEL || 'ubuntu-latest' }}
     continue-on-error: true
     timeout-minutes: 150
     env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       TARGET: aarch64-pc-windows-msvc
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/windows-arm64/
       SCCACHE_DIR: ${{ runner.temp }}/sccache
@@ -515,7 +411,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
@@ -532,7 +428,7 @@ jobs:
             ~/.cargo/git
             ~/.cache/cargo-xwin
             ~/.cargo/bin/cargo-xwin
-          key: windows-arm64-${{ runner.os }}-${{ runner.arch }}-stable-${{ needs.prepare.outputs.cache_namespace }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
+          key: windows-arm64-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
 
       - name: Install Rust, target, LLVM and xwin
         shell: bash
@@ -551,10 +447,6 @@ jobs:
           pnpm config set store-dir "$HOME/.cache/pnpm/store"
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
-          python3 - "$RELEASE_VERSION" <<'PY'
-          import json, pathlib, sys
-          p=pathlib.Path('src-tauri/tauri.conf.json'); c=json.loads(p.read_text()); c['version']=sys.argv[1]; p.write_text(json.dumps(c,indent=2)+'\n')
-          PY
 
       - name: Start sccache and install cargo-xwin
         shell: bash
@@ -579,7 +471,7 @@ jobs:
           file "$exe" | tee /tmp/backspace-win-arm64-file.txt
           grep -Eqi 'PE32\+.*(ARM aarch64|ARM64|aarch64)' /tmp/backspace-win-arm64-file.txt
           mkdir -p dist
-          cp "$exe" "dist/Backspace-${RELEASE_TAG}-win-arm64.exe"
+          cp "$exe" "dist/Backspace-${BUILD_ID}-win-arm64.exe"
           printf 'Construit par xwin; non exécuté sur Windows ARM64 réel.\n' > dist/STATUS-win-arm64.txt
           sccache --show-stats || true
 
@@ -595,20 +487,17 @@ jobs:
   linux-arm64:
     name: Linux ARM64 DEB/RPM/AppImage (optional native runner)
     if: ${{ vars.LINUX_ARM64_RUNNER_LABEL != '' }}
-    needs: prepare
     runs-on: ${{ vars.LINUX_ARM64_RUNNER_LABEL || 'ubuntu-latest' }}
     continue-on-error: true
     timeout-minutes: 150
     env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-arm64/
       SCCACHE_DIR: ${{ runner.temp }}/sccache
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
@@ -625,7 +514,7 @@ jobs:
             ~/.cargo/git
             ~/.cache/pnpm/store
             ~/.npm
-          key: linux-arm64-deps-${{ runner.os }}-${{ runner.arch }}-stable-${{ needs.prepare.outputs.cache_namespace }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+          key: linux-arm64-deps-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
 
       - name: Require native Debian/Ubuntu ARM64 and install Tauri dependencies
         shell: bash
@@ -643,10 +532,6 @@ jobs:
           pnpm config set store-dir "$HOME/.cache/pnpm/store"
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
-          python3 - "$RELEASE_VERSION" <<'PY'
-          import json, pathlib, sys
-          p=pathlib.Path('src-tauri/tauri.conf.json'); c=json.loads(p.read_text()); c['version']=sys.argv[1]; p.write_text(json.dumps(c,indent=2)+'\n')
-          PY
 
       - name: Start ARM64 sccache
         shell: bash
@@ -671,13 +556,13 @@ jobs:
           rpm="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -type f -print -quit)"
           appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
           test -s "$deb" && test -s "$rpm" && test -s "$appimage"
-          cp "$deb" "dist/Backspace-${RELEASE_TAG}-linux-arm64.deb"
-          cp "$rpm" "dist/Backspace-${RELEASE_TAG}-linux-arm64.rpm"
-          cp "$appimage" "dist/Backspace-${RELEASE_TAG}-linux-arm64.AppImage"
+          cp "$deb" "dist/Backspace-${BUILD_ID}-linux-arm64.deb"
+          cp "$rpm" "dist/Backspace-${BUILD_ID}-linux-arm64.rpm"
+          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-arm64.AppImage"
           chmod +x dist/*.AppImage
-          [[ "$(dpkg-deb -f "dist/Backspace-${RELEASE_TAG}-linux-arm64.deb" Architecture)" == arm64 ]]
-          [[ "$(rpm -qp --qf '%{ARCH}' "dist/Backspace-${RELEASE_TAG}-linux-arm64.rpm")" == aarch64 ]]
-          file dist/Backspace-${RELEASE_TAG}-linux-arm64.AppImage | tee dist/architecture-linux-arm64.txt
+          [[ "$(dpkg-deb -f "dist/Backspace-${BUILD_ID}-linux-arm64.deb" Architecture)" == arm64 ]]
+          [[ "$(rpm -qp --qf '%{ARCH}' "dist/Backspace-${BUILD_ID}-linux-arm64.rpm")" == aarch64 ]]
+          file dist/Backspace-${BUILD_ID}-linux-arm64.AppImage | tee dist/architecture-linux-arm64.txt
           grep -Eqi 'ARM aarch64|aarch64|ARM64' dist/architecture-linux-arm64.txt
           printf 'Construit sur runner ARM64; runtime non testé.\n' > dist/STATUS-linux-arm64.txt
           sccache --show-stats || true
@@ -692,14 +577,11 @@ jobs:
           retention-days: 14
 
   windows-nsis-x64:
-    name: Windows x64 NSIS per-user installer (required to publish)
+    name: Windows x64 NSIS per-user installer
     if: ${{ vars.WINDOWS_X64_RUNNER_LABEL != '' }}
-    needs: prepare
     runs-on: ${{ vars.WINDOWS_X64_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 150
     env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       TARGET: x86_64-pc-windows-msvc
       SCCACHE_BUCKET: rust-ci-sccache
       SCCACHE_ENDPOINT: 10.0.45.38:7481
@@ -711,7 +593,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
@@ -729,9 +611,9 @@ jobs:
             ~/.cargo/git
             ~/.cache/pnpm/store
             ~/.npm
-          key: windows-native-x64-${{ runner.os }}-${{ runner.arch }}-stable-${{ needs.prepare.outputs.cache_namespace }}-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+          key: windows-native-x64-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
 
-      - name: Install toolchains and set release version
+      - name: Install toolchains and frontend dependencies
         shell: pwsh
         run: |
           rustup toolchain install stable --profile minimal
@@ -741,10 +623,6 @@ jobs:
           corepack prepare "pnpm@$env:PNPM_VERSION" --activate
           pnpm config set store-dir "$HOME/.cache/pnpm/store"
           pnpm --dir frontend install --frozen-lockfile
-          $configPath = 'src-tauri/tauri.conf.json'
-          $config = Get-Content $configPath -Raw | ConvertFrom-Json
-          $config.version = $env:RELEASE_VERSION
-          $config | ConvertTo-Json -Depth 100 | Set-Content -Encoding utf8 $configPath
 
       - name: Require native NSIS compiler
         shell: pwsh
@@ -760,8 +638,8 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          CACHE_PROBE: ${{ needs.prepare.outputs.cache_probe }}
-          CACHE_NAMESPACE: ${{ needs.prepare.outputs.cache_namespace }}
+          CACHE_PROBE: 'false'
+          CACHE_NAMESPACE: release
         run: |
           set -euo pipefail
           lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
@@ -786,7 +664,7 @@ jobs:
           file "$app" | tee dist/architecture-win-x64-nsis.txt
           grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' dist/architecture-win-x64-nsis.txt
           file "$setup" | tee dist/architecture-win-x64-setup.txt
-          cp "$setup" "dist/Backspace-${RELEASE_TAG}-win-x64-setup.exe"
+          cp "$setup" "dist/Backspace-${BUILD_ID}-win-x64-setup.exe"
           printf 'NSIS per-user setup; payload x64 confirmé; installation/exécution sur Windows réel non testée.\n' > dist/STATUS-win-x64-nsis.txt
           elapsed=$(( $(date +%s) - started ))
           echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
@@ -804,19 +682,16 @@ jobs:
   windows-nsis-arm64:
     name: Windows ARM64 NSIS attempt (best effort; support not guaranteed)
     if: ${{ vars.WINDOWS_ARM64_RUNNER_LABEL != '' }}
-    needs: prepare
     runs-on: ${{ vars.WINDOWS_ARM64_RUNNER_LABEL || 'ubuntu-latest' }}
     continue-on-error: true
     timeout-minutes: 150
     env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       TARGET: aarch64-pc-windows-msvc
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.prepare.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
           ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
           ssh-known-hosts: |
@@ -835,16 +710,12 @@ jobs:
             corepack enable
             corepack prepare "pnpm@$env:PNPM_VERSION" --activate
             pnpm --dir frontend install --frozen-lockfile
-            $configPath = 'src-tauri/tauri.conf.json'
-            $config = Get-Content $configPath -Raw | ConvertFrom-Json
-            $config.version = $env:RELEASE_VERSION
-            $config | ConvertTo-Json -Depth 100 | Set-Content -Encoding utf8 $configPath
             Push-Location src-tauri
             npx --yes "@tauri-apps/cli@$env:TAURI_CLI_VERSION" build --target $env:TARGET --bundles nsis --ci
             Pop-Location
             $setup = Get-ChildItem "src-tauri/target/$env:TARGET/release/bundle/nsis/*.exe" | Select-Object -First 1
             if (-not $setup) { throw 'Tauri n’a produit aucun setup NSIS ARM64.' }
-            Copy-Item $setup.FullName "dist/Backspace-$env:RELEASE_TAG-win-arm64-setup.exe"
+            Copy-Item $setup.FullName "dist/Backspace-$env:BUILD_ID-win-arm64-setup.exe"
             'NSIS ARM64 produit; test machine réelle requis.' | Set-Content 'dist/STATUS-win-arm64-nsis.txt'
           } catch {
             "NSIS ARM64 non produit : $($_.Exception.Message)" | Set-Content 'dist/STATUS-win-arm64-nsis.txt'
@@ -859,192 +730,3 @@ jobs:
           path: dist/*
           if-no-files-found: ignore
           retention-days: 14
-
-  publish:
-    name: Verify artifacts and publish one Gitea prerelease
-    needs:
-      - prepare
-      - quality-gates
-      - linux-x64
-      - windows-x64-portable
-      - windows-nsis-x64
-      - linux-arm64
-      - windows-arm64-portable
-      - windows-nsis-arm64
-    # Publication minimale : EXE portable x64 + quality gates (linux-x64 ou repli).
-    # linux-x64 et NSIS x64 sont requis seulement s'ils sont configurés : sautés
-    # (runner absent) ils n'empêchent pas la release, en échec ils la bloquent.
-    if: >-
-      ${{ always()
-      && needs.prepare.result == 'success'
-      && needs.prepare.outputs.cache_probe != 'true'
-      && needs['windows-x64-portable'].result == 'success'
-      && (needs['linux-x64'].result == 'success' || needs['quality-gates'].result == 'success')
-      && (needs['linux-x64'].result == 'success' || needs['linux-x64'].result == 'skipped')
-      && (needs['windows-nsis-x64'].result == 'success' || needs['windows-nsis-x64'].result == 'skipped') }}
-    runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL || 'ubuntu-latest' }}
-    concurrency:
-      group: rc-publish-${{ needs.prepare.outputs.tag }}
-      cancel-in-progress: false
-    env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-      COMPILED_SHA: ${{ needs.prepare.outputs.sha }}
-      SERVER_URL: ${{ github.server_url }}
-      REPOSITORY: ${{ github.repository }}
-      LINUX_X64_RESULT: ${{ needs['linux-x64'].result }}
-      NSIS_X64_RESULT: ${{ needs['windows-nsis-x64'].result }}
-    steps:
-      - name: Checkout helpers for release notes
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
-
-      - name: Download all platform build outputs
-        uses: actions/download-artifact@v5.0.0
-        with:
-          pattern: distribution-*
-          path: incoming
-          merge-multiple: true
-
-      - name: Install artifact inspection tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
-          if command -v apt-get >/dev/null; then
-            $SUDO apt-get update
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y file dpkg-dev rpm jq
-          elif command -v apk >/dev/null; then
-            $SUDO apk add --no-cache file dpkg rpm jq coreutils
-          fi
-
-      - name: Verify names, architectures and SHA-256
-        id: assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release-assets
-          find incoming -maxdepth 1 -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.dmg' \) -exec cp {} release-assets/ \;
-          shopt -s nullglob
-          files=(release-assets/*)
-          require() { [[ -s "release-assets/Backspace-${RELEASE_TAG}-$1" ]] || { echo "Artefact requis absent : $1" >&2; exit 1; }; }
-          require win-x64.exe
-          if [[ "$LINUX_X64_RESULT" == success ]]; then require linux-x64.deb; require linux-x64.rpm; require linux-x64.AppImage; fi
-          if [[ "$NSIS_X64_RESULT" == success ]]; then require win-x64-setup.exe; fi
-          for file_path in "${files[@]}"; do
-            name="$(basename "$file_path")"
-            case "$name" in
-              *-linux-x64.deb) [[ "$(dpkg-deb -f "$file_path" Architecture)" == amd64 ]] ;;
-              *-linux-arm64.deb) [[ "$(dpkg-deb -f "$file_path" Architecture)" == arm64 ]] ;;
-              *-linux-x64.rpm) [[ "$(rpm -qp --qf '%{ARCH}' "$file_path")" == x86_64 ]] ;;
-              *-linux-arm64.rpm) [[ "$(rpm -qp --qf '%{ARCH}' "$file_path")" == aarch64 ]] ;;
-              *-linux-x64.AppImage) file "$file_path" | grep -Eqi 'x86-64|x86_64' ;;
-              *-linux-arm64.AppImage) file "$file_path" | grep -Eqi 'ARM aarch64|aarch64|ARM64' ;;
-              *-win-x64.exe) file "$file_path" | grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' ;;
-              *-win-arm64.exe) file "$file_path" | grep -Eqi 'PE32\+.*(ARM aarch64|ARM64|aarch64)' ;;
-              *-win-x64-setup.exe) test -s "$file_path"; echo 'NSIS wrapper present; application payload architecture was checked in the native build job.' ;;
-              *-win-arm64-setup.exe) echo 'Windows ARM64 NSIS is best effort; payload status is included in build logs.' ;;
-              *) echo "Nom d'artefact inattendu: $name" >&2; exit 1 ;;
-            esac
-            file "$file_path"
-          done
-          (cd release-assets && sha256sum * > SHA256SUMS)
-          echo "count=${#files[@]}" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare updater metadata if signing keys exist
-        id: updater
-        shell: bash
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAURI_UPDATER_PUBLIC_KEY" ]]; then
-            echo 'Updater metadata désactivée : clé privée ou clé publique absente.' | tee -a "$GITHUB_STEP_SUMMARY"
-            echo 'enabled=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          nsis="release-assets/Backspace-${RELEASE_TAG}-win-x64-setup.exe"
-          appimage="release-assets/Backspace-${RELEASE_TAG}-linux-x64.AppImage"
-          if [[ ! -s "$nsis" || ! -s "$appimage" ]]; then
-            echo 'Updater metadata désactivée : binaire NSIS ou AppImage absent.' | tee -a "$GITHUB_STEP_SUMMARY"
-            echo 'enabled=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          sign_target() {
-            local path="$1"
-            npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign "$path" --app-version "$RELEASE_VERSION" > "$path.sig"
-          }
-          if ! sign_target "$nsis" || ! sign_target "$appimage"; then
-            rm -f "$nsis.sig" "$appimage.sig" release-assets/latest.json
-            echo 'Updater metadata désactivée : signature impossible; le packaging continue sans updater.' | tee -a "$GITHUB_STEP_SUMMARY"
-            echo 'enabled=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if ! jq -n --arg version "$RELEASE_VERSION" --arg notes "Backspace $RELEASE_TAG" \
-            --arg base "${SERVER_URL%/}/${REPOSITORY}/releases/download/${RELEASE_TAG}" \
-            --arg win_sig "$(cat "$nsis.sig")" --arg win_url "$base/$(basename "$nsis")" \
-            --arg linux_sig "$(cat "$appimage.sig")" --arg linux_url "$base/$(basename "$appimage")" \
-            '{version:$version,notes:$notes,platforms:{"windows-x86_64":{signature:$win_sig,url:$win_url},"linux-x86_64":{signature:$linux_sig,url:$linux_url}}}' \
-            > release-assets/latest.json; then
-            rm -f "$nsis.sig" "$appimage.sig" release-assets/latest.json
-            echo 'Updater metadata désactivée : latest.json non généré.' | tee -a "$GITHUB_STEP_SUMMARY"
-            echo 'enabled=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          rm -f release-assets/SHA256SUMS
-          (cd release-assets && sha256sum * > SHA256SUMS)
-          echo 'latest.json et signatures préparés. Le client ne consomme pas encore ce flux updater.' | tee -a "$GITHUB_STEP_SUMMARY"
-          echo 'enabled=true' >> "$GITHUB_OUTPUT"
-
-      - name: Confirm one release and publish all direct assets
-        shell: bash
-        env:
-          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
-        run: |
-          set -euo pipefail
-          test -n "$GITEA_TOKEN" || { echo 'GITEA_TOKEN absent.' >&2; exit 1; }
-          owner="${REPOSITORY%%/*}"; repo="${REPOSITORY#*/}"
-          api="${SERVER_URL%/}/api/v1/repos/$owner/$repo/releases"
-          auth="Authorization: token $GITEA_TOKEN"
-          code="$(curl -sS -o /dev/null -w '%{http_code}' -H "$auth" "$api/tags/$RELEASE_TAG")"
-          [[ "$code" == 404 ]] || { echo "Release déjà existant ou API indisponible (HTTP $code); aucun écrasement." >&2; exit 1; }
-          previous="$(git tag --list 'v1.0.0-rc.*' --sort=-version:refname | grep -Fxv "$RELEASE_TAG" | head -n1 || true)"
-          if [[ -n "$previous" ]]; then changelog="$(git log --no-merges --format='- %s' "$previous..$RELEASE_TAG")"; else changelog="$(git log --no-merges -30 --format='- %s' "$RELEASE_TAG")"; fi
-          body_file="$(mktemp)"
-          trap 'rm -f "$body_file"' EXIT
-          {
-            printf 'Pré-release Backspace %s\n\nCommit compilé : `%s`\n\n' "$RELEASE_TAG" "$COMPILED_SHA"
-            printf '### Changelog\n%s\n\n### État de validation\nLes paquets sont construits mais non déclarés fonctionnels : aucun test runtime réel sur chaque OS/architecture n''a été exécuté.\n\n' "$changelog"
-            printf '### Plateformes suspendues/absentes\n- macOS : distribution suspendue dans cette étape.\n'
-            [[ "$NSIS_X64_RESULT" == success ]] || printf '%s\n' '- Windows x64 NSIS : absent (aucun runner Windows natif configuré).'
-            [[ "$LINUX_X64_RESULT" == success ]] || printf '%s\n' '- Linux x64 DEB/RPM/AppImage : absents (aucun runner Debian/Ubuntu x64 configuré).'
-            printf -- '- Windows ARM64 NSIS : tentative facultative; prise en charge non garantie.\n- Linux ARM64 : publié seulement si le runner natif configuré a réussi.\n\n'
-            printf '### Installation Windows\n'
-            if [[ "$NSIS_X64_RESULT" == success ]]; then printf '%s\n' '- Le setup NSIS x64 est configuré en installation par utilisateur, menu Démarrer et bootstrapper WebView2.'; fi
-            printf '%s\n' '- L’EXE portable x64 est distribué directement, sans ZIP.' '- La conservation des paramètres après désinstallation et l’installation/mise à jour restent à vérifier sur Windows réel.' ''
-            printf '### Assets\n'
-            for asset in release-assets/*; do printf -- '- `%s`\n' "$(basename "$asset")"; done | sort
-            printf '\n'
-          } > "$body_file"
-          payload="$(jq -n --arg tag "$RELEASE_TAG" --arg sha "$COMPILED_SHA" --rawfile body "$body_file" '{tag_name:$tag,target_commitish:$sha,name:$tag,body:$body,draft:false,prerelease:true}')"
-          create_code="$(curl -sS -o /tmp/rc-release-created.json -w '%{http_code}' -X POST -H "$auth" -H 'Content-Type: application/json' --data "$payload" "$api")"
-          [[ "$create_code" == 201 ]] || { echo "Création release échouée HTTP $create_code." >&2; exit 1; }
-          release_id="$(jq -r '.id // empty' /tmp/rc-release-created.json)"
-          test -n "$release_id"
-          for path in release-assets/*; do
-            name="$(basename "$path")"
-            [[ "$name" == STATUS-* || "$name" == architecture-* ]] && continue
-            upload_code="$(curl -sS -o /tmp/rc-upload.json -w '%{http_code}' -X POST -H "$auth" -H 'Content-Type: application/octet-stream' --data-binary "@$path" "$api/$release_id/assets?name=$name")"
-            [[ "$upload_code" == 201 ]] || { echo "Upload échoué: $name HTTP $upload_code." >&2; exit 1; }
-          done
-          echo "Pré-release $RELEASE_TAG publiée pour commit $COMPILED_SHA; ${{ steps.assets.outputs.count }} paquets." 
-
