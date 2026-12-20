@@ -514,12 +514,29 @@ pub async fn presence_update(
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn send_notification(app: AppHandle, title: String, body: String) -> Result<(), String> {
+pub fn send_notification(
+    app: AppHandle,
+    title: String,
+    body: String,
+    channel_id: Option<String>,
+    space_id: Option<String>,
+) -> Result<(), String> {
     validate_notification_text(&title, &body)?;
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
+    if let Some(channel_id) = &channel_id {
+        validate_snowflake(channel_id, "de canal")?;
+    }
+    if let Some(space_id) = &space_id {
+        validate_snowflake(space_id, "d'espace")?;
+    }
+
+    let mut notification = app.notification().builder().title(title).body(body);
+    if let Some(channel_id) = channel_id {
+        notification = notification.extra("channelId", channel_id);
+    }
+    if let Some(space_id) = space_id {
+        notification = notification.extra("spaceId", space_id);
+    }
+    notification
         .show()
         .map_err(|_| "Notification native indisponible".to_owned())
 }

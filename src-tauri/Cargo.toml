@@ -36,7 +36,7 @@ bs-protocol = { path = "../crates/protocol", package = "backspace-protocol" }
 bs-transport = { path = "../crates/transport", package = "backspace-transport" }
 bs-core = { path = "../crates/core", package = "backspace-core" }
 bs-secrets = { path = "../crates/secrets", package = "backspace-secrets" }
-tauri-plugin-notification = "=2.3.3"
+tauri-plugin-notification = "=2.6.0"
 tauri-plugin-opener = "=2.5.3"
 
 # Workspace Cargo indépendant : le shell Tauri reste optionnel et n'alourdit

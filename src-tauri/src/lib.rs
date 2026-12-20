@@ -11,7 +11,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri_plugin_notification::NotificationExt;
 
 const INSTANCE_FILE: &str = "instance_url";
 
@@ -122,6 +123,33 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            let click_app = app.handle().clone();
+            app.notification()
+                .on_action(move |action| {
+                    if action.action_id() != "tap" {
+                        return;
+                    }
+                    let Some(notification) = action.notification() else {
+                        return;
+                    };
+                    let mut payload = serde_json::Map::new();
+                    for key in ["channelId", "spaceId"] {
+                        if let Some(serde_json::Value::String(value)) =
+                            notification.extra().get(key)
+                        {
+                            payload
+                                .insert(key.to_owned(), serde_json::Value::String(value.clone()));
+                        }
+                    }
+                    if payload.contains_key("channelId") {
+                        let _ = click_app.emit(
+                            "backspace://notification-click",
+                            serde_json::Value::Object(payload),
+                        );
+                    }
+                })
+                .map_err(std::io::Error::other)?;
+
             let config_dir = app.path().app_config_dir()?;
             fs::create_dir_all(&config_dir)?;
             let state = Arc::new(crate::state::BackendState::new(
