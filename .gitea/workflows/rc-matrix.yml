@@ -23,9 +23,10 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: rc-distribution-${{ github.event.inputs.cache_probe_key || github.event.inputs.tag || github.ref_name || 'dispatch' }}
-  cancel-in-progress: false
+# Pas de `concurrency` au niveau workflow : sous Gitea 1.27, un run dont les
+# jobs ont des `needs` se bloque lui-même (shouldBlockRunByConcurrency compte
+# sa propre tentative). rc.15 : runs 2845 et 2852 figés après `prepare`.
+# La sérialisation par tag est portée par le job `publish` (concurrency de job).
 
 env:
   SCCACHE_BUCKET: rust-ci-sccache
@@ -200,8 +201,8 @@ jobs:
     name: Linux x64 quality gate + DEB/RPM/AppImage
     if: ${{ vars.LINUX_X64_RUNNER_LABEL != '' }}
     needs: prepare
-    # Repli non vide : un runs-on vide est soupçonné d'avoir figé le run rc.15
-    # (run 2845, tous les jobs dépendants bloqués) même quand le `if` saute le job.
+    # Repli non vide : le job reste sauté par son `if` sans variable de runner,
+    # mais garde un label valide.
     runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL || 'ubuntu-latest' }}
     timeout-minutes: 150
     env:
@@ -882,6 +883,9 @@ jobs:
       && (needs['linux-x64'].result == 'success' || needs['linux-x64'].result == 'skipped')
       && (needs['windows-nsis-x64'].result == 'success' || needs['windows-nsis-x64'].result == 'skipped') }}
     runs-on: ${{ vars.LINUX_X64_RUNNER_LABEL || 'ubuntu-latest' }}
+    concurrency:
+      group: rc-publish-${{ needs.prepare.outputs.tag }}
+      cancel-in-progress: false
     env:
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
