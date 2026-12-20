@@ -18,14 +18,14 @@ import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore 
 import { homeIdentityOf } from '../utils/identity';
 import { refreshStreamHostLimits, useStreamHostLimits } from '../utils/streamHostLimits';
 import { wsSend } from './useWebSocket';
-import { useVoiceStore, type VoiceConnectionQuality } from '../stores/voiceStore';
+import { selectIsLocalScreenSharePaused, useVoiceStore, type VoiceConnectionQuality } from '../stores/voiceStore';
 import { myRowForOrigin } from '../stores/authStore';
 import { useUIStore } from '../stores/uiStore';
 import i18n from '../i18n';
 import { describeError } from '../i18n/errors';
 import type { User } from '@backspace/shared';
 import { broadcastVoiceStatus, clearSpaceVoiceForDmCall } from '../utils/voice';
-import { consumeIntentionalCameraOff, markIntentionalCameraOff } from '../utils/voiceActions';
+import { CAMERA_TRACK_NAME, queueCameraUpdate, stopCamera } from '../utils/voiceActions';
 import { dmCallChannelId, dmCallOrigin, dmCallRoomKey, voiceSessionOrigin } from '../utils/dmCall';
 import { AudioManager } from '../audio/AudioManager';
 import { SpeakingDetector } from '../audio/SpeakingDetector';
@@ -41,6 +41,8 @@ import {
   settleScreenShareAfterReconnect,
   resolveNativeOverdrive,
   syncScreenShareAudio,
+  setScreenSharePaused,
+  stopScreenShare,
 } from '../utils/screenShare';
 import { encodeStreamWatch, parseShareSignal, parseStreamWatch, streamWatchFor, streamWatchKey } from '../utils/streamWatchProtocol';
 import { StreamRepublishTracker } from '../utils/streamRepublish';
@@ -90,6 +92,26 @@ export function getActiveRoom(): Room | null {
   return _activeRoom;
 }
 
+export function handleScreenSharePauseAction(paused: boolean): Promise<void> {
+  const room = getActiveRoom();
+  if (!room) return Promise.resolve();
+  const capture = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
+  if (!capture && !paused) return Promise.resolve();
+  // Finish any pending codec swap or audio publication before muting the share.
+  _activeTrackUpdate = _activeTrackUpdate.then(async () => {
+    if (room !== getActiveRoom() || room.state === ConnectionState.Disconnected) return;
+    const currentCapture = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
+    if (capture && capture !== currentCapture) return;
+    await setScreenSharePaused(room, paused);
+  }).catch((err: unknown) => {
+    console.error('[ScreenShare] Failed to change pause state:', err);
+    if (paused && room === getActiveRoom() && useVoiceStore.getState().afkPreviousAudio) {
+      return stopScreenShare(room);
+    }
+  });
+  return _activeTrackUpdate;
+}
+
 export interface ParticipantInfo {
   identity: string;
   userId: string;
@@ -98,7 +120,9 @@ export interface ParticipantInfo {
   isMuted: boolean;
   isDeafened: boolean;
   isCameraOn: boolean;
+  isCameraPaused?: boolean;
   isScreenSharing: boolean;
+  isScreenSharePaused?: boolean;
   isLocal: boolean;
   audioTrack: MediaStreamTrack | null;
   videoTrack: MediaStreamTrack | null;
@@ -349,6 +373,7 @@ export function useLiveKit() {
   const isDeafened = useVoiceStore((s) => s.isDeafened);
   const isCameraOn = useVoiceStore((s) => s.isCameraOn);
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
+  const isScreenSharePaused = useVoiceStore(selectIsLocalScreenSharePaused);
   const screenShareConfig = useVoiceStore((s) => s.screenShareConfig);
   // The host's limits shape the effective config, so a document that arrives
   // after the share started must reach the running encoder too.
@@ -414,12 +439,20 @@ export function useLiveKit() {
       let lkVideoTrack: Track | null = null;
       let lkScreenTrack: Track | null = null;
       let hasScreenSharePublication = false;
+      let isScreenSharePaused = false;
       let hasCameraPublication = false;
+      let isCameraPaused = false;
       p.trackPublications.forEach((pub) => {
         // Detect screen share publication even if unsubscribed
-        if (pub.source === Track.Source.ScreenShare) hasScreenSharePublication = true;
+        if (pub.source === Track.Source.ScreenShare) {
+          hasScreenSharePublication = true;
+          isScreenSharePaused = pub.isMuted;
+        }
         // Detect camera publication even if unsubscribed (for unwatched cameras)
-        if (pub.source === Track.Source.Camera) hasCameraPublication = true;
+        if (pub.source === Track.Source.Camera) {
+          hasCameraPublication = true;
+          isCameraPaused = pub.isMuted && pub.trackName === CAMERA_TRACK_NAME;
+        }
 
         const track = pub.track;
         if (!track) return;
@@ -463,7 +496,8 @@ export function useLiveKit() {
         cachedUser,
         isMuted: isPartMuted,
         isDeafened: isPartDeafened,
-        isCameraOn: hasCameraPublication && p.isCameraEnabled, // True even when unsubscribed
+        isCameraOn: hasCameraPublication && (p.isCameraEnabled || isCameraPaused),
+        isCameraPaused,
         // The share, not its current publication: a republish's gap between
         // two publications is not a share ending and starting again (no tile
         // loss, no stream_ended/started cue, no watcher reset). A remote share
@@ -472,6 +506,7 @@ export function useLiveKit() {
         isScreenSharing: isLocal
           ? localShareLive
           : hasScreenSharePublication || (republish?.isBridging(p.identity) ?? false),
+        isScreenSharePaused,
         isLocal,
         audioTrack,
         videoTrack,
@@ -707,22 +742,27 @@ export function useLiveKit() {
       .find(p => p.source === Track.Source.Camera);
     if (!camPub?.track) return;
 
-    const currentDeviceId = camPub.track.mediaStreamTrack?.getSettings().deviceId;
     const target = cameraDeviceId;
+    const myGen = ++switchCameraGenRef.current;
 
     if (target === null) return;            // "Auto" never force-switches a live publication
-    if (currentDeviceId === target) return; // already on target
-
-    const myGen = ++switchCameraGenRef.current;
 
     // Race semantics: if the effect re-fires while this IIFE is in flight
     // (rapid dropdown changes), the newer firing will increment the gen.
     // This IIFE's catch then no-ops its store rollback — the newer attempt
     // owns the canonical store state.
     (async () => {
-      const prev = currentDeviceId ?? null;
+      let prev: string | null = null;
       try {
-        await r.switchActiveDevice('videoinput', target);
+        await queueCameraUpdate(r, async () => {
+          if (roomRef.current !== r || myGen !== switchCameraGenRef.current
+            || r.localParticipant.getTrackPublication(Track.Source.Camera) !== camPub) return;
+          prev = camPub.track?.mediaStreamTrack.getSettings().deviceId ?? null;
+          // A muted track reports its last capture device, even after LiveKit
+          // has queued a different device for the next unmute.
+          if (!camPub.isMuted && prev === target) return;
+          await r.switchActiveDevice('videoinput', target);
+        });
       } catch (err) {
         console.error('[LiveKit] Camera hot-swap failed:', err);
         // A newer device-switch attempt has superseded ours. Don't write stale
@@ -736,17 +776,8 @@ export function useLiveKit() {
           useVoiceStore.getState().setCameraDeviceId(prev);
         } else if (stillLive) {
           useVoiceStore.getState().setCameraDeviceId(null);
-        } else {
-          // Track is dead — disable the camera entirely. Mark the flag now to
-          // suppress the already-queued `ended` event on the dead track.
-          markIntentionalCameraOff();
-          // Re-mark immediately before the disable: LiveKit may synthesize a
-          // second `ended` event during teardown, and the flag is consumed once.
-          // markIntentionalCameraOff is idempotent.
-          markIntentionalCameraOff();
-          await r.localParticipant.setCameraEnabled(false).catch(() => {});
-          useVoiceStore.setState({ isCameraOn: false });
-          broadcastVoiceStatus();
+        } else if (r.localParticipant.getTrackPublication(Track.Source.Camera) === camPub) {
+          await stopCamera(r).catch(() => {});
         }
         useUIStore.getState().addToast('Could not switch camera', 'warning');
       }
@@ -923,6 +954,7 @@ export function useLiveKit() {
         }
         guardedUpdate();
       });
+      const cameraEndHandlers = new WeakMap<LocalTrackPublication, () => void>();
       newRoom.on(RoomEvent.LocalTrackPublished, (publication: LocalTrackPublication) => {
         if (publication.source === Track.Source.ScreenShare) {
           const { userId } = parseIdentity(newRoom.localParticipant.identity);
@@ -931,48 +963,40 @@ export function useLiveKit() {
             scheduleScreenShareOverdrive(newRoom);
           });
         }
-        if (publication.source === Track.Source.Camera) {
-          const mst = publication.track?.mediaStreamTrack;
-          if (mst) {
-            // Replace any prior listener — on a re-publish the underlying track is new.
-            mst.onended = async () => {
-              // User-initiated camera-off → skip the probe + toast entirely.
-              if (consumeIntentionalCameraOff()) return;
-              // Room is tearing down or has been replaced → skip.
-              if (roomRef.current !== newRoom) return;
+        if (publication.source === Track.Source.Camera && publication.videoTrack) {
+          const track = publication.videoTrack;
+          const watchCameraEnd = () => {
+            const mediaTrack = track.mediaStreamTrack;
+            mediaTrack.onended = async () => {
+              const isCurrentCamera = () => isCurrent()
+                && newRoom.localParticipant.getTrackPublication(Track.Source.Camera) === publication
+                && track.mediaStreamTrack === mediaTrack;
+              if (!isCurrentCamera() || publication.isMuted) return;
 
-              // Re-probe getUserMedia to distinguish hardware unplug from
-              // OS-level permission revoke. Keep the probe short and tolerant.
               const deviceId = useVoiceStore.getState().cameraDeviceId;
               let copy = 'Camera unavailable';
               try {
                 const probe = await navigator.mediaDevices.getUserMedia({
                   video: deviceId ? { deviceId: { exact: deviceId } } : true,
                 });
-                probe.getTracks().forEach(t => t.stop());
-                // Probe succeeded — reason is unknown; keep generic copy.
-              } catch (err: any) {
-                if (err?.name === 'NotAllowedError') copy = 'Camera permission was revoked';
-                else if (err?.name === 'NotFoundError') copy = 'Camera disconnected';
-                // Any other error → keep generic copy.
+                probe.getTracks().forEach((probeTrack) => probeTrack.stop());
+              } catch (err) {
+                if (err instanceof Error && err.name === 'NotAllowedError') copy = 'Camera permission was revoked';
+                else if (err instanceof Error && err.name === 'NotFoundError') copy = 'Camera disconnected';
               }
 
-              // The probe is async and may have taken time (especially if the
-              // browser surfaced a permission prompt). If the user disconnected
-              // while the probe was in flight, `roomRef.current` is no longer
-              // `newRoom` — silently no-op so we don't mutate state or surface
-              // a toast for a session the user has already left.
-              if (roomRef.current !== newRoom) return;
-
-              // Tear down camera state via the unified path. Mark intentional so
-              // the disable's own track-end doesn't recurse into this handler.
-              markIntentionalCameraOff();
-              await roomRef.current.localParticipant.setCameraEnabled(false).catch(() => {});
-              useVoiceStore.setState({ isCameraOn: false });
-              broadcastVoiceStatus();
-              useUIStore.getState().addToast(copy, 'warning');
+              if (!isCurrentCamera()) return;
+              await stopCamera(newRoom).catch(() => {});
+              if (isCurrent()) useUIStore.getState().addToast(copy, 'warning');
             };
-          }
+            guardedUpdate();
+          };
+          track.on(TrackEvent.Restarted, watchCameraEnd);
+          cameraEndHandlers.set(publication, () => {
+            track.off(TrackEvent.Restarted, watchCameraEnd);
+            track.mediaStreamTrack.onended = null;
+          });
+          watchCameraEnd();
         }
         // NOTE: Microphone track-loss is handled at the AudioManager layer via
         // `onInputTrackEnded`, NOT here. The published mic track is a clone of
@@ -982,6 +1006,14 @@ export function useLiveKit() {
         guardedUpdate();
       });
       newRoom.on(RoomEvent.LocalTrackUnpublished, (publication: LocalTrackPublication) => {
+        if (publication.source === Track.Source.Camera) {
+          cameraEndHandlers.get(publication)?.();
+          cameraEndHandlers.delete(publication);
+          if (isCurrent() && newRoom.state === ConnectionState.Connected && useVoiceStore.getState().isCameraOn) {
+            useVoiceStore.setState({ isCameraOn: false });
+            broadcastVoiceStatus();
+          }
+        }
         if (publication.source === Track.Source.ScreenShare) {
           // screenShare decides whether the share is over: a stop (ours, the
           // OS stop bar, the source ending) or a republish of the same share
@@ -1091,6 +1123,10 @@ export function useLiveKit() {
             useVoiceStore.getState().retainWatchers(new Set(newRoom.remoteParticipants.keys()));
             if (fullReconnect) {
               fullReconnect = false;
+              if (useVoiceStore.getState().isCameraOn && !newRoom.localParticipant.getTrackPublication(Track.Source.Camera)) {
+                useVoiceStore.setState({ isCameraOn: false });
+                broadcastVoiceStatus();
+              }
               // The shares this viewer was watching come back as they are
               // published again (the rest through TrackPublished).
               for (const identity of resume.selfReconnected()) resumeIfPublished(newRoom, resume, identity);
@@ -1244,7 +1280,9 @@ export function useLiveKit() {
     let superseded = false;
     const updateActiveTracks = async () => {
       if (superseded) return;
-      if (isScreenSharing) {
+      // Wait until resume before changing settings that can publish new tracks.
+      if (isScreenSharing && !useVoiceStore.getState().afkPreviousAudio &&
+          !room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.isMuted) {
         // System Audio first: a toggle change publishes or withdraws only the
         // audio track, never the video.
         await syncScreenShareAudio(room);
@@ -1279,7 +1317,7 @@ export function useLiveKit() {
     };
     _activeTrackUpdate = _activeTrackUpdate.then(updateActiveTracks).catch(() => {});
     return () => { superseded = true; };
-  }, [room, screenShareConfig, streamHostLimits, isScreenSharing, isCameraOn]);
+  }, [room, screenShareConfig, streamHostLimits, isScreenSharing, isScreenSharePaused, isCameraOn]);
 
   useEffect(() => {
     return () => {

@@ -4,12 +4,14 @@
     "close": "Fechar chat"
   },
   "badges": {
+    "afk": "AFK",
     "mutedNoPermission": "Silenciado (sem permissão para falar)",
     "spaceMuted": "Silenciado no espaço",
     "mutedSpaceDeafened": "Silenciado (ensurdecido no espaço)",
     "spaceDeafened": "Ensurdecido no espaço",
     "locallyMuted": "Silenciado localmente",
     "live": "AO VIVO",
+    "paused": "Em pausa",
     "you": "(você)"
   },
   "moderation": {
@@ -163,7 +165,8 @@
     "watch": "Assistir à transmissão",
     "watchShort": "Assistir",
     "mute": "Silenciar transmissão",
-    "isStreaming": "{{name}} está transmitindo"
+    "isStreaming": "{{name}} está transmitindo",
+    "paused": "Compartilhamento de tela pausado"
   },
   "streamDiagnostics": {
     "publisherNetwork": "A rede de quem transmite está instável",
@@ -179,6 +182,10 @@
   },
   "channelDuration": "Canal ativo há {{duration}}",
   "controls": {
+    "goAfk": "Ativar modo AFK",
+    "leaveAfk": "Sair do modo AFK",
+    "cameraAfkDisabled": "Saia do AFK para iniciar sua câmera",
+    "screenAfkDisabled": "Saia do AFK para iniciar o compartilhamento de tela",
     "spaceMutedSelfMuted": "Silenciado no espaço (você também se silenciou)",
     "unmuteShortcut": "Reativar microfone (M)",
     "muteShortcut": "Silenciar (M)",
@@ -191,6 +198,8 @@
     "cameraOff": "Desligar câmera",
     "cameraOn": "Ligar câmera",
     "stopSharing": "Parar de compartilhar",
+    "pauseSharing": "Pausar compartilhamento",
+    "resumeSharing": "Retomar compartilhamento",
     "shareScreen": "Compartilhar tela",
     "shareOptions": "Opções de compartilhamento de tela",
     "toggleChat": "Alternar chat",
@@ -214,6 +223,11 @@
     "retry": "Tentar novamente"
   },
   "camera": {
+    "options": "Opções da câmera",
+    "pause": "Pausar câmera",
+    "resume": "Retomar câmera",
+    "paused": "Câmera pausada",
+    "pauseChangeFailed": "Não foi possível alterar o estado de pausa da câmera.",
     "auto": "Automático",
     "autoSystemDefault": "Automático (padrão do sistema)",
     "selected": "Câmera selecionada",

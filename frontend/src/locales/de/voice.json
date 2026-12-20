@@ -4,12 +4,14 @@
     "close": "Chat schließen"
   },
   "badges": {
+    "afk": "AFK",
     "mutedNoPermission": "Stummgeschaltet (keine Sprechberechtigung)",
     "spaceMuted": "Im Space stummgeschaltet",
     "mutedSpaceDeafened": "Stummgeschaltet (Ton im Space ausgeschaltet)",
     "spaceDeafened": "Ton im Space ausgeschaltet",
     "locallyMuted": "Lokal stummgeschaltet",
     "live": "LIVE",
+    "paused": "Pausiert",
     "you": "(du)"
   },
   "moderation": {
@@ -163,7 +165,8 @@
     "watch": "Stream ansehen",
     "watchShort": "Ansehen",
     "mute": "Stream stummschalten",
-    "isStreaming": "{{name}} streamt"
+    "isStreaming": "{{name}} streamt",
+    "paused": "Bildschirmfreigabe pausiert"
   },
   "streamDiagnostics": {
     "publisherNetwork": "Das Netzwerk des Streamers ist instabil",
@@ -179,6 +182,10 @@
   },
   "channelDuration": "Kanal seit {{duration}} aktiv",
   "controls": {
+    "goAfk": "AFK-Modus aktivieren",
+    "leaveAfk": "AFK-Modus verlassen",
+    "cameraAfkDisabled": "Verlasse AFK, um deine Kamera zu starten",
+    "screenAfkDisabled": "Verlasse AFK, um den Bildschirm zu freigeben",
     "spaceMutedSelfMuted": "Im Space stummgeschaltet (auch selbst stummgeschaltet)",
     "unmuteShortcut": "Stummschaltung aufheben (M)",
     "muteShortcut": "Stummschalten (M)",
@@ -191,6 +198,8 @@
     "cameraOff": "Kamera ausschalten",
     "cameraOn": "Kamera einschalten",
     "stopSharing": "Teilen beenden",
+    "pauseSharing": "Freigabe pausieren",
+    "resumeSharing": "Freigabe fortsetzen",
     "shareScreen": "Bildschirm teilen",
     "shareOptions": "Bildschirmfreigabe-Optionen",
     "toggleChat": "Chat ein- oder ausblenden",
@@ -214,6 +223,11 @@
     "retry": "Erneut versuchen"
   },
   "camera": {
+    "options": "Kameraoptionen",
+    "pause": "Kamera pausieren",
+    "resume": "Kamera fortsetzen",
+    "paused": "Kamera pausiert",
+    "pauseChangeFailed": "Der Pausenstatus der Kamera konnte nicht geändert werden.",
     "auto": "Auto",
     "autoSystemDefault": "Auto (Systemstandard)",
     "selected": "Ausgewählte Kamera",

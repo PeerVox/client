@@ -4,12 +4,14 @@
     "close": "Close Chat"
   },
   "badges": {
+    "afk": "AFK",
     "mutedNoPermission": "Muted (No Speak Permission)",
     "spaceMuted": "Space Muted",
     "mutedSpaceDeafened": "Muted (Space Deafened)",
     "spaceDeafened": "Space Deafened",
     "locallyMuted": "Locally Muted",
     "live": "LIVE",
+    "paused": "Paused",
     "you": "(you)"
   },
   "moderation": {
@@ -163,7 +165,8 @@
     "watch": "Watch Stream",
     "watchShort": "Watch",
     "mute": "Mute Stream",
-    "isStreaming": "{{name}} is streaming"
+    "isStreaming": "{{name}} is streaming",
+    "paused": "Screen sharing paused"
   },
   "streamDiagnostics": {
     "publisherNetwork": "The streamer's network is unstable",
@@ -179,6 +182,10 @@
   },
   "channelDuration": "Channel active for {{duration}}",
   "controls": {
+    "goAfk": "Go AFK",
+    "leaveAfk": "Leave AFK mode",
+    "cameraAfkDisabled": "Leave AFK to start your camera",
+    "screenAfkDisabled": "Leave AFK to start screen sharing",
     "spaceMutedSelfMuted": "Space Muted (self-muted)",
     "unmuteShortcut": "Unmute (M)",
     "muteShortcut": "Mute (M)",
@@ -191,6 +198,8 @@
     "cameraOff": "Turn Off Camera",
     "cameraOn": "Turn On Camera",
     "stopSharing": "Stop Sharing",
+    "pauseSharing": "Pause Sharing",
+    "resumeSharing": "Resume Sharing",
     "shareScreen": "Share Screen",
     "shareOptions": "Screen Share Options",
     "toggleChat": "Toggle Chat",
@@ -214,6 +223,11 @@
     "retry": "Retry"
   },
   "camera": {
+    "options": "Camera options",
+    "pause": "Pause camera",
+    "resume": "Resume camera",
+    "paused": "Camera paused",
+    "pauseChangeFailed": "Could not change camera pause state.",
     "auto": "Auto",
     "autoSystemDefault": "Auto (system default)",
     "selected": "Selected camera",
