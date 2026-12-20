@@ -10,6 +10,14 @@
     "chat-read-commands",
     "chat-write-commands",
     "notification-commands",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://*"
+        }
+      ]
+    },
     "native-shell-commands"
   ]
 }
