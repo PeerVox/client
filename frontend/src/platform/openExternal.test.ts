@@ -32,11 +32,20 @@ describe('openExternal', () => {
     open.mockRestore();
   });
 
-  it('Tauri : refuse les schémas autres que https', async () => {
+  it('Tauri : refuse http, javascript, file, data (et autres)', async () => {
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     const { openExternal } = await import('./openExternal');
-    for (const u of ['http://a.example', 'javascript:alert(1)', 'file:///etc/passwd', 'mailto:a@b.c', 'data:text/html,x']) openExternal(u);
+    for (const u of ['http://a.example', 'javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'ftp://a.example', 'vbscript:x']) openExternal(u);
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('Tauri : accepte mailto: et tel:', async () => {
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const { openExternal } = await import('./openExternal');
+    openExternal('mailto:a@b.example?subject=Salut');
+    expect(invoke).toHaveBeenLastCalledWith('plugin:opener|open_url', { url: 'mailto:a@b.example?subject=Salut' });
+    openExternal('tel:+33472000000');
+    expect(invoke).toHaveBeenLastCalledWith('plugin:opener|open_url', { url: 'tel:+33472000000' });
   });
 
   it("Tauri : résout une URL relative sur l'instance d'accueil", async () => {
