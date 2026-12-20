@@ -145,6 +145,10 @@ jobs:
           cargo fmt --all -- --check
           cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
+      - name: Frontend tests and build
+        working-directory: frontend
+        run: pnpm vitest run && pnpm build
+
       - name: Rust test and Clippy gates
         shell: bash
         run: |
@@ -157,10 +161,6 @@ jobs:
           sccache --show-stats || true
           bash scripts/ci-cargo-sccache-fallback.sh cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
           sccache --show-stats || true
-
-      - name: Frontend tests and build
-        working-directory: frontend
-        run: pnpm vitest run && pnpm build
 
       - name: Build native Linux bundles and measure duration
         id: linux-build
@@ -207,7 +207,6 @@ jobs:
       TARGET: x86_64-pc-windows-msvc
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/windows-x64/
       SCCACHE_DIR: ${{ runner.temp }}/sccache
-      XWIN_CACHE_DIR: ~/.cache/cargo-xwin
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -241,6 +240,7 @@ jobs:
           if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
           source "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
           rustup target add "$TARGET"
@@ -321,12 +321,12 @@ jobs:
     name: Windows x64 NSIS per-user installer (cross from Linux)
     runs-on: ubuntu-latest
     container:
-      image: node:22-bookworm
+      # Debian 13 : NSIS >= 3.09 (Win\RestartManager.nsh absent de la 3.08 de Debian 12)
+      image: node:22-trixie
     timeout-minutes: 150
     env:
       TARGET: x86_64-pc-windows-msvc
       SCCACHE_DIR: ${{ runner.temp }}/sccache
-      XWIN_CACHE_DIR: ~/.cache/cargo-xwin
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -363,6 +363,7 @@ jobs:
           if ! command -v rustup >/dev/null 2>&1; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
           . "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add "$TARGET"
