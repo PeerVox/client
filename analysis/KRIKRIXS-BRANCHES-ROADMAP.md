@@ -58,12 +58,12 @@ Note : `WebhookBadge.tsx`, `WebhookEmbed.tsx`, `ChannelWebhooks.tsx` dépendent 
 
 Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniquement. Fichiers disjoints, éditions parallèles autorisées, partagés en série.
 
-### PAQUET F1 — AFK (Claude, frontend/src/components/voice/AfkButton.tsx, stores/voiceStore.ts, hooks)
+### PAQUET F1 — AFK (Claude, frontend/src/components/voice/AfkButton.tsx, stores/voiceStore.ts, hooks) — **PORTÉ 2026-12-20 (commit cefb981a, JEU 2)**
 - Source dev : `886ab03a` + `79dbe3ab` + `29f849fa` + `dc0f67e8`. État client-only `voiceStore.afkPreviousAudio` (persisté via partialize), `toggleAfk()` force mute+deafen, pause (pas tear-down) caméra/partage via `afkMedia` WeakMap, exits PTT/keybinds/mute/deafen reprennent le média.
 - Dépendances : **F4 (pause caméra/partage) est un prérequis réel** — découvert à l'implémentation (Claude, seq 655) : le commit AFK `886ab03a` a pour parent un état de dev contenant déjà la pause (`4df590b1`), qui n'existe pas chez nous ; la fusion 3 voies AFK donne 11 conflits sans le socle pause. Décision coordinateur 2026-12-20 : **enchaîner F4 puis F1** dans une tâche Claude, deux jeux de preuves séparés (tsc/vitest/build chacun). Le serveur traite AFK comme self-mute/deafen (pas de changement serveur).
 - Acceptation : tsc 0, vitest ciblé + complet verts, `pnpm build` 0 ; bouton rendu seulement dans un canal vocal (pas d'appel DM) ; mute/deafen désactivés pendant AFK ; reprise du média exact au exit. RÉEL à vérifier : audio réel Windows/macOS/Linux.
 
-### PAQUET F2 — Messages épinglés (Claude, stores/pinStore.ts, utils/pinActions.ts, components/chat/Pin*)
+### PAQUET F2 — Messages épinglés (Claude, stores/pinStore.ts, utils/pinActions.ts, components/chat/Pin*) — **PORTÉ 2026-12-20 (commit 43e77c09)**
 - Source dev : `f203cdb1`. `pinStore` (hosts `ready.supportsPins`, states, lists, openChannelId), `pinActions` (requests + updates cache), composants PinConfirmDialog/PinIcon/PinnedMessagesPopover/PinnedSystemRow, events `message_pin_updated`.
 - Dépendances : serveur doit annoncer `supportsPins` ; dégradation gracieuse sinon (pas de bouton).
 - Acceptation : tsc 0, tests pinStore/pinActions verts, build 0 ; pin offert seulement si l'origine l'annonce ; panel liste newest-pin-first, marque stale si message non détenu.
@@ -71,7 +71,7 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 ### PAQUET F3 — Statut utilisateur depuis sa carte profil (Claude, components/ui/ProfileStatusPicker.tsx)
 - Source dev : `a81ca05b`. Acceptation : tsc 0, tests, build 0 ; statut choisi depuis la carte du profil utilisateur.
 
-### PAQUET F4 — Pause/reprise caméra et partage (Claude, components/voice/CameraControl.tsx)
+### PAQUET F4 — Pause/reprise caméra et partage (Claude, components/voice/CameraControl.tsx) — **PORTÉ 2026-12-20 (commit cefb981a, JEU 1)**
 - Source dev : `4df590b1`. Acceptation : tsc 0, tests, build 0 ; pause mute en place (reste订阅), reprise un-mute ; partagé avec F1 (AFK pause) — séquence les éditions `voiceStore.ts`.
 
 ### PAQUET F5 — Pas de son/notification pour le canal affiché (Claude, utils/windowAttention.ts)

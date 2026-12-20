@@ -13,6 +13,11 @@
 > serveur non déployé). Hors périmètre justifié : test S3, dep `ws` serveur, CI fork, strip
 > EXIF (serveur). Obsolètes/doublons justifiés dans le doc. Aucune feature déclarée terminée
 > sans preuve vérifiable et reliage à la source `dev`.
+> **Progression 2026-12-20** : F4 pause caméra/partage (`4df590b1`) et F1 AFK (`886ab03a`+suite)
+> portés et validés (`cefb981a` : tsc 0, vitest 3609+1todo, build 0) ; F2 épinglés (`f203cdb1`)
+> porté et validé (`43e77c09` : tsc 0, vitest 3627+1todo, build 0). F3 statut profil en cours.
+> Audio réel caméra/partage/micro et pinning réel contre serveur `supportsPins` : à valider en
+> RÉEL (Win/macOS/Linux), pas testables ici.
 
 ## Colonnes prévues
 

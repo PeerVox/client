@@ -15,6 +15,10 @@
 > confirmation join vocal, « You: » DM, présence vocale survol, spectateurs partage,
 > changement d'instance login, bulles DM statut) — responsables : Claude (`frontend/`),
 > Codex (`src-tauri/` vérification IPC). Jalons M2 (parité fonctionnelle) concerné.
+> **Progression 2026-12-20** : F4 pause (`4df590b1`) + F1 AFK portés (`cefb981a`,
+> preuves tsc 0/vitest 3609+1todo/build 0) ; F2 épinglés porté (`43e77c09`, preuves
+> tsc 0/vitest 3627+1todo/build 0) ; F3 statut profil en cours (Claude) ; R1 rendu
+> (aucune commande Tauri requise), R2 enrichissement SessionSnapshot en cours (Codex).
 
 Découpage en jalons. Chaque tâche a un responsable, des dépendances, des critères d'acceptation et des tests associés (voir `BACKLOG.md`).
 
