@@ -26,7 +26,8 @@
 > (`023402fb`, supportsPins/voiceUserStates/isAfk top-level du snapshot initial) ;
 > F12 statut bulles DM porté (`ea763a92`, preuves tsc 0/vitest 3696+1todo/build 0,
 > pastille STATUS_DOT_CLASS 1à1, test nouveau 81 lignes) ; F11 changement d'instance
-> login en cours (Claude, instance_url_* confirmé par R1).
+> login porté (`c9a56f61`, preuves tsc 0/vitest 3701+1todo/build 0, drapeau
+> CHANGE_INSTANCE_FLAG + InstancePicker prérempli/Annuler, test nouveau 71 lignes).
 
 Découpage en jalons. Chaque tâche a un responsable, des dépendances, des critères d'acceptation et des tests associés (voir `BACKLOG.md`).
 

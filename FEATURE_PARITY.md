@@ -19,11 +19,12 @@
 > canal-affiché (`b7ca62b4`, 3648+1todo), F7 confirmation join vocal (`b0f29f53`, 3684+1todo,
 > VoiceJoinConfirmDialog/useVoiceChannelClick + voiceJoinConfirmEnabled/ClickDelayMs),
 > F8 « You: » DM (`b1dcc823`, 3692+1todo, dmFormatters complété), F12 bulles DM statut
-> (`ea763a92`, 3696+1todo, pastille STATUS_DOT_CLASS 1à1). R1 rendu (aucune commande Tauri
-> requise), R2 enrichissement SessionSnapshot fait (`023402fb`, supportsPins/voiceUserStates/
-> isAfk top-level). Restants : F6 photos verticales, F9 présence vocale survol, F10
-> spectateurs partage (pas de contrat Rust dédié — vérification en cours), F11 changement
-> d'instance login (en cours). Audio réel caméra/partage/micro, pinning réel contre serveur
+> (`ea763a92`, 3696+1todo, pastille STATUS_DOT_CLASS 1à1), F11 changement d'instance login
+> (`c9a56f61`, 3701+1todo, drapeau CHANGE_INSTANCE_FLAG + InstancePicker prérempli/Annuler +
+> lien LoginPage, test nouveau 71 lignes). R1 rendu (aucune commande Tauri requise), R2
+> enrichissement SessionSnapshot fait (`023402fb`, supportsPins/voiceUserStates/isAfk
+> top-level). Restants : F6 photos verticales, F9 présence vocale survol, F10 spectateurs
+> partage (pas de contrat Rust dédié — vérification en cours). Audio réel caméra/partage/micro, pinning réel contre serveur
 > `supportsPins`, statuts/participation vocaux, fullscreen : à valider en RÉEL (Win/macOS/Linux),
 > pas testables ici.
 
