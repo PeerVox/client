@@ -302,6 +302,7 @@ pub async fn session_snapshot(
             .into_iter()
             .map(PublicSpace::from)
             .collect(),
+        extra: session.ready_extra.clone(),
     })
 }
 

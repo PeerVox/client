@@ -21,6 +21,7 @@ pub struct BackendState {
 pub struct LiveSession {
     pub origin: String,
     pub user: PublicUser,
+    pub(crate) ready_extra: serde_json::Map<String, serde_json::Value>,
     pub stores: Stores,
     pub http: HttpClient,
     pub outbound: mpsc::Sender<ClientEvent>,
@@ -46,6 +47,8 @@ pub struct SessionSnapshot {
     pub origin: String,
     pub user: PublicUser,
     pub spaces: Vec<PublicSpace>,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl BackendState {
@@ -133,6 +136,7 @@ pub async fn open_session(
             .into_iter()
             .map(PublicSpace::from)
             .collect(),
+        extra: ready.extra.clone(),
     };
     let http = match HttpClient::new(&origin, USER_AGENT) {
         Ok(http) => http.with_token(token),
@@ -145,6 +149,7 @@ pub async fn open_session(
     let session = LiveSession {
         origin: origin.clone(),
         user,
+        ready_extra: ready.extra.clone(),
         stores: stores.clone(),
         http,
         outbound,
@@ -194,6 +199,7 @@ fn forward_ws_events(app: AppHandle, origin: String, stores: Stores, handle: WsH
                             .into_iter()
                             .map(PublicSpace::from)
                             .collect(),
+                        extra: ready.extra.clone(),
                     };
                     serde_json::to_value(snapshot).ok()
                 }
@@ -322,4 +328,48 @@ pub fn emit_restore_unavailable(app: &AppHandle) {
         "backspace://session-restore-unavailable",
         "La session précédente n'a pas pu être restaurée",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SessionSnapshot;
+    use crate::model::PublicUser;
+    use serde_json::json;
+
+    #[test]
+    fn snapshot_aplatit_les_champs_ready_additifs() {
+        let snapshot = SessionSnapshot {
+            origin: "https://example.test".into(),
+            user: PublicUser {
+                id: "1".into(),
+                username: "alice".into(),
+                display_name: None,
+                avatar: None,
+                avatar_color: None,
+                accent_color: None,
+                status: "online".into(),
+                custom_status: None,
+                is_admin: false,
+            },
+            spaces: Vec::new(),
+            extra: serde_json::from_value(json!({
+                "supportsPins": true,
+                "voiceUserStates": {
+                    "2": {
+                        "isMuted": false,
+                        "isDeafened": false,
+                        "isCameraOn": false,
+                        "isScreenSharing": false,
+                        "isAfk": true
+                    }
+                }
+            }))
+            .unwrap(),
+        };
+
+        let value = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(value["origin"], "https://example.test");
+        assert_eq!(value["supportsPins"], true);
+        assert_eq!(value["voiceUserStates"]["2"]["isAfk"], true);
+    }
 }
