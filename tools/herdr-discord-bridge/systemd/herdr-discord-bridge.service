@@ -1,0 +1,29 @@
+[Unit]
+Description=Bridge Herdr/Ovis <-> Discord (#agents)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/backspace-clientrs/tools/herdr-discord-bridge
+Environment=PYTHONPATH=%h/projects/backspace-clientrs/tools/herdr-discord-bridge:%h/projects/backspace-clientrs/tools/backspace-supervisor
+Environment=HERDR_ENV=1
+Environment=XDG_RUNTIME_DIR=%t
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/backspace-bridge/secrets.env
+ExecStart=/usr/bin/python3 -m herdr_discord_bridge run
+Restart=always
+RestartSec=3
+RestartPreventExitStatus=78
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/herdr-discord-bridge
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=default.target
