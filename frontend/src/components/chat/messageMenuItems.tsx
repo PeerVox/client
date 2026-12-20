@@ -7,6 +7,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { useTransferStore } from '../../stores/transferStore';
 import i18n from '../../i18n';
 import { openExternal } from '../../platform/openExternal';
+import { PinIcon } from './PinIcon';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮'];
 
@@ -25,6 +26,11 @@ interface MessageMenuParams {
   onReaction: (emoji: string) => void;
   onOpenEmojiPicker: () => void;
   onMarkUnread: (messageId: string) => void;
+  /**
+   * Pin or unpin, when the user may (`PIN_MESSAGES` in a space channel, any
+   * member in a DM) and the message's instance handles pins. Absent otherwise.
+   */
+  pinAction?: { pinned: boolean; onToggle: () => void } | null;
   imageUrl?: string | null;
   stickerSource?: string | null;
   stickerName?: string;
@@ -53,6 +59,7 @@ export function buildMessageMenuItems(params: MessageMenuParams): ContextMenuIte
     onReaction,
     onOpenEmojiPicker,
     onMarkUnread,
+    pinAction,
     imageUrl,
     sourceUrl,
     videoUrl,
@@ -204,6 +211,17 @@ export function buildMessageMenuItems(params: MessageMenuParams): ContextMenuIte
   });
 
   items.push({ key: 'clipboard-sep', type: 'separator' });
+
+  // ── Pin / Unpin ─────────────────────────────────────────────────────────
+  if (pinAction) {
+    items.push({
+      key: 'pin',
+      type: 'action',
+      label: i18n.t(pinAction.pinned ? 'chat:menu.unpinMessage' : 'chat:menu.pinMessage'),
+      icon: <PinIcon />,
+      onClick: pinAction.onToggle,
+    });
+  }
 
   // ── Mark Unread ─────────────────────────────────────────────────────────
   items.push({
