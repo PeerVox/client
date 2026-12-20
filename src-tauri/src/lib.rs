@@ -11,7 +11,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{
+    webview::{PermissionKind, PermissionResponse, Webview},
+    AppHandle, Emitter, Manager, Runtime, WebviewWindow,
+};
 use tauri_plugin_notification::NotificationExt;
 
 const INSTANCE_FILE: &str = "instance_url";
@@ -80,6 +83,61 @@ fn window_focus(window: WebviewWindow) -> Result<(), String> {
     focus_window(&window)
 }
 
+fn is_trusted_permission_url(url: &url::Url) -> bool {
+    let app_protocol =
+        url.scheme() == "tauri" && url.host_str() == Some("localhost") && url.port().is_none();
+    let wry_app_origin = matches!(url.scheme(), "http" | "https")
+        && url.host_str() == Some("tauri.localhost")
+        && url.port().is_none();
+    let dev_server = cfg!(debug_assertions)
+        && url.scheme() == "http"
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
+        && url.port() == Some(1420);
+
+    app_protocol || wry_app_origin || dev_server
+}
+
+fn handle_webview_permission<R: Runtime>(
+    webview: Webview<R>,
+    kind: PermissionKind,
+) -> PermissionResponse {
+    if webview.label() != "main"
+        || !webview
+            .url()
+            .is_ok_and(|url| is_trusted_permission_url(&url))
+    {
+        return PermissionResponse::Deny;
+    }
+
+    match kind {
+        PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::DisplayCapture => {
+            // WebKitGTK defaults to denial when the app does not explicitly approve media.
+            // Only the embedded first-party UI reaches this branch.
+            #[cfg(target_os = "linux")]
+            {
+                PermissionResponse::Allow
+            }
+            // Preserve the OS/WebView consent flow on platforms that provide one.
+            #[cfg(not(target_os = "linux"))]
+            {
+                PermissionResponse::Default
+            }
+        }
+        // WebView2 may report display capture as `Other`; leave its native decision intact.
+        PermissionKind::Other => {
+            #[cfg(target_os = "linux")]
+            {
+                PermissionResponse::Deny
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                PermissionResponse::Default
+            }
+        }
+        _ => PermissionResponse::Deny,
+    }
+}
+
 #[tauri::command]
 fn window_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     let fullscreen = !window.is_fullscreen().map_err(|e| e.to_string())?;
@@ -136,7 +194,8 @@ fn instance_url_clear(app: AppHandle) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        .on_permission_request(handle_webview_permission);
     #[cfg(desktop)]
     let builder = builder.plugin(
         tauri_plugin_global_shortcut::Builder::new()
