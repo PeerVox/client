@@ -58,7 +58,7 @@ describe('system-managed Wayland shortcuts panel', () => {
 });
 
 describe('note sur les raccourcis locaux (Tauri)', () => {
-  const NOTE = /Global shortcuts are not available in this app yet/;
+  const NOTE = /Only push-to-talk .* works globally/;
   it('Tauri : prévient que les raccourcis (PTT compris) ne fonctionnent que fenêtre au premier plan', () => {
     mock.tauri = true;
     render(<KeybindsPanel />);

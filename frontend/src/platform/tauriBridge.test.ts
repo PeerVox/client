@@ -187,3 +187,54 @@ describe('clic de notification', () => {
     expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b' });
   });
 });
+
+describe('PTT global', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    invoke.mockReset();
+    listen.mockReset();
+    delete (window as { backspace?: unknown }).backspace;
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  });
+  const h = (code: string) => { let x = 5381; for (const c of code) x = ((x << 5) + x + c.charCodeAt(0)) | 0; return x >>> 0; };
+
+  it('syncKeybinds transmet le raccourci PTT à ptt_set_shortcut et renvoie true', async () => {
+    await import('./tauriBridge');
+    invoke.mockResolvedValue(undefined);
+    const ok = await window.backspace!.syncKeybinds([
+      { actionId: 'pushToTalk', keys: [h('ControlLeft'), h('KeyV')] },
+      { actionId: 'toggleMute', keys: [h('KeyM')] },
+    ]);
+    expect(invoke).toHaveBeenCalledWith('ptt_set_shortcut', { shortcut: 'Ctrl+KeyV' });
+    expect(ok).toBe(true);
+  });
+
+  it('syncKeybinds([]) retire le raccourci ; échec Rust (déjà utilisé) = false sans exception', async () => {
+    await import('./tauriBridge');
+    invoke.mockResolvedValue(undefined);
+    await expect(window.backspace!.syncKeybinds([])).resolves.toBe(false);
+    expect(invoke).toHaveBeenLastCalledWith('ptt_set_shortcut', { shortcut: null });
+    invoke.mockRejectedValue('Raccourci PTT indisponible');
+    await expect(window.backspace!.syncKeybinds([{ actionId: 'pushToTalk', keys: [h('KeyV')] }])).resolves.toBe(false);
+  });
+
+  it('onKeybindAction relaie pressed/released de pushToTalk, filtre le reste, se désabonne', async () => {
+    const unlisten = vi.fn();
+    listen.mockResolvedValue(unlisten);
+    await import('./tauriBridge');
+    const cb = vi.fn();
+    const off = window.backspace!.onKeybindAction(cb);
+    expect(listen).toHaveBeenCalledWith('backspace://keybind-action', expect.any(Function));
+    const handler = listen.mock.calls[0][1] as (e: { payload: unknown }) => void;
+    handler({ payload: { actionId: 'pushToTalk', pressed: true } });
+    handler({ payload: { actionId: 'pushToTalk', pressed: false } });
+    handler({ payload: { actionId: 'disconnect', pressed: true } });
+    handler({ payload: { actionId: 'pushToTalk', pressed: 'yes' } });
+    handler({ payload: null });
+    expect(cb.mock.calls).toEqual([[{ actionId: 'pushToTalk', pressed: true }], [{ actionId: 'pushToTalk', pressed: false }]]);
+    await vi.waitFor(() => expect(listen).toHaveBeenCalled());
+    await Promise.resolve();
+    off();
+    expect(unlisten).toHaveBeenCalled();
+  });
+});

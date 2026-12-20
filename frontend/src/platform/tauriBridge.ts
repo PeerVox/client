@@ -11,6 +11,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { setHomeInstance } from './homeInstance';
 import { installInstanceRouting } from './instanceRouting';
 import type { NotificationOptions } from './notifications';
+import { pttShortcutFromKeybinds } from './pttShortcut';
 
 type Unsubscribe = () => void;
 const noopUnsub = (): Unsubscribe => () => {};
@@ -127,8 +128,27 @@ function buildBridge(): BackspaceElectronAPI {
     onActivityDetected: noopUnsub,
     getCurrentActivity: async () => null,
 
-    syncKeybinds: async () => false,
-    onKeybindAction: noopUnsub,
+    // PTT global (Rust `ptt_set_shortcut`) : seul pushToTalk est global ;
+    // les autres actions restent locales à la fenêtre (useKeybinds).
+    // `true` = raccourci enregistré par l'OS (le relâchement hors fenêtre est géré côté natif).
+    syncKeybinds: async (keybinds) => {
+      const shortcut = pttShortcutFromKeybinds(keybinds);
+      try {
+        await invoke('ptt_set_shortcut', { shortcut });
+        return shortcut !== null;
+      } catch {
+        return false;
+      }
+    },
+    onKeybindAction: (cb) => {
+      let off: UnlistenFn | null = null;
+      let stopped = false;
+      void Promise.resolve(listen<unknown>('backspace://keybind-action', (e) => {
+        const p = e.payload as { actionId?: unknown; pressed?: unknown } | null;
+        if (p && p.actionId === 'pushToTalk' && typeof p.pressed === 'boolean') cb({ actionId: p.actionId, pressed: p.pressed });
+      })).then((u) => { if (stopped) u(); else off = u; }).catch(() => {});
+      return () => { stopped = true; off?.(); };
+    },
     onAccessibilityStatus: noopUnsub,
     onKeybindHookError: noopUnsub,
     checkAccessibility: async () => true,
