@@ -134,10 +134,26 @@ fn instance_url_clear(app: AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app, _shortcut, event| {
+                let _ = app.emit(
+                    "backspace://keybind-action",
+                    serde_json::json!({
+                        "actionId": "pushToTalk",
+                        "pressed": event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed
+                    }),
+                );
+            })
+            .build(),
+    );
+    builder
         .setup(|app| {
+            app.manage(crate::commands::PttShortcutState::default());
             let click_app = app.handle().clone();
             app.notification()
                 .on_action(move |action| {
@@ -228,6 +244,7 @@ pub fn run() {
             crate::commands::dm_send,
             crate::commands::presence_update,
             crate::commands::send_notification,
+            crate::commands::ptt_set_shortcut,
         ])
         .run(tauri::generate_context!())
         .expect("échec du lancement du shell Tauri");

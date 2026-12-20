@@ -13,9 +13,68 @@ use bs_protocol::{
     ChosenStatus, ClientEvent, CreateDmRequest, LoginRequest, RegisterRequest, Secret, Snowflake,
 };
 use bs_transport::HttpClient;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, State};
+#[cfg(desktop)]
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use tauri_plugin_notification::NotificationExt;
+
+#[derive(Default)]
+pub(crate) struct PttShortcutState(Mutex<Option<String>>);
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn ptt_set_shortcut(
+    app: AppHandle,
+    state: State<'_, PttShortcutState>,
+    shortcut: Option<String>,
+) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        use std::str::FromStr;
+        use tauri_plugin_global_shortcut::Shortcut;
+
+        let shortcut = shortcut
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        if shortcut.as_ref().is_some_and(|value| value.len() > 96) {
+            return Err("Raccourci PTT invalide".to_owned());
+        }
+        let parsed = shortcut
+            .as_deref()
+            .map(Shortcut::from_str)
+            .transpose()
+            .map_err(|_| "Raccourci PTT invalide".to_owned())?;
+
+        let mut current = state
+            .0
+            .lock()
+            .map_err(|_| "État des raccourcis indisponible".to_owned())?;
+        if *current == shortcut {
+            return Ok(());
+        }
+        let previous = current.clone();
+        if let Some(previous) = &previous {
+            app.global_shortcut()
+                .unregister(previous.as_str())
+                .map_err(|_| "Impossible de remplacer le raccourci PTT".to_owned())?;
+        }
+        if let Some(parsed) = parsed {
+            if app.global_shortcut().register(parsed).is_err() {
+                if let Some(previous) = &previous {
+                    let _ = app.global_shortcut().register(previous.as_str());
+                }
+                return Err("Raccourci PTT indisponible ou déjà utilisé".to_owned());
+            }
+        }
+        *current = shortcut;
+        Ok(())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, state, shortcut);
+        Err("Raccourcis globaux indisponibles sur cette plateforme".to_owned())
+    }
+}
 
 fn normalize_origin(instance: &str) -> Result<String, String> {
     Origin::new(instance)

@@ -19,6 +19,7 @@
       ]
     },
     "window-focus-command",
+    "ptt-shortcut-command",
     "native-shell-commands"
   ]
 }

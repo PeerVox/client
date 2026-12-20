@@ -42,6 +42,11 @@ description = "Autorise uniquement la remise au premier plan de la fenêtre prin
 commands.allow = ["window_focus"]
 
 [[permission]]
+identifier = "ptt-shortcut-command"
+description = "Autorise l'enregistrement ou le retrait du raccourci global PTT."
+commands.allow = ["ptt_set_shortcut"]
+
+[[permission]]
 identifier = "notification-commands"
 description = "Autorise l'envoi de notifications natives via la commande dédiée."
 commands.allow = ["send_notification"]
