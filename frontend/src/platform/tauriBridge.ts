@@ -10,6 +10,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { setHomeInstance } from './homeInstance';
 import { installInstanceRouting } from './instanceRouting';
+import type { NotificationOptions } from './notifications';
 
 type Unsubscribe = () => void;
 const noopUnsub = (): Unsubscribe => () => {};
@@ -19,6 +20,33 @@ function platform(): BackspaceElectronAPI['platform'] {
   if (/Windows/i.test(p)) return 'win32';
   if (/Mac OS X|Macintosh/i.test(p)) return 'darwin';
   return 'linux';
+}
+
+const clickListeners = new Set<(o: NotificationOptions) => void>();
+let clickBridgeStarted = false;
+
+/** Ne garde que des identifiants texte : la charge utile peut venir du côté natif. */
+function sanitizeClick(raw: unknown): NotificationOptions | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const out: NotificationOptions = {};
+  for (const k of ['channelId', 'spaceId', 'userId'] as const) {
+    if (typeof r[k] === 'string' && r[k]) out[k] = r[k] as string;
+  }
+  return out.channelId || out.userId ? out : null;
+}
+
+function emitNotificationClick(raw: unknown): void {
+  const options = sanitizeClick(raw);
+  if (options) clickListeners.forEach((cb) => cb(options));
+}
+
+function ensureClickEventBridge(): void {
+  if (clickBridgeStarted) return;
+  clickBridgeStarted = true;
+  void Promise.resolve(listen<unknown>('backspace://notification-click', (e) => emitNotificationClick(e.payload))).catch(() => {
+    clickBridgeStarted = false;
+  });
 }
 
 function buildBridge(): BackspaceElectronAPI {
@@ -31,10 +59,25 @@ function buildBridge(): BackspaceElectronAPI {
 
     // Notification native via la commande Rust `send_notification` ; repli sur
     // l'API Notification de la WebView si la commande échoue (ex. refus de l'OS).
-    showNotification: (title, body) => {
+    // Le plugin Rust n'expose pas de clic sur desktop : seul le repli WebView
+    // (onclick) ou l'événement `backspace://notification-click` (à émettre côté
+    // Rust) déclenchent la navigation.
+    showNotification: (title, body, options) => {
       invoke('send_notification', { title, body }).catch(() => {
-        if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body });
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const n = new Notification(title, { body });
+          n.onclick = () => {
+            n.close();
+            window.focus();
+            if (options) emitNotificationClick(options);
+          };
+        }
       });
+    },
+    onNotificationClick: (cb) => {
+      clickListeners.add(cb);
+      ensureClickEventBridge();
+      return () => void clickListeners.delete(cb);
     },
     setBadgeCount: () => {},
 

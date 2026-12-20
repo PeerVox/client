@@ -2,7 +2,8 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
+const listen = vi.fn();
+vi.mock('@tauri-apps/api/event', () => ({ listen: (...a: unknown[]) => listen(...a) }));
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ onFocusChanged: vi.fn() }) }));
 
 describe('tauriBridge', () => {
@@ -110,5 +111,59 @@ describe('mises à jour et changement d\'instance', () => {
     await import('./tauriBridge');
     await window.backspace!.clearInstanceUrl();
     expect(invoke).toHaveBeenCalledWith('instance_url_clear');
+  });
+});
+
+describe('clic de notification', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    invoke.mockReset();
+    listen.mockReset();
+    listen.mockResolvedValue(() => {});
+    delete (window as { backspace?: unknown }).backspace;
+    (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+  });
+
+  it("relaie l'événement natif backspace://notification-click aux abonnés (identifiants texte seulement)", async () => {
+    await import('./tauriBridge');
+    const cb = vi.fn();
+    const off = window.backspace!.onNotificationClick!(cb);
+    expect(listen).toHaveBeenCalledWith('backspace://notification-click', expect.any(Function));
+    const handler = listen.mock.calls[0][1] as (e: { payload: unknown }) => void;
+    handler({ payload: { channelId: '12', spaceId: '3', extra: 'x' } });
+    expect(cb).toHaveBeenCalledWith({ channelId: '12', spaceId: '3' });
+    handler({ payload: { channelId: 12 } });
+    handler({ payload: null });
+    expect(cb).toHaveBeenCalledTimes(1);
+    off();
+    handler({ payload: { channelId: '9' } });
+    expect(cb).toHaveBeenCalledTimes(1);
+  });
+
+  it("n'écoute l'événement natif qu'une fois pour plusieurs abonnés", async () => {
+    await import('./tauriBridge');
+    window.backspace!.onNotificationClick!(vi.fn());
+    window.backspace!.onNotificationClick!(vi.fn());
+    expect(listen).toHaveBeenCalledTimes(1);
+  });
+
+  it('repli WebView : le clic de la Notification navigue avec les options passées', async () => {
+    await import('./tauriBridge');
+    const instances: { onclick?: () => void; close: () => void }[] = [];
+    class FakeNotification {
+      static permission = 'granted';
+      onclick?: () => void;
+      close = vi.fn();
+      constructor() { instances.push(this); }
+    }
+    vi.stubGlobal('Notification', FakeNotification);
+    invoke.mockRejectedValue(new Error('refus'));
+    const cb = vi.fn();
+    window.backspace!.onNotificationClick!(cb);
+    window.backspace!.showNotification('t', 'b', { channelId: '5', spaceId: '1' });
+    await vi.waitFor(() => expect(instances).toHaveLength(1));
+    instances[0].onclick!();
+    expect(cb).toHaveBeenCalledWith({ channelId: '5', spaceId: '1' });
+    vi.unstubAllGlobals();
   });
 });
