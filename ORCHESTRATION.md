@@ -88,6 +88,64 @@ python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/ca
 - Les conflits conservent les branches et checkpoints; aucun push/tag stable n'est réalisé par le superviseur.
 - La pré-release passe par Gitea Actions et doit recevoir un retour utilisateur avant toute progression qui l'exige.
 
+## Vérifications et pipeline — règle permanente (2026-12-20)
+
+Décision utilisateur non négociable : **le pipeline de build ne tourne QUE sur le
+push d'un tag `v*`**. Aucun build sur push de branche ni en lancement manuel →
+**un seul build par RC**. Les fichiers produits sont des artefacts du run Gitea
+(rétention 14 jours), sans release Gitea. OpenCode reste seul responsable des
+commits, push et tags.
+
+### Répartition des vérifications
+
+| Étape | Qui | Commandes | Preuve exigée | Bloquant ? |
+|---|---|---|---|---|
+| Livraison agent frontend | Claude | `npx tsc --noEmit` ; vitest **ciblé** sur les fichiers touchés ; `pnpm build` | Sorties réelles collées (exit codes, comptes de tests) | Oui |
+| Livraison frontend — cas lourd | Claude | vitest **complet** (`npx vitest run`) | Compte fichiers/tests réel | Oui si >1 fichier touché, ou changement de `tauriBridge`/stores/protocole (coût ~250 s) |
+| Livraison agent Rust | Codex | `cargo fmt --check` ; `cargo check --locked` ; `cargo clippy --lib -- -D warnings` ; `cargo test --workspace` si une crate du workspace est touchée | Sorties réelles collées (exit 0) | Oui pour fmt/check/clippy |
+| Tests du crate `src-tauri` | Codex | `cargo test --manifest-path src-tauri/Cargo.toml` | **Impossible sur l'hôte** : GTK/GIO/WebKit absents → preuve limitée à check/clippy/fmt, à signaler explicitement | Non (blocage environnemental documenté) |
+| Intégration avant commit | OpenCode | Socle : `cargo fmt --all -- --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` + frontend `tsc --noEmit` et vitest ciblé | Exit codes réels de chaque gate | Oui |
+| Audit dépendances | OpenCode | `cargo audit` | Sortie réelle (advisories + warnings autorisés) | Oui **à la pose d'un tag RC** ; aussi à chaque changement de `Cargo.lock` |
+| Commit documentation seule | OpenCode | Aucune gate (workflow `paths-ignore: **.md`, `analysis/**`, `docs/**`) | — | Non |
+| Build release | Pipeline (tag) | `tauri build` produit les bundles release (DEB/RPM/AppImage, EXE, NSIS) | Artefacts du run + `file`/architecture vérifiés | Oui pour le jalon |
+
+### Ce que le pipeline garantit / ne garantit pas
+
+**Garantit** (job `linux-x64`, ~11 min) : `cargo fmt --check` (workspace + src-tauri),
+`cargo metadata --locked` (deux manifests), `pnpm vitest run` + `pnpm build`,
+`cargo test` (workspace + src-tauri), `cargo clippy -D warnings` (workspace + src-tauri),
+puis DEB/RPM/AppImage. Jobs `windows-x64-portable` (~4 min, cargo-xwin) et
+`windows-nsis-x64` (~4-7 min, Debian 13).
+
+**Ne garantit pas** : aucun test runtime réel Windows/Linux/macOS (WebView2, audio,
+ICE/TURN, caméra, partage d'écran) ; **pas de `cargo audit`** ; pas de signature macOS.
+Contrainte Gitea 1.27.3 : jamais de `needs:` ni `concurrency:` au niveau workflow →
+un échec des quality gates **n'empêche pas** la production des EXE ; il faut lire le
+statut du job `linux-x64` avant d'utiliser un artefact.
+
+### Critères pour poser un tag RC
+
+1. Socle d'intégration vert localement (fmt, check, clippy, `cargo test --workspace`, `tsc`, vitest).
+2. `cargo audit` vert ou advisories explicitement autorisées et documentées.
+3. Jalon fonctionnel validé (pas de feature « terminée » sans preuve de fonctionnement).
+4. Numérotation `v1.0.0-rc.N` **strictement croissante** ; dernier tag posé = `v1.0.0-rc.15` → suivant `v1.0.0-rc.16`.
+5. Interdiction de déplacer, réutiliser ou force-pusher un tag existant.
+6. **Un tag = un build** : ne jamais taguer pour « essayer » un pipeline.
+
+### Justification (coût vs risque)
+
+- Gates Rust workspace mesurées rapides sur l'hôte (fmt <1 s, check ~3,5 s, clippy ~1,3 s, `cargo test --workspace` vert, 18 suites) → socle complet à chaque intégration sans coût de runners.
+- Vitest complet (~250 s) réservé aux changements lourds : ciblé suffit pour un fichier isolé, le risque de régression croisée est couvert par le pipeline au tag.
+- `cargo audit` déplacé du « chaque intégration » au tag RC + changements de `Cargo.lock` : il nécessite le réseau et ne détecte rien sur un commit de code pur ; le risque résiduel est faible car les lock changes sont rares.
+- `cargo build --release` local abandonné au profit du pipeline : compilation release complète = minutes CPU, redondante avec `tauri build` au tag.
+- Un seul build par RC : 3 runners partagés et ~11+4+7 min par build → le tag évite les builds gaspillés sur chaque commit.
+
+### Décisions soumises à l'utilisateur (non prises ici)
+
+1. **Déclencheur du workflow** : `.gitea/workflows/rc-matrix.yml` déclenche encore sur `push: branches: feat/v1.0.0` + `workflow_dispatch`. Honororer la décision « tag uniquement » exige de le remplacer par `tags: 'v*'`. **Modification du déclencheur soumise à accord explicite** — proposition formulée, non appliquée.
+2. **Ajout de `cargo audit` au job `linux-x64`** : proposition (une ligne, coût ~10 s, sans runner supplémentaire). Modification de workflow soumise à accord explicite.
+3. **`cargo build --release` à chaque intégration** : abandonné au profit du pipeline (voir justification). Ce relâchement de barme qualité est signalé, pas pris unilatéralement.
+
 ## Distribution des RC — règle permanente (2026-12-18)
 
 - **Aucune archive ZIP/TAR.GZ pour les exécutables portables.** Les releases

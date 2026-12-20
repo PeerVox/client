@@ -2,14 +2,23 @@
 
 ## Gates d'intégration (obligatoires à chaque intégration)
 
+Socle d'intégration (OpenCode, à chaque commit non-documentaire) :
+
 ```bash
 cargo fmt --all -- --check
 cargo check --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo audit
-cargo build --release
 ```
+
+- `cargo audit` : déplacé au **tag RC** et à chaque changement de `Cargo.lock`
+  (voir `ORCHESTRATION.md` § Vérifications et pipeline). Sortie réelle exigée.
+- `cargo build --release` : **abandonné localement** au profit du pipeline au tag
+  (`tauri build` produit déjà les bundles release ; coût minutes CPU, redondance).
+- `cargo test --manifest-path src-tauri/Cargo.toml` : impossible sur l'hôte Linux
+  (GTK/GIO/WebKit absents) ; couvert par le job `linux-x64` du pipeline au tag.
+- Frontend (Claude, à chaque livraison) : `npx tsc --noEmit`, vitest ciblé ;
+  vitest complet si fichier lourd ou changement de `tauriBridge`/stores/protocole.
 
 Aucun gate ne peut être désactivé pour masquer un problème.
 
