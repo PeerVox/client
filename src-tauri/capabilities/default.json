@@ -6,6 +6,7 @@
   "permissions": [
     "core:event:default",
     "auth-commands",
+    "token-commands",
     "session-commands",
     "chat-read-commands",
     "chat-write-commands",

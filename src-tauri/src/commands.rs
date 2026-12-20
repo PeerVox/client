@@ -214,6 +214,21 @@ pub async fn auth_restore(
     restore_for_instance(&app, state.inner().clone(), &instance).await
 }
 
+#[tauri::command(rename_all = "camelCase")]
+pub async fn token_store(origin: String, token: String) -> Result<(), String> {
+    store_token(origin, token).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn token_load(origin: String) -> Result<Option<String>, String> {
+    get_token(origin).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub async fn token_delete(origin: String) -> Result<(), String> {
+    delete_token(origin).await
+}
+
 pub async fn restore_at_startup(app: AppHandle, state: Arc<BackendState>) {
     let Some(origin) = super::state::load_saved_origin(&state).await else {
         return;

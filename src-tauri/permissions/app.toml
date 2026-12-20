@@ -9,6 +9,11 @@ description = "Autorise la lecture de l'état de session courant."
 commands.allow = ["session_status", "session_snapshot"]
 
 [[permission]]
+identifier = "token-commands"
+description = "Autorise uniquement le stockage, la lecture et la suppression du jeton de session dans le trousseau."
+commands.allow = ["token_store", "token_load", "token_delete"]
+
+[[permission]]
 identifier = "chat-read-commands"
 description = "Autorise la lecture des espaces, canaux et messages accessibles."
 commands.allow = ["spaces_list", "channels_list", "channel_list", "messages_list", "dm_list"]
