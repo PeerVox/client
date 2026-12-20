@@ -2,6 +2,18 @@
 
 > État d'implémentation réel par domaine : `docs/RELEASE_CHECKLIST.md`. ⏳ **Matrice détaillée en attente de consolidation Phase 1.** Source : `analysis/feature-parity.md` (synthèse des 31 docs `docs/systems/` + décisions + analyse du code). Cette matrice relie chaque fonctionnalité à ses fichiers sources, contrats réseau et dépendances, et fixe la priorité V1.
 
+> **Note 2026-12-20** : parité synchronisée sur TOUTES les branches nommées du fork KriKrixs
+> (fetch `--prune` 2026-12-20). Inventaire 32 branches + décisions + paquets F1-F12/R1 :
+> `analysis/KRIKRIXS-BRANCHES-ROADMAP.md`. Client référence `main`=`07afa6c8` (v1.13.0,
+> intégré par `5d84922a`) ; travail `dev`=`671f50e5`. 127 fichiers web de `main..dev` déjà
+> présents dans notre frontend, **40 absents** (liste exacte dans le doc). Paquets P1 client :
+> AFK, épinglés, statut profil, pause caméra/partage, silence canal-affiché, photos
+> verticales, confirmation join vocal, « You: » DM, présence vocale survol, spectateurs
+> partage, changement d'instance login, bulles DM statut. Reportés : webhooks (dépendent
+> serveur non déployé). Hors périmètre justifié : test S3, dep `ws` serveur, CI fork, strip
+> EXIF (serveur). Obsolètes/doublons justifiés dans le doc. Aucune feature déclarée terminée
+> sans preuve vérifiable et reliage à la source `dev`.
+
 ## Colonnes prévues
 
 | Fonctionnalité | Système source | Contrats réseau | Priorité V1 | Notes |

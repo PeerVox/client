@@ -1,0 +1,122 @@
+# KRIKRIXS-BRANCHES-ROADMAP — Roadmap synchronisée sur TOUTES les branches nommées du fork KriKrixs
+
+> Levé le 2026-12-20 par OpenCode (coordinateur). Source : `upstream-kirikrixs` = `https://github.com/KriKrixs/backspace.git`,
+> fetch complet `--prune` du 2026-12-20. Référence client synchronisée : `main` = `07afa6c8` (v1.13.0, déjà intégré par commit `5d84922a`).
+> Référence de travail : `dev` = `671f50e5` (53 commits au-dessus de main, 29 non-merge, 293 fichiers touchés).
+> Règle permanente : AUCUNE branche nommée n'est ignorée. Chaque branche a un statut et une décision tracés ci-dessous.
+
+## 1. Inventaire des 32 branches nommées (fetch 2026-12-20)
+
+Légende décision : **PORTÉ** = à porter dans notre V1 ; **DÉJÀ PORTÉ** = contenu déjà dans notre frontend/Rust ;
+**HORS PÉRIMÈTRE** = serveur/fork/CI, justification obligatoire ; **OBSOLÈTE** = doublon ou dépassée.
+
+| Branche | Commit | Date | Décision | Justification |
+|---|---|---|---|---|
+| `main` | `07afa6c8` | 2026-12-18 | DÉJÀ PORTÉ | v1.13.0 intégré par `5d84922a` (frontend synchronisé). |
+| `dev` | `671f50e5` | 2026-12-20 | PORTÉ (source) | Référence de travail : 29 commits non-merge au-dessus de main, dont les fonctions client ci-dessous. |
+| `feat/afk-button` | `166e37a0` | 2026-12-20 | PORTÉ | Bouton AFK (mute+deafen+pause caméra/partage) — contenu fusionné dans `dev` (commits `886ab03a`, `79dbe3ab`, `29f849fa`, `dc0f67e8`). |
+| `feat/pinned-message` | `f203cdb1` | 2026-12-20 | PORTÉ | Messages épinglés canaux/DM — fusionné dans `dev` (`f203cdb1`). |
+| `feat/user-status-menu` | `a81ca05b` | 2026-12-20 | PORTÉ | Choix du statut depuis sa propre carte profil — fusionné dans `dev` (`a81ca05b`). |
+| `feat/stream-pause` | `4df590b1` | 2026-12-20 | PORTÉ | Pause/reprise caméra et partage d'écran — fusionné dans `dev` (`4df590b1`). |
+| `feat/no-more-sound-on-focus` | `25042a7f` | 2026-12-20 | PORTÉ | Pas de son/notification pour le canal affiché — fusionné dans `dev` (`25042a7f`). |
+| `feat/vertical-image-and-fullscreen` | `74f2ce2d` | 2026-12-20 | PORTÉ (partie client) | Photos verticales upright + Escape ferme une couche — fusionné dans `dev` (`8f65128c`, `74f2ce2d`). Le strip EXIF JPEG est côté SERVEUR (`f0387007`, `528934ec`) → hors périmètre client. |
+| `feat/voice-join-confirmation` | `3d737a55` | 2026-12-20 | PORTÉ | Confirmation avant de rejoindre un canal vocal — fusionné dans `dev` (`3d737a55`). |
+| `feat/you-in-message-2` | `77b88f9c` | 2026-12-20 | PORTÉ | Préfixe « You: » sur son dernier DM dans la liste — fusionné dans `dev` (`77b88f9c`). |
+| `feat/spaces-voice-presence` | `29df98a3` | 2026-12-19 | PORTÉ | Présence vocale au survol d'un space — fusionné dans `dev` (`29df98a3`). |
+| `feat/screenshare-watch-list` | `1372299a` | 2026-12-19 | PORTÉ | Liste des spectateurs d'un partage — fusionné dans `dev` (`1372299a`). |
+| `feat/change-instance` | `a39b9149` | 2026-12-18 | PORTÉ | Changement d'instance depuis la page de login desktop — fusionné dans `dev` (`a39b9149`). |
+| `feat/dm-bubble-status` | `f8286829` | 2026-12-20 | PORTÉ | Statut du partenaire sur bulles DM 1-on-1 — fusionné dans `dev` (`f8286829`). |
+| `feat/notifications-upstream` | `ff014ffa` | 2026-12-20 | OBSOLÈTE (partiellement) | 2 commits hors `dev` : `ff014ffa` (bulles DM, déjà couvert par `f8286829` dans `dev`) et `4035d83c` (notifications OS/Web Push, mentions nommées, badge space — déjà dans `main` via la sync v1.13.0). Pas de portage supplémentaire ; vérifier que `4035d83c` ⊆ notre frontend déjà synchronisé. |
+| `feat/tiles-merge-upstream` | `242914d7` | 2026-12-16 | OBSOLÈTE | « merge a sharer's tile into their stream tile when the camera is off » — hors `dev`, mais `feat/tiles-merge` (`e30ef4ca`, 0 commit hors dev) porte la même fonction déjà fusionnée dans `dev` ; la variante upstream est dépassée. |
+| `feat/tiles-merge` | `e30ef4ca` | 2026-12-16 | DÉJÀ PORTÉ | 0 commit hors `dev` → fusionné dans `dev` → couvert par la sync. |
+| `feat/fullscreen` | `04557fa7` | 2026-12-16 | DÉJÀ PORTÉ | 0 commit hors `dev`/`main` → dans v1.13.0. |
+| `feat/notifications` | `f5c5d675` | 2026-12-18 | DÉJÀ PORTÉ | 0 commit hors `main` → dans v1.13.0. |
+| `feat/right-click-menu` | `2c653179` | 2026-12-17 | DÉJÀ PORTÉ | 0 commit hors `main` → dans v1.13.0. |
+| `feat/vocal-chat-button` | `d8a6b14d` | 2026-12-17 | DÉJÀ PORTÉ | 0 commit hors `main` → dans v1.13.0. |
+| `feat/voice-channel-enhancer` | `fbcfe6bb` | 2026-12-18 | DÉJÀ PORTÉ | 0 commit hors `main` → dans v1.13.0. |
+| `feat/voice-join-confirmation` (variante `feat/voice-channel-enhancer` incluse) | — | — | DÉJÀ PORTÉ | couverts ci-dessus. |
+| `dev-screenshare-watch-list` | `31fb7d36` | 2026-12-19 | OBSOLÈTE | 0 commit hors `dev` → variante de travail fusionnée. |
+| `dev-spaces-voice-presence` | `f54d6b60` | 2026-12-19 | OBSOLÈTE | 0 commit hors `dev` → variante de travail fusionnée. |
+| `fix/s3-test-unhandled-abort` | `528934ec` | 2026-12-20 | HORS PÉRIMÈTRE | Test serveur S3 (`packages/server`) — le client ne réécrit pas le serveur. |
+| `dependabot/npm_and_yarn/ws-8.23.0` | `17ed79d9` | 2026-12-18 | HORS PÉRIMÈTRE | bump `ws` côté serveur (`packages/web` n'a pas de dep `ws` ; notre frontend non plus). Non applicable au client. |
+| `fork/ci-config` | `3c7e1097` | 2026-12-19 | HORS PÉRIMÈTRE | Config CI du fork (workflows) — notre CI est `.gitea/workflows/rc-matrix.yml` (tag-only), déjà alignée par la décision utilisateur. |
+| `merge/no-more-sound-into-dev` | `e00d5024` | 2026-12-20 | OBSOLÈTE | Branch de merge ; contenu dans `dev`. |
+| `merge/pinned-message-into-dev` | `5afbb821` | 2026-12-20 | OBSOLÈTE | Branch de merge ; contenu dans `dev`. |
+| `merge/vertical-image-into-dev` | `c799cbb0` | 2026-12-20 | OBSOLÈTE | Branch de merge ; contenu dans `dev`. |
+| `releases/v1.13.0` | `07afa6c8` | 2026-12-18 | DÉJÀ PORTÉ | = `main`, déjà synchronisé. |
+| `upstream` | `c3290e3c` | 2026-11-25 | OBSOLÈTE | Snapshot upstream antérieur (référence M0 historique `c3290e3c`), dépassé par `main`/`dev`. |
+
+## 2. Contenu client à porter (fichiers web de `dev` absents de notre frontend — 40 fichiers vérifiés)
+
+Vérifié le 2026-12-20 : 127 fichiers web de `main..dev` déjà présents dans notre frontend, **40 absents** (liste exacte) :
+
+`components/auth/LoginPage.instance.test.tsx`, `components/chat/AttachmentProgress.test.tsx`, `components/chat/PinConfirmDialog.tsx`, `components/chat/PinIcon.tsx`, `components/chat/PinnedMessagesPopover.tsx`, `components/chat/PinnedSystemRow.tsx`, `components/chat/WebhookBadge.tsx`, `components/chat/embeds/WebhookEmbed.tsx`, `components/layout/ChannelSidebar.userArea.test.tsx`, `components/layout/ChannelSidebar.voiceJoin.test.tsx`, `components/layout/SidebarDmBubbles.test.tsx`, `components/layout/SpaceHoverCard.tsx`, `components/layout/SpaceHoverCard.test.tsx`, `components/layout/SpaceVoiceIndicator.tsx`, `components/modals/ChannelWebhooks.tsx`, `components/ui/ProfileStatusPicker.tsx`, `components/voice/AfkButton.tsx`, `components/voice/CameraControl.tsx`, `components/voice/StreamWatchersBadge.tsx`, `components/voice/StreamWatchersBadge.test.tsx`, `components/voice/VoiceJoinConfirmDialog.tsx`, `components/voice/VoiceJoinConfirmDialog.test.tsx`, `hooks/useSpaceVoicePresence.ts`, `hooks/useVoiceChannelClick.ts`, `hooks/useVoiceChannelClick.test.ts`, `stores/pinStore.ts`, `stores/pinStore.test.ts`, `stores/spaceVoiceRosterStore.ts`, `stores/spaceVoiceRosterStore.test.ts`, `stores/voiceStore.afkExit.test.ts`, `stores/voiceStore.joinConfirm.test.ts`, `utils/assetUrls.test.ts`, `utils/pinActions.ts`, `utils/spaceVoicePresence.ts`, `utils/spaceVoicePresence.test.ts`, `utils/streamWatchers.ts`, `utils/streamWatchers.test.ts`, `utils/transferProgress.ts`, `utils/windowAttention.ts`, `utils/windowAttention.test.ts`.
+
+Note : `WebhookBadge.tsx`, `WebhookEmbed.tsx`, `ChannelWebhooks.tsx` dépendent de la fonctionnalité webhook côté SERVEUR (`b4799227`, `packages/server/src/routes/webhooks.ts`, drizzle `0033_channel_webhooks.sql`) → **reportés** : le client n'a rien à afficher tant que le serveur déployé ne supporte pas les webhooks. À re-planifier si le serveur gagne les webhooks.
+
+## 3. Paquets de travail (responsable, dépendances, critères d'acceptation)
+
+Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniquement. Fichiers disjoints, éditions parallèles autorisées, partagés en série.
+
+### PAQUET F1 — AFK (Claude, frontend/src/components/voice/AfkButton.tsx, stores/voiceStore.ts, hooks)
+- Source dev : `886ab03a` + `79dbe3ab` + `29f849fa` + `dc0f67e8`. État client-only `voiceStore.afkPreviousAudio` (persisté via partialize), `toggleAfk()` force mute+deafen, pause (pas tear-down) caméra/partage via `afkMedia` WeakMap, exits PTT/keybinds/mute/deafen reprennent le média.
+- Dépendances : aucune (client-only ; le serveur traité comme self-mute/deafen).
+- Acceptation : tsc 0, vitest ciblé + complet verts, `pnpm build` 0 ; bouton rendu seulement dans un canal vocal (pas d'appel DM) ; mute/deafen désactivés pendant AFK ; reprise du média exact au exit. RÉEL à vérifier : audio réel Windows/macOS/Linux.
+
+### PAQUET F2 — Messages épinglés (Claude, stores/pinStore.ts, utils/pinActions.ts, components/chat/Pin*)
+- Source dev : `f203cdb1`. `pinStore` (hosts `ready.supportsPins`, states, lists, openChannelId), `pinActions` (requests + updates cache), composants PinConfirmDialog/PinIcon/PinnedMessagesPopover/PinnedSystemRow, events `message_pin_updated`.
+- Dépendances : serveur doit annoncer `supportsPins` ; dégradation gracieuse sinon (pas de bouton).
+- Acceptation : tsc 0, tests pinStore/pinActions verts, build 0 ; pin offert seulement si l'origine l'annonce ; panel liste newest-pin-first, marque stale si message non détenu.
+
+### PAQUET F3 — Statut utilisateur depuis sa carte profil (Claude, components/ui/ProfileStatusPicker.tsx)
+- Source dev : `a81ca05b`. Acceptation : tsc 0, tests, build 0 ; statut choisi depuis la carte du profil utilisateur.
+
+### PAQUET F4 — Pause/reprise caméra et partage (Claude, components/voice/CameraControl.tsx)
+- Source dev : `4df590b1`. Acceptation : tsc 0, tests, build 0 ; pause mute en place (reste订阅), reprise un-mute ; partagé avec F1 (AFK pause) — séquence les éditions `voiceStore.ts`.
+
+### PAQUET F5 — Pas de son/notification pour le canal affiché (Claude, utils/windowAttention.ts)
+- Source dev : `25042a7f`. Acceptation : tsc 0, tests windowAttention, build 0 ; aucun son/notification quand le canal est à l'écran.
+
+### PAQUET F6 — Photos verticales upright + Escape (Claude, upload/preview)
+- Source dev : `8f65128c`, `74f2ce2d` (partie client : display upright, Escape ferme preview/couche, un Escape ferme une couche au-dessus d'un appel plein écran). Le strip EXIF est serveur → hors périmètre.
+- Acceptation : tsc 0, tests, build 0 ; photo portrait affichée droite ; Escape ferme la preview puis les couches une par une.
+
+### PAQUET F7 — Confirmation avant rejoindre un canal vocal (Claude, components/voice/VoiceJoinConfirmDialog.tsx, hooks/useVoiceChannelClick.ts, stores/voiceStore.joinConfirm)
+- Source dev : `3d737a55`. Acceptation : tsc 0, tests joinConfirm, build 0 ; clic simple → dialog de confirmation avant join.
+
+### PAQUET F8 — Préfixe « You: » sur son dernier DM (Claude, utils/dmFormatters — déjà présent, compléter)
+- Source dev : `77b88f9c`. Acceptation : tsc 0, tests dmFormatters, build 0 ; préfixe « You: » sur le dernier message personnel dans la liste DM.
+
+### PAQUET F9 — Présence vocale au survol d'un space (Claude, components/layout/SpaceHoverCard.tsx, SpaceVoiceIndicator.tsx, hooks/useSpaceVoicePresence.ts, stores/spaceVoiceRosterStore.ts, utils/spaceVoicePresence.ts)
+- Source dev : `29df98a3`. Acceptation : tsc 0, tests spaceVoicePresence/roster, build 0 ; survol d'un space → qui est en vocal.
+
+### PAQUET F10 — Spectateurs d'un partage (Claude, components/voice/StreamWatchersBadge.tsx, utils/streamWatchers.ts)
+- Source dev : `1372299a`. Acceptation : tsc 0, tests streamWatchers, build 0 ; le partageur voit qui regarde son stream.
+
+### PAQUET F11 — Changement d'instance depuis la page de login desktop (Claude, components/auth/LoginPage.instance.test.tsx + flow login)
+- Source dev : `a39b9149`. Dépendance : `instanceStore`/`instance_url_*` Rust déjà présents. Acceptation : tsc 0, test LoginPage.instance, build 0 ; changement d'instance possible depuis le login desktop.
+
+### PAQUET F12 — Statut du partenaire sur bulles DM (Claude, components/layout/SidebarDmBubbles.tsx + .test.tsx)
+- Source dev : `f8286829` (+ `ff014ffa` équivalent). Acceptation : tsc 0, tests SidebarDmBubbles, build 0 ; statut du partenaire visible sur les bulles DM 1-on-1.
+
+### PAQUET R1 — Codex : vérification Rust des paquets client (aucun nouveau code attendu)
+- Vérifier que les commandes IPC utilisées par F1-F12 existent déjà (`voice_status`, `message_pin_updated`, instance commands, window attention) et signaler toute commande manquante à porter côté Rust (fichiers `src-tauri/` uniquement).
+- Acceptation : rapport写明 « tout existe / il manque X », gates cargo check/clippy/fmt 0 si modification.
+
+## 4. Séquencement et coordination
+
+- F1+F4 touchent `voiceStore.ts` → **éditionséquentiel** (F1 puis F4, ou F4 puis F1) ; F7 touche aussi `voiceStore` (joinConfirm) → séquence F7 après F1/F4.
+- F2 (pinStore/pinActions) et F9/F10/F12 touchent des fichiers disjoints → parallèles autorisés.
+- Claude travaille `frontend/` ; Codex R1 en parallèle sur `src-tauri/` (lecture seule sauf gap).
+- Chaque paquet terminé → OpenCode intègre, valide (tsc/vitest/build ou cargo gates), commit, push, nouvelle tâche immédiate.
+- Jalons : ces paquets sont **P1** pour la V1.0.0 stable ; la RC suivante est `v1.0.0-rc.16` après intégration des paquets P0 restants (C5 déjà fait, gaps fenêtre déjà faits).
+
+## 5. Décisions et justifications (règle : aucune branche ignorée)
+
+- **Portés (P1)** : F1-F12 ci-dessus (client-only ou dépendance serveur déjà présente).
+- **Reportés** : WebhookBadge/WebhookEmbed/ChannelWebhooks (dépendent du serveur webhooks, non déployé).
+- **Hors périmètre (justifié)** : `fix/s3-test-unhandled-abort` (test serveur), `dependabot/ws` (dep serveur absente du client), `fork/ci-config` (notre CI Gitea tag-only déjà alignée), strip EXIF JPEG (`f0387007`, serveur).
+- **Obsolètes/doublons (justifiés)** : `feat/notifications-upstream` (couvert par `f8286829`+`main`), `feat/tiles-merge-upstream` (variante dépassée vs `feat/tiles-merge` dans dev), `dev-screenshare-watch-list`, `dev-spaces-voice-presence`, `merge/*` (branches de merge), `upstream` (snapshot antérieur), `releases/v1.13.0` (= main).
+- **Déjà portés** : toutes les branches à 0 commit au-dessus de `main`/`dev` (sync v1.13.0 par `5d84922a`).
+
+Aucune feature ne sera déclarée terminée sans preuve vérifiable (sorties réelles) et reliage à la source dev.

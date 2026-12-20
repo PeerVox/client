@@ -5,6 +5,17 @@
 > M0 audit/scaffold, M1 portage desktop, M2 parité fonctionnelle, M3 mobile,
 > M4 tests/sécurité, M5 packaging/CI-CD). Coordinateur : OpenCode (Hermes retiré).
 
+> **Note 2026-12-20** : roadmap synchronisée sur TOUTES les branches nommées du fork
+> KriKrixs (`upstream-kirikrixs`, fetch `--prune` du 2026-12-20). Inventaire des 32
+> branches + décisions + paquets de travail F1-F12/R1 : `analysis/KRIKRIXS-BRANCHES-ROADMAP.md`.
+> Référence client : `main`=`07afa6c8` (v1.13.0, intégré par `5d84922a`) ; référence de
+> travail : `dev`=`671f50e5` (29 commits non-merge au-dessus de main). Règle permanente :
+> aucune branche nommée ignorée ; toute exclusion est justifiée. Paquets P1 (AFK, épinglés,
+> statut profil, pause caméra/partage, silence canal-affiché, photos verticales,
+> confirmation join vocal, « You: » DM, présence vocale survol, spectateurs partage,
+> changement d'instance login, bulles DM statut) — responsables : Claude (`frontend/`),
+> Codex (`src-tauri/` vérification IPC). Jalons M2 (parité fonctionnelle) concerné.
+
 Découpage en jalons. Chaque tâche a un responsable, des dépendances, des critères d'acceptation et des tests associés (voir `BACKLOG.md`).
 
 | Jalon | Intitulé | Dépendances | Statut |
