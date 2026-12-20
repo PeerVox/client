@@ -6,6 +6,7 @@ import { isStickerMessage } from '../../utils/stickerMessages';
 import { useUIStore } from '../../stores/uiStore';
 import { useTransferStore } from '../../stores/transferStore';
 import i18n from '../../i18n';
+import { openExternal } from '../../platform/openExternal';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮'];
 
@@ -289,7 +290,7 @@ function buildLinkMenuItems(sourceUrl?: string | null): ContextMenuItem[] {
         </svg>
       ),
       onClick: () => {
-        window.open(sourceUrl, '_blank', 'noopener');
+        openExternal(sourceUrl);
       },
     });
     items.push({ key: 'link-sep', type: 'separator' });

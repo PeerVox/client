@@ -2,6 +2,7 @@ import { useUIStore } from '../stores/uiStore';
 import { useTransferStore } from '../stores/transferStore';
 import { homeOrigin } from '../platform/homeInstance';
 import i18n from '../i18n';
+import { openExternal } from '../platform/openExternal';
 
 function deriveFilename(url: string): string {
   try {
@@ -33,7 +34,7 @@ export async function saveImage(url: string, filename?: string): Promise<void> {
       throw new Error(t.error?.message ?? 'Download failed');
     }
   } catch {
-    window.open(url, '_blank', 'noopener');
+    openExternal(url);
     useUIStore.getState().addToast('Opened in new tab', 'info', 3000);
   }
 }

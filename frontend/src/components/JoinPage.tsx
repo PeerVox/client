@@ -14,6 +14,7 @@ import { sendInviteJoinRequest, type InviteRequestOutcome } from '../utils/invit
 import { FallbackNotice } from './modals/RemotePasswordStep';
 import { homeHost } from '../platform/homeInstance';
 import { isTauri } from '../platform/tauriBridge';
+import { openExternal } from '../platform/openExternal';
 
 type JoinPhase = 'preview' | 'connect' | 'fallback' | 'other-instance' | 'already-member' | 'request-sent';
 
@@ -255,7 +256,7 @@ export function JoinPage() {
     if (isTauri()) {
       // Navigating the webview would replace the app (and expose its IPC bridge
       // to the other instance). Open the target outside the app instead.
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      openExternal(targetUrl);
       return;
     }
     window.location.href = targetUrl;
