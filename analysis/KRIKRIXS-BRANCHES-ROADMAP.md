@@ -96,7 +96,7 @@ Périmètre strict : Claude = `frontend/` uniquement ; Codex = `src-tauri/` uniq
 ### PAQUET F11 — Changement d'instance depuis la page de login desktop (Claude, components/auth/LoginPage.instance.test.tsx + flow login)
 - Source dev : `a39b9149`. Dépendance : `instanceStore`/`instance_url_*` Rust déjà présents. Acceptation : tsc 0, test LoginPage.instance, build 0 ; changement d'instance possible depuis le login desktop.
 
-### PAQUET F12 — Statut du partenaire sur bulles DM (Claude, components/layout/SidebarDmBubbles.tsx + .test.tsx)
+### PAQUET F12 — Statut du partenaire sur bulles DM (Claude, components/layout/SidebarDmBubbles.tsx + .test.tsx) — **PORTÉ 2026-12-20 (commit ea763a92)**
 - Source dev : `f8286829` (+ `ff014ffa` équivalent). Acceptation : tsc 0, tests SidebarDmBubbles, build 0 ; statut du partenaire visible sur les bulles DM 1-on-1.
 
 ### PAQUET R1 — Codex : vérification Rust des paquets client (FAIT 2026-12-20, seq 656)
