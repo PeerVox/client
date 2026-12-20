@@ -301,7 +301,8 @@
     },
     "title": "Atalhos",
     "note": {
-      "webOnly": "Os atalhos funcionam enquanto esta aba estiver em foco. Para atalhos globais que funcionam em outros apps, use o app para desktop."
+      "webOnly": "Os atalhos funcionam enquanto esta aba estiver em foco. Para atalhos globais que funcionam em outros apps, use o app para desktop.",
+      "tauriLocalOnly": "Os atalhos globais ainda não estão disponíveis neste app: os atalhos, incluindo o push-to-talk, só funcionam enquanto a janela do Backspace estiver em foco."
     },
     "section": {
       "voice": "Atalhos de voz"

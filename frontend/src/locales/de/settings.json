@@ -300,7 +300,8 @@
     },
     "title": "Tastenkürzel",
     "note": {
-      "webOnly": "Tastenkürzel funktionieren, solange dieser Tab im Vordergrund ist. Für globale Tastenkürzel, die auch in anderen Apps gelten, nutze die Desktop-App."
+      "webOnly": "Tastenkürzel funktionieren, solange dieser Tab im Vordergrund ist. Für globale Tastenkürzel, die auch in anderen Apps gelten, nutze die Desktop-App.",
+      "tauriLocalOnly": "Globale Tastenkürzel sind in dieser App noch nicht verfügbar: Tastenkürzel, auch Push-to-Talk, funktionieren nur, solange das Backspace-Fenster im Vordergrund ist."
     },
     "section": {
       "voice": "Sprach-Tastenkürzel"

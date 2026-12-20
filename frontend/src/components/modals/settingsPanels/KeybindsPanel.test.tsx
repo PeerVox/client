@@ -3,16 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeybindsPanel } from './KeybindsPanel';
 import { useKeybindStore } from '../../../stores/keybindStore';
 
-const mock = vi.hoisted(() => ({ status: null as KeybindPortalStatus | null }));
+const mock = vi.hoisted(() => ({ status: null as KeybindPortalStatus | null, tauri: false }));
 vi.mock('../../../hooks/useKeybindPortalStatus', () => ({ useKeybindPortalStatus: () => mock.status }));
-vi.mock('../../../platform/platform', () => ({ isElectron: () => true, isElectronMac: () => false }));
+vi.mock('../../../platform/platform', () => ({ isElectron: () => true, isElectronMac: () => false, isTauriShell: () => mock.tauri }));
 const retry = vi.fn();
 beforeEach(() => {
   retry.mockClear();
   window.backspace = { retryKeybindPortal: retry } as unknown as BackspaceElectronAPI;
   useKeybindStore.setState({ keybinds: [{ actionId: 'pushToTalk', keys: [123], displayLabel: 'STALE LOCAL KEY' }] });
 });
-afterEach(() => { cleanup(); delete window.backspace; mock.status = null; });
+afterEach(() => { cleanup(); delete window.backspace; mock.status = null; mock.tauri = false; });
 
 describe('system-managed Wayland shortcuts panel', () => {
   it('requests first registration on opening idle settings, not on ordinary rerenders', () => {
@@ -54,5 +54,18 @@ describe('system-managed Wayland shortcuts panel', () => {
     expect(screen.getByText('STALE LOCAL KEY')).toBeInTheDocument();
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Delete' })));
     expect(useKeybindStore.getState().keybinds).toEqual([]);
+  });
+});
+
+describe('note sur les raccourcis locaux (Tauri)', () => {
+  const NOTE = /Global shortcuts are not available in this app yet/;
+  it('Tauri : prévient que les raccourcis (PTT compris) ne fonctionnent que fenêtre au premier plan', () => {
+    mock.tauri = true;
+    render(<KeybindsPanel />);
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+  });
+  it('Electron : pas de note', () => {
+    render(<KeybindsPanel />);
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
 });

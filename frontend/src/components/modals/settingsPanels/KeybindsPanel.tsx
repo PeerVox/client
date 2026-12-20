@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useKeybindStore, BINDABLE_ACTIONS, Keybind } from '../../../stores/keybindStore';
-import { isElectron, isElectronMac } from '../../../platform/platform';
+import { isElectron, isElectronMac, isTauriShell } from '../../../platform/platform';
 import { useKeybindPortalStatus } from '../../../hooks/useKeybindPortalStatus';
 
 // ---------------------------------------------------------------------------
@@ -384,6 +384,13 @@ export function KeybindsPanel() {
       {!isElectron() && (
         <div className="text-xs text-txt-tertiary px-1">
           {t('keybinds.note.webOnly')}
+        </div>
+      )}
+
+      {/* Tauri : pas de raccourcis globaux (syncKeybinds = false), seulement dans la fenêtre */}
+      {isTauriShell() && (
+        <div className="text-xs text-txt-tertiary px-1">
+          {t('keybinds.note.tauriLocalOnly')}
         </div>
       )}
 

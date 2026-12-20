@@ -51,7 +51,8 @@ function buildBridge(): BackspaceElectronAPI {
     onUpdateStatusChanged: noopUnsub,
 
     onWindowFocusChange: (cb) => {
-      void getCurrentWindow().onFocusChanged(({ payload }) => cb(payload));
+      // Sans écoute du focus, les notifications restent actives en arrière-plan : on ignore l'échec.
+      void Promise.resolve(getCurrentWindow().onFocusChanged(({ payload }) => cb(payload))).catch(() => {});
     },
 
     onDeepLink: () => {},
