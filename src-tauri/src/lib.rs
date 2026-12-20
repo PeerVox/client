@@ -210,6 +210,11 @@ pub fn run() {
             })
             .build(),
     );
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_autostart::init(
+        tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+        None,
+    ));
     builder
         .setup(|app| {
             app.manage(crate::commands::PttShortcutState::default());
@@ -304,6 +309,9 @@ pub fn run() {
             crate::commands::presence_update,
             crate::commands::send_notification,
             crate::commands::ptt_set_shortcut,
+            crate::commands::set_badge_count,
+            crate::commands::autostart_set_enabled,
+            crate::commands::autostart_is_enabled,
         ])
         .run(tauri::generate_context!())
         .expect("échec du lancement du shell Tauri");

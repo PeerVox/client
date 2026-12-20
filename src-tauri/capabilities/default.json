@@ -20,6 +20,8 @@
     },
     "window-focus-command",
     "ptt-shortcut-command",
+    "badge-command",
+    "autostart-commands",
     "native-shell-commands"
   ]
 }

@@ -600,6 +600,79 @@ pub fn send_notification(
         .map_err(|_| "Notification native indisponible".to_owned())
 }
 
+#[tauri::command(rename_all = "camelCase")]
+pub fn set_badge_count(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    count: u32,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let overlay = if count == 0 {
+            None
+        } else {
+            Some(
+                app.default_window_icon()
+                    .cloned()
+                    .ok_or_else(|| "Icône de badge indisponible".to_owned())?,
+            )
+        };
+        window
+            .set_overlay_icon(overlay)
+            .map_err(|_| "Impossible de mettre à jour le badge".to_owned())
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
+    {
+        let _ = app;
+        window
+            .set_badge_count((count > 0).then_some(i64::from(count)))
+            .map_err(|_| "Impossible de mettre à jour le badge".to_owned())
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = (app, window, count);
+        Ok(())
+    }
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn autostart_set_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+
+        let manager = app.autolaunch();
+        if enabled {
+            manager.enable()
+        } else {
+            manager.disable()
+        }
+        .map_err(|_| "Impossible de modifier le démarrage automatique".to_owned())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, enabled);
+        Err("Démarrage automatique indisponible sur cette plateforme".to_owned())
+    }
+}
+
+#[tauri::command(rename_all = "camelCase")]
+pub fn autostart_is_enabled(app: AppHandle) -> Result<bool, String> {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_autostart::ManagerExt;
+
+        app.autolaunch()
+            .is_enabled()
+            .map_err(|_| "Impossible de lire le démarrage automatique".to_owned())
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

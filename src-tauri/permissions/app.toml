@@ -47,6 +47,16 @@ description = "Autorise l'enregistrement ou le retrait du raccourci global PTT."
 commands.allow = ["ptt_set_shortcut"]
 
 [[permission]]
+identifier = "badge-command"
+description = "Autorise uniquement la mise à jour du badge de tâche de la fenêtre."
+commands.allow = ["set_badge_count"]
+
+[[permission]]
+identifier = "autostart-commands"
+description = "Autorise la lecture et le réglage du démarrage automatique."
+commands.allow = ["autostart_set_enabled", "autostart_is_enabled"]
+
+[[permission]]
 identifier = "notification-commands"
 description = "Autorise l'envoi de notifications natives via la commande dédiée."
 commands.allow = ["send_notification"]
