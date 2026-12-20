@@ -1,17 +1,12 @@
 name: Backspace build matrix
 
-# Aucun tag : un build par push sur feat/v1.0.0 (hors documentation) ou par
-# lancement manuel. Les fichiers produits sont téléchargeables comme artefacts
-# du run Gitea ; aucune release n'est créée.
+# Un seul build par RC : le workflow ne part QUE sur le push d'un tag
+# v1.0.0-rc.N (ni push de branche, ni lancement manuel). Les fichiers produits
+# sont téléchargeables comme artefacts du run Gitea ; aucune release n'est créée.
 on:
   push:
-    branches:
-      - feat/v1.0.0
-    paths-ignore:
-      - '**.md'
-      - 'analysis/**'
-      - 'docs/**'
-  workflow_dispatch:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -21,7 +16,8 @@ permissions:
 # est autonome, comme le workflow mono-job de la rc.14 qui fonctionnait.
 
 env:
-  BUILD_ID: build-${{ github.run_number }}
+  # Nom des fichiers : le tag lui-même (ex. Backspace-v1.0.0-rc.16-win-x64.exe).
+  BUILD_ID: ${{ github.ref_name }}
   SCCACHE_BUCKET: rust-ci-sccache
   SCCACHE_ENDPOINT: 10.0.45.38:7481
   CEPH_ENDPOINT_URL: http://10.0.45.38:7481
