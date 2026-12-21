@@ -316,7 +316,7 @@ jobs:
             case "$soname" in
               libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libresolv.so.*|ld-linux*.so.*) continue ;;
             esac
-            if find "$root/usr" \( -type f -o -type l \) -name "$soname" -print -quit | grep -q .; then
+            if [ -n "$(find "$root/usr" \( -type f -o -type l \) -name "$soname" -print -quit)" ]; then
               continue
             fi
             echo "Ajout dépendance AppImage absente: $soname ($resolved)"
@@ -369,11 +369,11 @@ jobs:
           host_webkit="$(readlink -f /usr/lib/libwebkit2gtk-4.1.so.0)"
           bundled_webkit="$(find "$final_root/usr/lib" -maxdepth 1 -name 'libwebkit2gtk-4.1.so.0*' -print -quit)"
           test -n "$bundled_webkit" || { echo "ERREUR: libwebkit2gtk-4.1 absent de l'AppImage finale"; exit 1; }
-          host_webkit_build_id="$(readelf -n "$host_webkit" | awk '/Build ID:/ {print $3; exit}')"
-          bundled_webkit_build_id="$(readelf -n "$bundled_webkit" | awk '/Build ID:/ {print $3; exit}')"
+          host_webkit_build_id="$(readelf -n "$host_webkit" | awk '/Build ID:/ && !done {print $3; done=1}')"
+          bundled_webkit_build_id="$(readelf -n "$bundled_webkit" | awk '/Build ID:/ && !done {print $3; done=1}')"
           test -n "$host_webkit_build_id" && test "$host_webkit_build_id" = "$bundled_webkit_build_id" \
             || { echo "ERREUR: build-id WebKitGTK embarqué différent du paquet Arch du job"; exit 1; }
-          webkit_source_version="$(strings "$bundled_webkit" | grep -oE 'webkitgtk-2\.[0-9]+\.[0-9]+' | head -n1 | cut -d- -f2)"
+          webkit_source_version="$(strings "$bundled_webkit" | grep -oE 'webkitgtk-2\.[0-9]+\.[0-9]+' | sed -n '1p' | cut -d- -f2)"
           test -n "$webkit_source_version" \
             || { echo "ERREUR: version source WebKitGTK introuvable dans l'artefact"; exit 1; }
           echo "WebKitGTK Arch package=$webkit_pkg_version ; AppImage source=$webkit_source_version ; build-id=$bundled_webkit_build_id"
@@ -456,7 +456,7 @@ jobs:
             "LD_LIBRARY_PATH=$bundle_lib_path")
           gst_tool="$(command -v gst-inspect-1.0)"
           host_gst_version="$(pkg-config --modversion gstreamer-1.0)"
-          bundled_gst_version="$("${gst_env[@]}" "$gst_tool" --version | sed -n 's/^GStreamer //p' | head -n1)"
+          bundled_gst_version="$("${gst_env[@]}" "$gst_tool" --version | sed -n 's/^GStreamer //p' | sed -n '1p')"
           test -n "$bundled_gst_version" || { echo "ERREUR: version GStreamer embarquée illisible"; exit 1; }
           host_gst_api="${host_gst_version%.*}"
           bundled_gst_api="${bundled_gst_version%.*}"
@@ -471,7 +471,7 @@ jobs:
           for plugin in "${required_plugins[@]}"; do
             details="$("${gst_env[@]}" "$gst_tool" "$plugin")" \
               || { echo "ERREUR: plugin GStreamer absent/inchargeable dans l'AppImage: $plugin"; exit 1; }
-            plugin_version="$(printf '%s\n' "$details" | sed -n 's/^[[:space:]]*Version[[:space:]]*//p' | head -n1)"
+            plugin_version="$(printf '%s\n' "$details" | sed -n 's/^[[:space:]]*Version[[:space:]]*//p' | sed -n '1p')"
             if [[ "$plugin_version" =~ ^1\.[0-9]+\.[0-9]+ ]]; then
               plugin_api="$(printf '%s' "$plugin_version" | awk -F. '{print $1 "." $2}')"
               test "$plugin_api" = "$bundled_gst_api" \
