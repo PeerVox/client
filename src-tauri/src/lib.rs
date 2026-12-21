@@ -153,6 +153,28 @@ fn is_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     window.is_fullscreen().map_err(|e| e.to_string())
 }
 
+/// Ctrl+Shift+I : ouvre/ferme l'inspecteur web (devtools Tauri 2).
+/// L'API n'existe qu'en debug ou avec la feature Cargo `devtools` (builds RC et
+/// builds de diagnostic) ; hors de ce build la commande rejette au lieu
+/// d'exposer l'inspecteur, donc la fonctionnalité reste réservée aux RC.
+#[tauri::command]
+fn toggle_devtools(window: WebviewWindow) -> Result<(), String> {
+    #[cfg(any(debug_assertions, feature = "devtools"))]
+    {
+        if window.is_devtools_open() {
+            window.close_devtools();
+        } else {
+            window.open_devtools();
+        }
+        Ok(())
+    }
+    #[cfg(not(any(debug_assertions, feature = "devtools")))]
+    {
+        let _ = window;
+        Err("devtools non compilé dans ce build".into())
+    }
+}
+
 #[tauri::command]
 fn window_set_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     crate::window::set_size(&window, width, height)
@@ -283,6 +305,7 @@ pub fn run() {
             window_focus,
             window_fullscreen,
             is_fullscreen,
+            toggle_devtools,
             window_set_size,
             window_set_position,
             instance_url_get,

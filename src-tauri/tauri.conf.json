@@ -20,7 +20,8 @@
         "minWidth": 768,
         "minHeight": 480,
         "decorations": false,
-        "resizable": true
+        "resizable": true,
+        "devtools": true
       }
     ],
     "security": {

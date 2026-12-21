@@ -174,7 +174,7 @@ jobs:
           set -euo pipefail
           started="$(date +%s)"
           cd src-tauri
-          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --ci --config '{"build":{"beforeBuildCommand":null}}'
+          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           elapsed=$(( $(date +%s) - started ))
           echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
           cd ..
@@ -236,7 +236,7 @@ jobs:
             base-devel rust nodejs npm pnpm curl jq file patchelf git openssh \
             webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
             gst-plugins-bad gst-plugins-ugly gst-libav gst-plugin-rsaudiofx \
-            pipewire squashfs-tools \
+            pipewire squashfs-tools python-gobject xorg-server-xvfb \
             openssl pkg-config
           # gst-plugins-bad fournit libgstwebrtc.so (webrtcbin) — requis par WebKitGTK pour getUserMedia/WebRTC.
           test -f /usr/lib/gstreamer-1.0/libgstwebrtc.so || { echo "ERREUR: libgstwebrtc.so (webrtcbin) absent après installation gst-plugins-bad"; exit 1; }
@@ -270,7 +270,7 @@ jobs:
           set -euo pipefail
           started="$(date +%s)"
           cd src-tauri
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --ci --config '{"build":{"beforeBuildCommand":null}}'
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           cd ..
           mkdir -p dist
           appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
@@ -362,6 +362,91 @@ jobs:
           final_plugin_dir="$final_root/usr/lib/gstreamer-1.0"
           final_scanner="$final_plugin_dir/gst-plugin-scanner"
           test -x "$final_scanner" || { echo "ERREUR: scanner GStreamer embarqué absent/inexécutable"; exit 1; }
+
+          # Identifier précisément la WebKitGTK que l'AppImage embarque. Le
+          # build-id doit être identique au .so du paquet Arch utilisé au build.
+          webkit_pkg_version="$(pacman -Q webkit2gtk-4.1 | awk '{print $2}')"
+          host_webkit="$(readlink -f /usr/lib/libwebkit2gtk-4.1.so.0)"
+          bundled_webkit="$(find "$final_root/usr/lib" -maxdepth 1 -name 'libwebkit2gtk-4.1.so.0*' -print -quit)"
+          test -n "$bundled_webkit" || { echo "ERREUR: libwebkit2gtk-4.1 absent de l'AppImage finale"; exit 1; }
+          host_webkit_build_id="$(readelf -n "$host_webkit" | awk '/Build ID:/ {print $3; exit}')"
+          bundled_webkit_build_id="$(readelf -n "$bundled_webkit" | awk '/Build ID:/ {print $3; exit}')"
+          test -n "$host_webkit_build_id" && test "$host_webkit_build_id" = "$bundled_webkit_build_id" \
+            || { echo "ERREUR: build-id WebKitGTK embarqué différent du paquet Arch du job"; exit 1; }
+          webkit_source_version="$(strings "$bundled_webkit" | grep -oE 'webkitgtk-2\.[0-9]+\.[0-9]+' | head -n1 | cut -d- -f2)"
+          test -n "$webkit_source_version" \
+            || { echo "ERREUR: version source WebKitGTK introuvable dans l'artefact"; exit 1; }
+          echo "WebKitGTK Arch package=$webkit_pkg_version ; AppImage source=$webkit_source_version ; build-id=$bundled_webkit_build_id"
+          printf 'package=%s\nembedded_source=%s\nbuild_id=%s\n' \
+            "$webkit_pkg_version" "$webkit_source_version" "$bundled_webkit_build_id" \
+            > dist/webkit-turn-test.txt
+
+          # Reproduire le cas du test upstream WebKit 320931 dans un vrai
+          # WebKitWebView, avec l'URL TURN valide ?transport=udp. Le harness hôte
+          # utilise le même WebKitGTK binaire (build-id vérifié ci-dessus).
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 GDK_BACKEND=x11 \
+            xvfb-run -a -s '-screen 0 1280x800x24' python3 - <<'PY' > "$final_tmp/turn-result.json"
+          import gi
+          gi.require_version("Gtk", "3.0")
+          gi.require_version("WebKit2", "4.1")
+          from gi.repository import Gtk, GLib, WebKit2
+
+          loop = GLib.MainLoop()
+          state = {"started": False}
+          script = """(() => {
+            try {
+              const pc = new RTCPeerConnection({iceServers: [{
+                username: 'test', credential: 'test',
+                urls: ['turn:turn.example.invalid:3478?transport=udp']
+              }]});
+              pc.close();
+              return JSON.stringify({status: 'accepted'});
+            } catch (error) {
+              return JSON.stringify({status: 'rejected', name: error.name, message: error.message});
+            }
+          })()"""
+
+          def finished(view, result, _data):
+              try:
+                  print(view.evaluate_javascript_finish(result).to_string())
+              except Exception as error:
+                  print(__import__('json').dumps({"status": "harness-error", "message": str(error)}))
+              loop.quit()
+
+          def loaded(view, event):
+              if event == WebKit2.LoadEvent.FINISHED and not state["started"]:
+                  state["started"] = True
+                  view.evaluate_javascript(script, -1, None, None, None, finished, None)
+
+          window = Gtk.Window()
+          view = WebKit2.WebView()
+          window.add(view)
+          view.connect("load-changed", loaded)
+          window.show_all()
+          GLib.timeout_add_seconds(10, lambda: (loop.quit(), False)[1])
+          view.load_html("<!doctype html><title>TURN regression test</title>", "https://localhost/")
+          loop.run()
+          PY
+          turn_result="$(cat "$final_tmp/turn-result.json")"
+          turn_status="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", "invalid"))' <<< "$turn_result")"
+          case "$turn_status" in
+            accepted)
+              echo 'TURN query test: accepted (bug not reproduced; fixed behavior observed)' | tee -a dist/webkit-turn-test.txt
+              ;;
+            rejected)
+              turn_error="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("name", ""))' <<< "$turn_result")"
+              turn_message="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("message", ""))' <<< "$turn_result")"
+              if [[ "$turn_error" == SyntaxError && "$turn_message" == *'Invalid TURN URL query string'* ]]; then
+                echo "TURN query test: BUG 320931 reproduit par WebKitGTK $webkit_source_version ($turn_error: $turn_message)" | tee -a dist/webkit-turn-test.txt
+              else
+                echo "ERREUR: rejet TURN inattendu: $turn_result"; exit 1
+              fi
+              ;;
+            *)
+              echo "ERREUR: harness WebKitGTK TURN non concluant: $turn_result"; exit 1
+              ;;
+          esac
+
           bundle_lib_path="$(find "$final_root/usr" -type d \( -name lib -o -name lib64 \) -print | paste -sd: -)"
           gst_env=(env
             "GST_PLUGIN_SYSTEM_PATH_1_0=$final_plugin_dir"
@@ -520,7 +605,7 @@ jobs:
         run: |
           set -euo pipefail
           started="$(date +%s)"
-          bash scripts/ci-cargo-sccache-fallback.sh cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked
+          bash scripts/ci-cargo-sccache-fallback.sh cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked --features devtools
           elapsed=$(( $(date +%s) - started ))
           exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
           test -s "$exe"
@@ -629,7 +714,7 @@ jobs:
           set -euo pipefail
           started="$(date +%s)"
           cd src-tauri
-          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --ci --config '{"build":{"beforeBuildCommand":null}}'
+          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           cd ..
           app="src-tauri/target/$TARGET/release/backspace-tauri.exe"
           setup="$(find "src-tauri/target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"

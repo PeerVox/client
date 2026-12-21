@@ -12,6 +12,7 @@ import { useAuthStore } from './stores/authStore';
 import { titleBarMode } from './platform/platform';
 import { TitleBar } from './components/layout/TitleBar';
 import { useFullscreenShortcut } from './platform/useFullscreenShortcut';
+import { useDevtoolsShortcut } from './platform/useDevtoolsShortcut';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
@@ -51,6 +52,7 @@ export function App() {
   }, []);
 
   useFullscreenShortcut();
+  useDevtoolsShortcut();
   const barMode = titleBarMode();
   const showTitleBar = barMode !== 'none';
 

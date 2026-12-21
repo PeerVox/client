@@ -11,6 +11,8 @@ export const windowControls = {
   close: () => invoke<void>('window_close'),
   isMaximized: () => invoke<boolean>('window_is_maximized'),
   toggleFullscreen: () => invoke<void>('window_fullscreen'),
+  // Builds RC/diagnostic uniquement : la commande répond une erreur hors feature `devtools`.
+  toggleDevtools: () => invoke<void>('toggle_devtools'),
   onMaximizedChange: (cb: (maximized: boolean) => void): Promise<UnlistenFn> =>
     listen<boolean>('backspace://window-maximized', (e) => cb(e.payload)),
 };

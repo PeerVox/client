@@ -24,6 +24,10 @@ tauri-build = { version = "2", features = [] }
 # un simple `cargo build` / `cargo xwin build` non, d'où l'activation par défaut.
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+# Builds RC / diagnostic uniquement : compile l'inspecteur web (open/close_devtools)
+# en release. Sans cette feature, la clé `devtools` de tauri.conf.json est ignorée
+# par tauri-runtime-wry et la commande `toggle_devtools` répond une erreur.
+devtools = ["tauri/devtools"]
 
 [dependencies]
 tauri = { version = "2", features = [] }
