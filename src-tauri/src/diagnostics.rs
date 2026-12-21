@@ -33,10 +33,7 @@ pub struct DiagnosticEntry {
 fn log_dir(app: &AppHandle) -> Result<PathBuf, String> {
     match app.path().app_log_dir() {
         Ok(dir) => Ok(dir),
-        Err(_) => app
-            .path()
-            .app_config_dir()
-            .map_err(|e| e.to_string()),
+        Err(_) => app.path().app_config_dir().map_err(|e| e.to_string()),
     }
 }
 
