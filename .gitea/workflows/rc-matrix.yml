@@ -212,6 +212,83 @@ jobs:
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
         run: bash scripts/ci-publish-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
 
+  linux-arch:
+    name: Linux x64 native Arch (AppImage auto-contenue)
+    runs-on: ubuntu-latest
+    # Conteneur Arch : build natif contre WebKitGTK 4.1 + GStreamer d'Arch,
+    # là où le job Debian 12 produit un binaire incompatible avec GStreamer 1.28.
+    container:
+      image: archlinux:base
+    timeout-minutes: 150
+    env:
+      SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-arch/
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+      SCCACHE_DIR: ${{ runner.temp }}/sccache
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          ssh-known-hosts: |
+            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
+          ssh-strict: true
+          ssh-user: gitea
+
+      - name: Install Arch toolchain and build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          pacman -Sy --noconfirm
+          pacman -S --needed --noconfirm \
+            base-devel rust nodejs npm pnpm curl jq file patchelf \
+            webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
+            openssl pkg-config
+          rustc --version
+          node --version
+          pkg-config --modversion webkit2gtk-4.1
+          pkg-config --modversion gstreamer-1.0
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Build native Arch AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          started="$(date +%s)"
+          cd src-tauri
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --ci --config '{"build":{"beforeBuildCommand":null}}'
+          cd ..
+          mkdir -p dist
+          appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
+          test -s "$appimage"
+          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          chmod +x "dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          file "dist/Backspace-${BUILD_ID}-linux-arch.AppImage" | tee dist/architecture-linux-arch.txt
+          grep -Eqi 'x86-64|x86_64' dist/architecture-linux-arch.txt
+          printf 'Construit nativement sur Arch Linux (WebKitGTK 4.1 + GStreamer Arch) ; AppImage auto-contenue.\n' > dist/STATUS-linux-arch.txt
+          elapsed=$(( $(date +%s) - started ))
+          echo "Arch AppImage: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Arch distribution files
+        uses: actions/upload-artifact@v5.0.0
+        with:
+          name: distribution-linux-arch
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish Gitea prerelease (Arch assets)
+        shell: bash
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN || github.token }}
+        run: bash scripts/ci-publish-release.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" dist
+
   windows-x64-portable:
     name: Windows x64 portable EXE (xwin)
     runs-on: ubuntu-latest
