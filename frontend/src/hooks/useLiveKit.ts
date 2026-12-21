@@ -660,7 +660,23 @@ export function useLiveKit() {
             );
             return;
           }
-          throw err;
+          // Acquisition failed for a reason other than a denied permission —
+          // typically the selected device is absent among the enumerated ones
+          // (WebKit: "no device was found amongst N devices"). Fall back to the
+          // system default once; the dep change re-runs this effect, and if the
+          // default also fails the mic is genuinely unavailable — tell the user.
+          const fallbackDevice = inputDeviceId !== 'default' ? 'default' : null;
+          if (fallbackDevice) {
+            useVoiceStore.getState().setInputDevice(fallbackDevice);
+            useUIStore.getState().addToast(
+              'Microphone unavailable — switched to the system default.',
+              'warning',
+            );
+            return;
+          }
+          useUIStore.getState().addToast('Microphone not available.', 'warning');
+          console.warn('[LiveKit] Microphone acquisition failed:', err?.name, err?.message);
+          return;
         }
         if (!isCurrentRoom()) return;
         audioManager.setInputVolume(inputVolume);
