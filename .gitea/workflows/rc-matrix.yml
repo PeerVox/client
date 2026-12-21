@@ -227,7 +227,7 @@ jobs:
     steps:
       # archlinux:base n'a pas node : les actions JS (checkout) exigent node.
       # Installer nodejs/pnpm AVANT le checkout, sinon exit 127.
-      - name: Install Arch toolchain and build dependencies
+      - name: Install Arch toolchain, build dependencies and git
         shell: bash
         run: |
           set -euo pipefail
@@ -238,19 +238,25 @@ jobs:
             openssl pkg-config
           rustc --version
           node --version
+          git --version
           pkg-config --modversion webkit2gtk-4.1
           pkg-config --modversion gstreamer-1.0
 
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
+      - name: Clone repository at exact commit (checkout manuel, git installé)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          printf 'git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX\n' > "$HOME/.ssh/known_hosts"
+          git clone --depth 1 git@${{ github.server_url#https:// }}/${{ github.repository }} repo
+          cd repo
+          git checkout "${{ github.sha }}"
+          cd ..
+          # Le workspace attendu par les actions est le dossier courant.
+          cp -a repo/. .
+          rm -rf repo
 
       - name: Install frontend dependencies
         working-directory: frontend
