@@ -14,6 +14,15 @@ import { initializeInterfaceScale } from './platform/interfaceScale';
 import { waitForEmojiShortcodeNames } from './utils/emojiShortcodes';
 import { loadSessionToken } from './platform/sessionToken';
 import { useAuthStore } from './stores/authStore';
+import { installDiagnostics } from './platform/diagnostics';
+import { installRtcDiagnostics } from './utils/rtcDiagnostics';
+
+// Captureurs d'erreurs globaux + wrapper RTCPeerConnection (journalisation
+// ICE, correctif TURN WebKit). Installés au boot, après l'évaluation des
+// modules (dont adapter.js de livekit-client, qui shimme window.RTCPeerConnection
+// au top-level) et avant toute création de Room.
+installDiagnostics();
+installRtcDiagnostics();
 
 const stopInterfaceScale = initializeInterfaceScale();
 if (import.meta.hot) import.meta.hot.dispose(stopInterfaceScale);

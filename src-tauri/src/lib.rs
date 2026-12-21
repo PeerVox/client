@@ -3,6 +3,7 @@
 //! Aucune commande générique (filesystem, exécution) n'est exposée.
 
 mod commands;
+mod diagnostics;
 mod model;
 mod state;
 mod window;
@@ -315,6 +316,7 @@ pub fn run() {
             crate::commands::set_badge_count,
             crate::commands::autostart_set_enabled,
             crate::commands::autostart_is_enabled,
+            crate::diagnostics::diagnostics_log,
         ])
         .run(tauri::generate_context!())
         .expect("échec du lancement du shell Tauri");
