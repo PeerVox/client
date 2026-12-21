@@ -235,7 +235,11 @@ jobs:
           pacman -S --needed --noconfirm \
             base-devel rust nodejs npm pnpm curl jq file patchelf git openssh \
             webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
+            gst-plugins-bad gst-plugins-ugly gst-libav pipewire squashfs-tools \
             openssl pkg-config
+          # gst-plugins-bad fournit libgstwebrtc.so (webrtcbin) — requis par WebKitGTK pour getUserMedia/WebRTC.
+          test -f /usr/lib/gstreamer-1.0/libgstwebrtc.so || { echo "ERREUR: libgstwebrtc.so (webrtcbin) absent après installation gst-plugins-bad"; exit 1; }
+          gst-inspect-1.0 webrtcbin >/dev/null 2>&1 && echo "webrtcbin OK (gst-inspect)" || echo "attention: gst-inspect webrtcbin non vérifiable (registry)"
           rustc --version
           node --version
           git --version
@@ -277,6 +281,57 @@ jobs:
           printf 'Construit nativement sur Arch Linux (WebKitGTK 4.1 + GStreamer Arch) ; AppImage auto-contenue.\n' > dist/STATUS-linux-arch.txt
           elapsed=$(( $(date +%s) - started ))
           echo "Arch AppImage: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify bundled GStreamer (webrtcbin + scanner path) and fix AppRun hook
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage="dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          appimage_abs="$(pwd)/$appimage"
+          tmp="$(mktemp -d)"
+          # Extraire l'AppImage pour inspecter/corriger le hook GStreamer.
+          # --appimage-extract ne monte pas (pas besoin de FUSE) : marche en conteneur.
+          ( cd "$tmp" && "$appimage_abs" --appimage-extract >/dev/null )
+          root="$tmp/squashfs-root"
+          test -d "$root" || { echo "ERREUR: extraction AppImage échouée"; exit 1; }
+
+          # 1) webrtcbin embarqué ?
+          if [ ! -f "$root/usr/lib/gstreamer-1.0/libgstwebrtc.so" ]; then
+            echo "ERREUR: libgstwebrtc.so (webrtcbin) absent du bundle — getUserMedia/WebRTC échouera"
+            exit 1
+          fi
+          # 2) scanner/ptp-helper où le hook les attend ?
+          hook="$root/apprun-hooks/linuxdeploy-plugin-gstreamer.sh"
+          echo "hook avant patch:"
+          grep -E 'GST_PLUGIN_SCANNER_1_0|GST_PTP_HELPER_1_0' "$hook" || true
+          # Le fork Tauri devine le dossier helpers via le chemin multiarch Debian ;
+          # sur Arch il est vide → le hook pointe sur un scanner inexistant.
+          # On réécrit le hook vers l'emplacement réel (usr/lib/gstreamer-1.0).
+          real_scanner="$root/usr/lib/gstreamer-1.0/gst-plugin-scanner"
+          [ -f "$real_scanner" ] || { echo "ERREUR: gst-plugin-scanner absent du bundle"; exit 1; }
+          sed -i \
+            -e 's|usr/lib/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner|usr/lib/gstreamer-1.0/gst-plugin-scanner|' \
+            -e 's|usr/lib/gstreamer1.0/gstreamer-1.0/gst-ptp-helper|usr/lib/gstreamer-1.0/gst-ptp-helper|' \
+            "$hook"
+          grep -q 'usr/lib/gstreamer-1.0/gst-plugin-scanner' "$hook" \
+            || { echo "ERREUR: patch du hook échoué"; exit 1; }
+          echo "hook après patch:"
+          grep -E 'GST_PLUGIN_SCANNER_1_0|GST_PTP_HELPER_1_0' "$hook" || true
+
+          # 3) Repack avec appimagetool (hook corrigé), puis remplacer l'AppImage.
+          curl -fsSL -o "$tmp/appimagetool" https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$tmp/appimagetool"
+          # --appimage-extract-and-run : évite le montage FUSE (indispo en conteneur).
+          "$tmp/appimagetool" --appimage-extract-and-run "$root" "$tmp/Backspace-fixed.AppImage" \
+            || { echo "ERREUR: repack appimagetool échoué"; exit 1; }
+          test -s "$tmp/Backspace-fixed.AppImage"
+          mv "$tmp/Backspace-fixed.AppImage" "$appimage"
+          chmod +x "$appimage"
+          file "$appimage" | tee dist/architecture-linux-arch.txt
+          grep -Eqi 'x86-64|x86_64' dist/architecture-linux-arch.txt
+          printf 'Construit nativement sur Arch Linux (WebKitGTK 4.1 + GStreamer Arch + gst-plugins-bad/webrtcbin) ; AppImage auto-contenue ; hook GStreamer corrigé (scanner path).\n' > dist/STATUS-linux-arch.txt
+          echo "AppImage Arch vérifiée + hook corrigé : webrtcbin embarqué, scanner path correct" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$tmp"
 
       - name: Upload Arch distribution files
         uses: actions/upload-artifact@v5.0.0
