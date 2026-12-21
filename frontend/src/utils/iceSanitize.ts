@@ -56,8 +56,11 @@ function extractTransport(search: string): string | null {
  * `?transport=` valide.
  */
 export function sanitizeTurnUrl(raw: string): string {
-  const trimmed = raw.trim();
-  if (!isTurnScheme(trimmed)) return trimmed;
+  const original = raw.trim();
+  if (!isTurnScheme(original)) return original;
+  // Un fragment (`#…`) n'a aucun sens dans une URL ICE ; une query vide (`?` final)
+  // est retirée (RC28 : formes limites jamais couvertes auparavant).
+  const trimmed = original.replace(/#.*$/, '').replace(/\?$/, '');
 
   let url: URL;
   try {
