@@ -233,7 +233,7 @@ jobs:
           set -euo pipefail
           pacman -Sy --noconfirm
           pacman -S --needed --noconfirm \
-            base-devel rust nodejs npm pnpm curl jq file patchelf \
+            base-devel rust nodejs npm pnpm curl jq file patchelf git openssh \
             webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
             openssl pkg-config
           rustc --version
