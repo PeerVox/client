@@ -132,4 +132,43 @@ describe('installRtcDiagnostics', () => {
     }));
     resetRtcDiagnostics();
   });
+
+  describe('bundlePolicy (RC29)', () => {
+    let received: RTCConfiguration | undefined;
+    class RecordingPC {
+      constructor(config?: RTCConfiguration) { received = config; }
+    }
+    function run(ua: string, config?: RTCConfiguration) {
+      received = undefined;
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+      (window as Record<string, unknown>).RTCPeerConnection = RecordingPC;
+      resetRtcDiagnostics();
+      installRtcDiagnostics();
+      new window.RTCPeerConnection(config);
+      resetRtcDiagnostics();
+      vi.restoreAllMocks();
+    }
+
+    it('Linux : max-bundle par défaut', () => {
+      run('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15', { iceServers: [] });
+      expect(received?.bundlePolicy).toBe('max-bundle');
+    });
+
+    it('Linux : respecte un bundlePolicy explicite', () => {
+      run('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15', { bundlePolicy: 'balanced' });
+      expect(received?.bundlePolicy).toBe('balanced');
+    });
+
+    it('Windows/macOS/Android : config inchangée', () => {
+      for (const ua of ['Mozilla/5.0 (Windows NT 10.0) Chrome/120', 'Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit', 'Mozilla/5.0 (Linux; Android 14)']) {
+        run(ua, { iceServers: [] });
+        expect(received?.bundlePolicy).toBeUndefined();
+      }
+    });
+
+    it('sans configuration : pas de configuration inventée', () => {
+      run('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit', undefined);
+      expect(received).toBeUndefined();
+    });
+  });
 });

@@ -25,6 +25,24 @@
 import { sanitizeRtcConfig } from './iceSanitize';
 import { logDiagnostic } from '../platform/diagnostics';
 
+/**
+ * RC29 — logs LiveKit réels : l'offre publiée par WebKitGTK (webrtcbin) n'a aucune
+ * ligne `a=group:BUNDLE` et un `ice-ufrag` distinct par section m=, d'où le rejet
+ * serveur « SetRemoteDescription called with multiple conflicting ice-ufrag values ».
+ * livekit-client ne fixe pas `bundlePolicy` (défaut « balanced »). Sous Linux on
+ * demande `max-bundle` quand l'appelant n'a rien choisi (WebKitGTK uniquement :
+ * Windows/macOS non modifiés).
+ */
+function isLinuxDesktop(): boolean {
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  return /linux/i.test(ua) && !/android/i.test(ua);
+}
+
+function withMaxBundle(config: RTCConfiguration | undefined): RTCConfiguration | undefined {
+  if (!config || config.bundlePolicy || !isLinuxDesktop()) return config;
+  return { ...config, bundlePolicy: 'max-bundle' };
+}
+
 let installed = false;
 let originalConstructor: typeof RTCPeerConnection | null = null;
 
@@ -37,11 +55,14 @@ export function installRtcDiagnostics(): void {
   originalConstructor = Orig;
 
   function DiagnosticPeerConnection(pcConfig?: RTCConfiguration): RTCPeerConnection {
-    const sanitized = sanitizeRtcConfig(pcConfig);
+    const sanitized = withMaxBundle(sanitizeRtcConfig(pcConfig));
 
     if (pcConfig?.iceServers) {
       logDiagnostic('rtc', 'config avant traitement', { iceServers: pcConfig.iceServers });
-      logDiagnostic('rtc', 'config après traitement', { iceServers: sanitized?.iceServers });
+      logDiagnostic('rtc', 'config après traitement', {
+        iceServers: sanitized?.iceServers,
+        bundlePolicy: sanitized?.bundlePolicy,
+      });
     } else {
       logDiagnostic('rtc', 'config sans iceServers', { hasIceServers: false });
     }
