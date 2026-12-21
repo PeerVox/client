@@ -225,17 +225,8 @@ jobs:
       APPIMAGE_EXTRACT_AND_RUN: '1'
       SCCACHE_DIR: ${{ runner.temp }}/sccache
     steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
-          ssh-known-hosts: |
-            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
-          ssh-strict: true
-          ssh-user: gitea
-
+      # archlinux:base n'a pas node : les actions JS (checkout) exigent node.
+      # Installer nodejs/pnpm AVANT le checkout, sinon exit 127.
       - name: Install Arch toolchain and build dependencies
         shell: bash
         run: |
@@ -249,6 +240,17 @@ jobs:
           node --version
           pkg-config --modversion webkit2gtk-4.1
           pkg-config --modversion gstreamer-1.0
+
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DEPLOY_SSH_KEY }}
+          ssh-known-hosts: |
+            git.thelasky.fr ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH0UkYiNnjB9fgozVrZJNgea7sNeppKLRCqKX52EGzEX
+          ssh-strict: true
+          ssh-user: gitea
 
       - name: Install frontend dependencies
         working-directory: frontend
