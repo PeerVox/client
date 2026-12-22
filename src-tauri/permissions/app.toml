@@ -34,6 +34,7 @@ commands.allow = [
   "window_close",
   "window_fullscreen",
   "is_fullscreen",
+  "toggle_devtools",
   "window_set_size",
   "window_set_position",
   "instance_url_get",
