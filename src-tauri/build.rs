@@ -1,4 +1,15 @@
 fn main() {
+    // Mise à jour automatique : la clé publique minisign et la variante de build
+    // sont injectées à la compilation (jamais committées).
+    println!("cargo:rerun-if-env-changed=TAURI_SIGNING_PUBLIC_KEY");
+    println!("cargo:rerun-if-env-changed=BACKSPACE_BUILD_VARIANT");
+    if let Ok(key) = std::env::var("TAURI_SIGNING_PUBLIC_KEY") {
+        println!("cargo:rustc-env=BACKSPACE_UPDATE_PUBKEY={key}");
+    }
+    if let Ok(variant) = std::env::var("BACKSPACE_BUILD_VARIANT") {
+        println!("cargo:rustc-env=BACKSPACE_BUILD_VARIANT={variant}");
+    }
+
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "app_version",
@@ -34,6 +45,10 @@ fn main() {
             "dm_send",
             "presence_update",
             "send_notification",
+            "update_check",
+            "update_get_channel",
+            "update_set_channel",
+            "update_install",
         ]),
     ))
     .expect("échec de génération du manifeste de permissions Tauri");

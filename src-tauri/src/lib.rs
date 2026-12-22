@@ -6,6 +6,7 @@ mod commands;
 mod diagnostics;
 mod model;
 mod state;
+mod updater;
 mod window;
 
 use std::fs;
@@ -238,6 +239,19 @@ pub fn run() {
         tauri_plugin_autostart::MacosLauncher::LaunchAgent,
         None,
     ));
+    // Mise à jour automatique (manifeste signé) + relance après installation.
+    // La clé publique vient de BACKSPACE_UPDATE_PUBKEY (build.rs) ; les endpoints
+    // par canal sont fournis par `updater::update_check`.
+    #[cfg(desktop)]
+    let builder = {
+        let mut updater = tauri_plugin_updater::Builder::new();
+        if let Some(key) = option_env!("BACKSPACE_UPDATE_PUBKEY").filter(|key| !key.is_empty()) {
+            updater = updater.pubkey(key);
+        }
+        builder
+            .plugin(updater.build())
+            .plugin(tauri_plugin_process::init())
+    };
     builder
         .setup(|app| {
             app.manage(crate::commands::PttShortcutState::default());
@@ -340,6 +354,10 @@ pub fn run() {
             crate::commands::autostart_set_enabled,
             crate::commands::autostart_is_enabled,
             crate::diagnostics::diagnostics_log,
+            crate::updater::update_check,
+            crate::updater::update_get_channel,
+            crate::updater::update_set_channel,
+            crate::updater::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("échec du lancement du shell Tauri");

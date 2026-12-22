@@ -29,6 +29,12 @@
     "ptt-shortcut-command",
     "badge-command",
     "autostart-commands",
-    "native-shell-commands"
+    "native-shell-commands",
+    "allow-update-check",
+    "allow-update-get-channel",
+    "allow-update-set-channel",
+    "allow-update-install",
+    "updater:default",
+    "process:allow-restart"
   ]
 }
