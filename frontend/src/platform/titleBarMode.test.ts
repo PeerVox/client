@@ -21,11 +21,15 @@ describe('titleBarMode', () => {
     setShell({ platform: 'win32' });
     expect(titleBarMode()).toBe('electron');
   });
-  it('repli RC13 : la barre custom est désactivée (décorations natives)', () => {
-    expect(CUSTOM_TITLE_BAR_ENABLED).toBe(false);
+  it('la barre custom est activée', () => {
+    expect(CUSTOM_TITLE_BAR_ENABLED).toBe(true);
   });
-  it.each(['win32', 'linux', 'darwin'])('Tauri %s : décorations natives, aucune barre (pas de doublon)', (platform) => {
+  it.each(['win32', 'win64', 'linux'])('Tauri %s : barre custom', (platform) => {
     setShell({ tauri: true, platform });
+    expect(titleBarMode()).toBe('custom');
+  });
+  it('Tauri darwin : décorations natives, aucune barre (pas de doublon)', () => {
+    setShell({ tauri: true, platform: 'darwin' });
     expect(titleBarMode()).toBe('none');
   });
   it.each([

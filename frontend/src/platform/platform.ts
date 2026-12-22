@@ -46,11 +46,12 @@ export function isMobileOs(): boolean {
 export type TitleBarMode = 'none' | 'electron' | 'custom';
 
 /**
- * RC13 : les décorations natives sont actives sur tous les desktop Tauri (repli), la barre
- * custom est désactivée pour ne jamais doubler les contrôles. Remettre à `true` uniquement
- * avec `decorations: false` côté Rust ET une validation sur WebView2/WebKitGTK réels.
+ * Barre custom active : `decorations: false` côté Rust (tauri.conf.json) et les décorations
+ * natives ne sont rétablies que sur macOS (NATIVE_DECORATION_PLATFORMS). Windows/Linux
+ * affichent donc leurs contrôles via <TitleBar />. Validation WebView2/WebKitGTK réelle :
+ * artefacts rc taggés. Repli : remettre à `false` ET restaurer les décorations natives côté Rust.
  */
-export const CUSTOM_TITLE_BAR_ENABLED = false;
+export const CUSTOM_TITLE_BAR_ENABLED = true;
 export function titleBarMode(): TitleBarMode {
   if (!isElectron()) return 'none';
   if (!isTauriShell()) return 'electron';
