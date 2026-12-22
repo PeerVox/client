@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
@@ -33,8 +33,15 @@ function setupTauri(): void {
 }
 
 describe('installRtcDiagnostics', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    resetRtcDiagnostics();
+  });
+
   beforeEach(() => {
     invoke.mockReset();
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0 Chrome/120');
     delete (window as Record<string, unknown>).__TAURI_INTERNALS__;
     (window as Record<string, unknown>).RTCPeerConnection = FakePeerConnection;
     resetRtcDiagnostics();
@@ -148,6 +155,57 @@ describe('installRtcDiagnostics', () => {
       resetRtcDiagnostics();
       vi.restoreAllMocks();
     }
+
+    it('Linux : conserve la politique de chaque connexion lors des mises à jour ICE', () => {
+      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', '0');
+      const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('X11 Linux x86_64 AppleWebKit/605.1.15');
+      const apply = vi.fn();
+      class Peer extends FakePeerConnection {
+        setConfiguration(config: RTCConfiguration) { apply(this, config); }
+      }
+      (window as Record<string, unknown>).RTCPeerConnection = Peer;
+      installRtcDiagnostics();
+      try {
+        const pub = new window.RTCPeerConnection({});
+        const sub = new window.RTCPeerConnection({ bundlePolicy: 'max-compat' });
+        const update = Object.freeze({ iceServers: [{ urls: 'turn:host?a=1?transport=tcp' }] });
+        pub.setConfiguration(update);
+        sub.setConfiguration({ bundlePolicy: 'balanced' });
+        pub.setConfiguration({ bundlePolicy: 'balanced', iceTransportPolicy: 'relay' });
+        expect(apply.mock.calls).toEqual([
+          [pub, { bundlePolicy: 'max-bundle', iceServers: [{ urls: 'turn:host' }] }],
+          [sub, { bundlePolicy: 'max-compat' }],
+          [pub, { bundlePolicy: 'max-bundle', iceTransportPolicy: 'relay' }],
+        ]);
+      } finally {
+        resetRtcDiagnostics();
+        ua.mockRestore();
+      }
+    });
+
+    it('WebKitGTK : retire les paramètres TURN et conserve STUN et les identifiants', () => {
+      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', '0');
+      const auth = { username: 'u', credential: 'c' };
+      const config = { iceServers: [{ ...auth, urls: [
+        'turn:host:3478?transport=udp', 'turns:host:5349?transport=tcp', 'stun:host',
+      ] }] };
+      run('X11 Linux x86_64 AppleWebKit/605.1.15', config);
+      expect(received?.iceServers).toEqual([{ ...auth, urls: [
+        'turn:host:3478', 'turns:host:5349', 'stun:host',
+      ] }]);
+      run('X11 Linux x86_64 AppleWebKit/537.36 Chrome/120', config);
+      expect(received?.iceServers).toEqual(config.iceServers);
+    });
+
+    it('WebKitGTK sans TURN par défaut : conserve STUN et la politique relay', () => {
+      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', undefined);
+      run('Linux AppleWebKit/605.1.15', {
+        iceTransportPolicy: 'relay',
+        iceServers: [{ urls: ['stun:host', 'turn:host'] }, { urls: 'turns:host' }],
+      });
+      expect(received?.iceServers).toEqual([{ urls: ['stun:host'] }]);
+      expect(received?.iceTransportPolicy).toBe('relay');
+    });
 
     it('Linux : max-bundle par défaut', () => {
       run('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15', { iceServers: [] });

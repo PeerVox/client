@@ -15,6 +15,7 @@ import {
   TrackEvent,
 } from 'livekit-client';
 import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
+import { isLinuxDesktop } from '../utils/rtcDiagnostics';
 import { homeIdentityOf } from '../utils/identity';
 import { refreshStreamHostLimits, useStreamHostLimits } from '../utils/streamHostLimits';
 import { wsSend } from './useWebSocket';
@@ -909,7 +910,12 @@ export function useLiveKit() {
       useVoiceStore.setState({ livekitHostOrigin: hostOrigin });
       // Refreshed per join; home's document arrives with every home `ready`.
       if (hostOrigin) void refreshStreamHostLimits(hostOrigin);
-      const newRoom = new Room({ adaptiveStream: true, dynacast: true, publishDefaults: { videoCodec: 'h264', simulcast: true } });
+      const newRoom = new Room({
+        adaptiveStream: true,
+        dynacast: true,
+        ...(isLinuxDesktop() ? { singlePeerConnection: false } : {}),
+        publishDefaults: { videoCodec: 'h264', simulcast: true },
+      });
       roomRef.current = newRoom;
       // This room's own tracker. Its handlers use it directly, and act only
       // while the room is current: a replaced room's late events belong to

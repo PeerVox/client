@@ -3,6 +3,14 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.30] — 2026-12-22
+
+### Vocal sous Linux
+- LiveKit utilise deux connexions et conserve la politique BUNDLE initiale de chacune pendant les mises à jour ICE.
+- Sous WebKitGTK, le client filtre TURN et TURNS dès la création et à chaque reconfiguration pour éviter le plantage de la collecte ICE observé avec WebKitGTK 2.54.5 et librice 0.4.3. Les serveurs STUN restent disponibles.
+- Limite connue — les réseaux qui exigent un relais TURN ne peuvent pas établir le vocal avec ce réglage. Pour tester une version corrigée de librice, compiler avec `VITE_WEBKIT_SKIP_TURN=0`. WebKitGTK reçoit alors les URL TURN sans paramètres.
+- Un arrêt de GStreamer dans `sdp_media_from_transceiver` a également été observé après une tentative de reconnexion. Sa cause reste à confirmer.
+
 ## [Non publié]
 
 ### Ajouté (jalons M3 → M6, état au 17/12/2026)

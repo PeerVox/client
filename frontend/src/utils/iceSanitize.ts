@@ -1,20 +1,4 @@
-/**
- * Sanitisation des URL ICE reçues du serveur LiveKit avant de les passer à
- * `RTCPeerConnection`.
- *
- * WebKitGTK (Tauri sous Linux/Arch) rejette une URL TURN dont la query contient
- * un second `?` — par exemple `turn:host?a=1?transport=tcp` — avec une
- * `SyntaxError` « Invalid TURN URL query string » (wk_RTCPeerConnection.cpp).
- * L'erreur est levée à la construction du `RTCPeerConnection`, ce qui casse toute
- * la connexion vocale LiveKit. Le correctif : normaliser la query pour ne
- * conserver qu'au plus un paramètre `transport` valide (`udp`|`tcp`), en
- * supprimant tout `?` imbriqué et tout paramètre invalide.
- *
- * Les URL STUN ne sont pas touchées (pas de restriction de query au niveau
- * constructeur WebKit). Les identifiants (`username`/`credential`) ne figurent
- * jamais dans une URL ICE ; cette fonction ne fait aucune redaction car elle ne
- * voit aucun secret.
- */
+/** Normalisation des URL TURN reçues de LiveKit, à la création et aux mises à jour ICE. */
 
 /** Schémas TURN : seuls ceux-ci ont une restriction de query côté WebKit. */
 const TURN_SCHEMES = ['turn:', 'turns:'];
@@ -50,17 +34,20 @@ function extractTransport(search: string): string | null {
  * si elle est déjà conforme, ou si elle est imparsable (on ne peut rien corriger ;
  * la journalisation la signalera ailleurs).
  *
- * Règle WebKit : la query d'une URL TURN ne doit contenir qu'un paramètre
+ * Par défaut, la query d'une URL TURN ne doit contenir qu'un paramètre
  * `transport` valide, sans `?` imbriqué. Toute autre query est reconstruite à
  * partir du chemin opaque (tout ce qui précède le premier `?`) + un seul
  * `?transport=` valide.
  */
-export function sanitizeTurnUrl(raw: string): string {
+export function sanitizeTurnUrl(raw: string, stripQuery = false): string {
   const original = raw.trim();
   if (!isTurnScheme(original)) return original;
   // Un fragment (`#…`) n'a aucun sens dans une URL ICE ; une query vide (`?` final)
   // est retirée (RC28 : formes limites jamais couvertes auparavant).
   const trimmed = original.replace(/#.*$/, '').replace(/\?$/, '');
+
+  // WebKitGTK 2.54.5 rejette même ?transport=udp et ?transport=tcp.
+  if (stripQuery) return trimmed.replace(/[?].*$/, '');
 
   let url: URL;
   try {
@@ -91,23 +78,25 @@ export function sanitizeTurnUrl(raw: string): string {
  */
 export function sanitizeIceServers(
   iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }>,
+  stripQuery = false,
 ): Array<{ urls: string | string[]; username?: string; credential?: string }> {
   return iceServers.map((server) => ({
     ...server,
-    urls: Array.isArray(server.urls) ? server.urls.map((u) => sanitizeTurnUrl(u)) : sanitizeTurnUrl(server.urls),
+    urls: Array.isArray(server.urls) ? server.urls.map((u) => sanitizeTurnUrl(u, stripQuery)) : sanitizeTurnUrl(server.urls, stripQuery),
   }));
 }
 
 /**
- * Sanitise un `RTCConfiguration` en place : remplace `iceServers` par sa version
+ * Sanitise un `RTCConfiguration` par copie : remplace `iceServers` par sa version
  * normalisée. Retourne la configuration inchangée si elle n'a pas de `iceServers`.
  */
-export function sanitizeRtcConfig(rtcConfig: RTCConfiguration | undefined): RTCConfiguration | undefined {
+export function sanitizeRtcConfig(rtcConfig: RTCConfiguration | undefined, stripQuery = false): RTCConfiguration | undefined {
   if (!rtcConfig || !rtcConfig.iceServers) return rtcConfig;
   return {
     ...rtcConfig,
     iceServers: sanitizeIceServers(
       rtcConfig.iceServers as Array<{ urls: string | string[]; username?: string; credential?: string }>,
+      stripQuery,
     ),
   };
 }

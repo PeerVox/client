@@ -33,7 +33,7 @@ import { logDiagnostic } from '../platform/diagnostics';
  * demande `max-bundle` quand l'appelant n'a rien choisi (WebKitGTK uniquement :
  * Windows/macOS non modifiés).
  */
-function isLinuxDesktop(): boolean {
+export function isLinuxDesktop(): boolean {
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
   return /linux/i.test(ua) && !/android/i.test(ua);
 }
@@ -41,6 +41,18 @@ function isLinuxDesktop(): boolean {
 function withMaxBundle(config: RTCConfiguration | undefined): RTCConfiguration | undefined {
   if (!config || config.bundlePolicy || !isLinuxDesktop()) return config;
   return { ...config, bundlePolicy: 'max-bundle' };
+}
+
+// WebKitGTK 2.54.5 + librice 0.4.3 : crash natif à la collecte TURN.
+function prepareConfig(config: RTCConfiguration | undefined, webkitGtk: boolean) {
+  const clean = sanitizeRtcConfig(config, webkitGtk);
+  if (!webkitGtk || !clean?.iceServers || import.meta.env.VITE_WEBKIT_SKIP_TURN === '0') return clean;
+
+  const iceServers = clean.iceServers.flatMap(server => {
+    const urls = [server.urls].flat().filter(url => !/^turns?:/i.test(url));
+    return urls.length ? [{ ...server, urls }] : [];
+  });
+  return { ...clean, iceServers };
 }
 
 let installed = false;
@@ -55,7 +67,9 @@ export function installRtcDiagnostics(): void {
   originalConstructor = Orig;
 
   function DiagnosticPeerConnection(pcConfig?: RTCConfiguration): RTCPeerConnection {
-    const sanitized = withMaxBundle(sanitizeRtcConfig(pcConfig));
+    const webkitGtk = isLinuxDesktop() && /AppleWebKit/i.test(navigator.userAgent)
+      && !/Chrome|Chromium/i.test(navigator.userAgent);
+    const sanitized = withMaxBundle(prepareConfig(pcConfig, webkitGtk));
 
     if (pcConfig?.iceServers) {
       logDiagnostic('rtc', 'config avant traitement', { iceServers: pcConfig.iceServers });
@@ -68,7 +82,16 @@ export function installRtcDiagnostics(): void {
     }
 
     try {
-      return new Orig(sanitized);
+      const pc = new Orig(sanitized);
+      if (isLinuxDesktop() && typeof pc.setConfiguration === 'function') {
+        // LiveKit renouvelle les serveurs ICE sans répéter la politique BUNDLE.
+        // WebKit interprète son absence comme « balanced », même après max-bundle.
+        const bundlePolicy = sanitized?.bundlePolicy ?? 'balanced';
+        const setConfiguration = pc.setConfiguration.bind(pc);
+        pc.setConfiguration = (config) =>
+          setConfiguration({ ...prepareConfig(config, webkitGtk), bundlePolicy });
+      }
+      return pc;
     } catch (err) {
       logDiagnostic('rtc', 'erreur constructeur RTCPeerConnection', {
         error: String(err),
