@@ -88,7 +88,7 @@ jobs:
           $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$HOME/.cache/ci-packages/apt/archives" install --no-install-recommends -y \
             build-essential cmake perl curl file pkg-config libssl-dev libdbus-1-dev \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm xdg-utils \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
 
       - name: Install Rust and Node toolchains
@@ -257,7 +257,7 @@ jobs:
             base-devel rust nodejs npm pnpm curl jq file patchelf git openssh \
             webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
             gst-plugins-bad gst-plugins-ugly gst-libav gst-plugin-rsaudiofx \
-            pipewire squashfs-tools python-gobject xorg-server-xvfb \
+            pipewire gst-plugin-pipewire squashfs-tools python-gobject xorg-server-xvfb \
             openssl pkg-config
           # gst-plugins-bad fournit libgstwebrtc.so (webrtcbin) — requis par WebKitGTK pour getUserMedia/WebRTC.
           test -f /usr/lib/gstreamer-1.0/libgstwebrtc.so || { echo "ERREUR: libgstwebrtc.so (webrtcbin) absent après installation gst-plugins-bad"; exit 1; }
@@ -488,16 +488,17 @@ jobs:
           # Liste de contrôle WebRTC/média issue de la demande RC27. Les logs
           # GST_DEBUG de RC26 ne sont pas présents dans le dépôt et ne permettent
           # pas de réduire/ajuster cette liste ici.
-          required_plugins=(webrtc dtls srtp rtpmanager opus vpx pulseaudio audioconvert audioresample app playback videoconvert videoscale rsaudiofx)
+          required_plugins=(pipewire webrtc dtls srtp rtpmanager opus vpx pulseaudio audioconvert audioresample app playback videoconvert videoscale rsaudiofx)
           for plugin in "${required_plugins[@]}"; do
             details="$("${gst_env[@]}" "$gst_tool" "$plugin")" \
               || { echo "ERREUR: plugin GStreamer absent/inchargeable dans l'AppImage: $plugin"; exit 1; }
             plugin_version="$(printf '%s\n' "$details" | sed -n 's/^[[:space:]]*Version[[:space:]]*//p' | sed -n '1p')"
-            if [[ "$plugin_version" =~ ^1\.[0-9]+\.[0-9]+ ]]; then
+            # pipewiresrc (partage d'écran) suit la numérotation de PipeWire.
+            if [[ "$plugin" != pipewire && "$plugin_version" =~ ^1\.[0-9]+\.[0-9]+ ]]; then
               plugin_api="$(printf '%s' "$plugin_version" | awk -F. '{print $1 "." $2}')"
               test "$plugin_api" = "$bundled_gst_api" \
                 || { echo "ERREUR: $plugin construit pour GStreamer $plugin_version, runtime $bundled_gst_version"; exit 1; }
-            elif [[ "$plugin" != rsaudiofx ]]; then
+            elif [[ "$plugin" != rsaudiofx && "$plugin" != pipewire ]]; then
               echo "ERREUR: version GStreamer non reconnue pour $plugin: ${plugin_version:-absente}"
               exit 1
             fi

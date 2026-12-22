@@ -31,9 +31,20 @@ fn install(cache_dir: &Path) -> std::io::Result<()> {
     let log = cache_dir.join("gst").join("bsmidfix.log");
     let _ = fs::remove_file(&log);
     env::set_var("BSMIDFIX_LOG", log);
-    prepend("GST_PLUGIN_PATH", &dir.to_string_lossy(), ':');
+    let plugin_path = plugin_path_variable(env::var_os("GST_PLUGIN_PATH_1_0").is_some());
+    prepend(plugin_path, &dir.to_string_lossy(), ':');
     prepend("GST_TRACERS", "bsmidfix", ';');
     Ok(())
+}
+
+/// GStreamer ignore `GST_PLUGIN_PATH` dès que la variante `_1_0` est définie,
+/// ce que fait le lanceur de l'AppImage.
+fn plugin_path_variable(versioned_is_set: bool) -> &'static str {
+    if versioned_is_set {
+        "GST_PLUGIN_PATH_1_0"
+    } else {
+        "GST_PLUGIN_PATH"
+    }
 }
 
 fn prepend(name: &str, value: &str, separator: char) {
@@ -42,4 +53,15 @@ fn prepend(name: &str, value: &str, separator: char) {
         _ => value.to_owned(),
     };
     env::set_var(name, joined);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plugin_path_variable;
+
+    #[test]
+    fn suit_la_variable_que_gstreamer_lit() {
+        assert_eq!(plugin_path_variable(true), "GST_PLUGIN_PATH_1_0");
+        assert_eq!(plugin_path_variable(false), "GST_PLUGIN_PATH");
+    }
 }

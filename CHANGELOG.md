@@ -3,6 +3,12 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.35]
+
+### AppImage Linux
+- Le partage d'écran ne plante plus : le module GStreamer PipeWire est embarqué.
+- Les correctifs natifs de la rc.34 (toutes les voix audibles, pas de gel à la fermeture) sont réellement chargés : l'AppImage ignorait leur chemin.
+
 ## [1.0.0-rc.34]
 
 ### Vocal et vidéo sous Linux (WebKitGTK)
