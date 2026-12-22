@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { isElectron, isTauriShell } from '../platform/platform';
+import { useUIStore } from './uiStore';
 
 /**
  * Desktop update state for the renderer.
@@ -198,7 +199,11 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
   },
 
   install: () => {
-    window.backspace?.installUpdate();
+    // Sous Tauri l'installation peut être refusée (session vocale) : on le dit à
+    // l'utilisateur au lieu de laisser le bouton sans effet.
+    Promise.resolve(window.backspace?.installUpdate()).catch((error: unknown) => {
+      useUIStore.getState().addToast(error instanceof Error ? error.message : String(error), 'info', 6000);
+    });
   },
 
   openDownloadPage: () => {

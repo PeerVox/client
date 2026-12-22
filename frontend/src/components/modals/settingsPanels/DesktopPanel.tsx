@@ -6,6 +6,7 @@ import { useUpdateStore } from '../../../stores/updateStore';
 import { useFormatters, type Formatters } from '../../../i18n/formatters';
 import { homeOrigin } from '../../../platform/homeInstance';
 import { isTauriShell } from '../../../platform/platform';
+import { checkForUpdates, getChannel, setChannel, type UpdateChannel } from '../../../platform/tauriUpdater';
 
 function AutoLaunchSettings() {
   const { t } = useTranslation('settings');
@@ -101,6 +102,37 @@ function formatRate(t: TFunction<'settings'>, formatters: Formatters, bytesPerSe
  * electron-updater has no no-update callback. It emits `update-not-available`
  * and `download-progress`; both are now wired.
  */
+/** Canal de mise à jour (Tauri) : le changement relance aussitôt une vérification sur ce canal. */
+function UpdateChannelSelect() {
+  const { t } = useTranslation('settings');
+  const [channel, setCurrent] = useState<UpdateChannel>('stable');
+
+  useEffect(() => {
+    void getChannel().then(setCurrent).catch(() => {});
+  }, []);
+
+  const change = (next: UpdateChannel) => {
+    setCurrent(next);
+    void setChannel(next)
+      .then(() => checkForUpdates(next))
+      .catch(() => {});
+  };
+
+  return (
+    <label className="flex items-center justify-between py-1 text-sm text-txt-primary">
+      {t('desktop.updates.channelLabel')}
+      <select
+        value={channel}
+        onChange={(e) => change(e.target.value === 'preview' ? 'preview' : 'stable')}
+        className="px-2 py-1.5 text-sm text-txt-secondary bg-white/[0.04] rounded-lg"
+      >
+        <option value="stable">{t('desktop.updates.channelStable')}</option>
+        <option value="preview">{t('desktop.updates.channelPreview')}</option>
+      </select>
+    </label>
+  );
+}
+
 function UpdateSettings() {
   const { t } = useTranslation('settings');
   const formatters = useFormatters();
@@ -202,6 +234,8 @@ function UpdateSettings() {
           )}
         </div>
       </div>
+
+      {isTauriShell() && capability !== 'external' && <UpdateChannelSelect />}
 
       {status.phase === 'downloading' && (
         <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden" role="progressbar" aria-valuenow={status.percent} aria-valuemin={0} aria-valuemax={100}>

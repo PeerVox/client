@@ -192,3 +192,20 @@ describe('openDownloadPage', () => {
     expect(open).not.toHaveBeenCalled();
   });
 });
+
+describe('install (refus sous Tauri)', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
+  });
+
+  it('un refus de l\'installation est signalé par un toast', async () => {
+    const addToast = vi.fn();
+    const { useUIStore } = await import('./uiStore');
+    useUIStore.setState({ addToast });
+    (window as unknown as Record<string, unknown>).backspace = {
+      installUpdate: () => Promise.reject(new Error('en session vocale')),
+    };
+    useUpdateStore.getState().install();
+    await vi.waitFor(() => expect(addToast).toHaveBeenCalledWith('en session vocale', 'info', 6000));
+  });
+});

@@ -12,6 +12,7 @@ import { setHomeInstance } from './homeInstance';
 import { installInstanceRouting } from './instanceRouting';
 import type { NotificationOptions } from './notifications';
 import { pttShortcutFromKeybinds } from './pttShortcut';
+import * as tauriUpdater from './tauriUpdater';
 
 /** Drapeau de session : au prochain démarrage, afficher le sélecteur d'instance prérempli. */
 export const CHANGE_INSTANCE_FLAG = 'backspace_change_instance';
@@ -95,17 +96,19 @@ function buildBridge(): BackspaceElectronAPI {
       invoke('set_badge_count', { count: Math.max(0, Math.floor(Number.isFinite(count) ? count : 0)) }).catch(() => {});
     },
 
-    // M3 : plugin updater.
+    // Mise à jour : contrôleur `tauriUpdater` (commandes Rust `update_*`). Les
+    // canaux historiques par événement n'existent pas ici : l'instantané suffit.
     onUpdateAvailable: () => {},
     onUpdateDownloaded: () => {},
     onUpdateError: () => {},
-    installUpdate: () => {},
-    checkForUpdates: () => {},
+    installUpdate: () => tauriUpdater.installUpdate(),
+    checkForUpdates: () => {
+      void tauriUpdater.checkForUpdates().catch(() => {});
+    },
     getVersion: () => invoke<string>('app_version'),
-    // Pas d'updater intégré en RC : capacité « external » (le panneau n'affiche
-    // aucun bouton inopérant, seulement la version et une mention).
-    getUpdateStatus: async () => ({ capability: 'external', dismissedVersion: null, status: { phase: 'idle' } }),
-    onUpdateStatusChanged: noopUnsub,
+    getUpdateStatus: async () => tauriUpdater.getSnapshot(),
+    onUpdateStatusChanged: (cb) => tauriUpdater.subscribe(cb),
+    dismissUpdate: (version) => tauriUpdater.dismiss(version),
 
     onWindowFocusChange: (cb) => {
       // Sans écoute du focus, les notifications restent actives en arrière-plan : on ignore l'échec.

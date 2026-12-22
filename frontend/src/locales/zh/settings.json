@@ -394,7 +394,11 @@
       "download": "下载",
       "restart": "重启",
       "manualNote": "当前构建版本无法自动安装更新，因此需要从 GitHub 下载新版本并手动替换应用。请查阅发布说明以获取适用于您平台的步骤。",
-      "externalNote": "Flatpak 在应用外部以原子方式应用更新。请使用您的软件管理器或运行 <code>flatpak update</code> 命令来更新 Backspace。"
+      "externalNote": "Flatpak 在应用外部以原子方式应用更新。请使用您的软件管理器或运行 <code>flatpak update</code> 命令来更新 Backspace。",
+      "voiceBlocked": "您正处于语音会话中：请先断开连接再安装更新，以免通话中断。",
+      "channelLabel": "更新渠道",
+      "channelStable": "稳定版",
+      "channelPreview": "预览版（预发布）"
     },
     "instance": {
       "current": "当前连接的实例",

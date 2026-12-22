@@ -100,10 +100,21 @@ describe('mises à jour et changement d\'instance', () => {
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   });
 
-  it('annonce la capacité « external » (aucun bouton de mise à jour inopérant)', async () => {
+  it('expose l\'instantané du contrôleur updater (capacité « auto », au repos)', async () => {
     await import('./tauriBridge');
     const snap = await window.backspace!.getUpdateStatus!();
-    expect(snap).toMatchObject({ capability: 'external', status: { phase: 'idle' } });
+    expect(snap).toMatchObject({ capability: 'auto', status: { phase: 'idle' } });
+  });
+
+  it('checkForUpdates appelle update_check et diffuse l\'instantané', async () => {
+    invoke.mockImplementation(async (cmd: string) =>
+      cmd === 'update_get_channel' ? 'stable' : { rid: 5, currentVersion: '1.0.0', version: '1.2.0' });
+    await import('./tauriBridge');
+    const seen: unknown[] = [];
+    window.backspace!.onUpdateStatusChanged!((s) => seen.push(s));
+    window.backspace!.checkForUpdates();
+    await vi.waitFor(() => expect(seen.at(-1)).toMatchObject({ status: { phase: 'ready', version: '1.2.0' } }));
+    expect(invoke).toHaveBeenCalledWith('update_check', { channel: 'stable' });
   });
 
   it("clearInstanceUrl efface côté Rust (puis recharge pour réafficher le sélecteur)", async () => {

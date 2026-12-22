@@ -395,7 +395,11 @@
       "download": "Herunterladen",
       "restart": "Neu starten",
       "manualNote": "Diese Version kann Updates nicht selbst installieren. Neue Versionen lädst du von GitHub herunter und ersetzt die App damit von Hand. Die Schritte für deine Plattform stehen in den Versionshinweisen.",
-      "externalNote": "Flatpak wendet Updates atomar außerhalb der App an. Nutze deine Softwareverwaltung oder den Befehl <code>flatpak update</code>, um Backspace zu aktualisieren."
+      "externalNote": "Flatpak wendet Updates atomar außerhalb der App an. Nutze deine Softwareverwaltung oder den Befehl <code>flatpak update</code>, um Backspace zu aktualisieren.",
+      "voiceBlocked": "Sie befinden sich in einer Sprachsitzung: Trennen Sie die Verbindung, bevor Sie das Update installieren, damit Ihr Gespräch nicht unterbrochen wird.",
+      "channelLabel": "Update-Kanal",
+      "channelStable": "Stabil",
+      "channelPreview": "Vorschau (Vorabversionen)"
     },
     "instance": {
       "current": "Aktuell verbundene Instanz",

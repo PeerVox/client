@@ -98,7 +98,7 @@ interface BackspaceElectronAPI {
   onUpdateAvailable: (callback: (info: { version: string }) => void) => void;
   onUpdateDownloaded: (callback: (info: { version: string }) => void) => void;
   onUpdateError: (callback: (error: { message: string; releaseUrl: string }) => void) => void;
-  installUpdate: () => void;
+  installUpdate: () => void | Promise<void>;
   checkForUpdates: () => void;
   getVersion: () => Promise<string>;
 
