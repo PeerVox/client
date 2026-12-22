@@ -5,7 +5,7 @@ description = "Shell Tauri 2 pour le client Backspace"
 authors = ["Backspace contributors"]
 edition = "2021"
 license = "AGPL-3.0-only"
-rust-version = "1.85"
+rust-version = "1.90"
 
 [lib]
 name = "backspace_tauri_lib"
@@ -44,6 +44,10 @@ tauri-plugin-notification = "=2.6.0"
 tauri-plugin-opener = "=2.5.3"
 tauri-plugin-global-shortcut = "=2.3.1"
 tauri-plugin-autostart = "=2.5.1"
+# Mises à jour natives : manifeste statique signé (minisign) + relance après installation.
+# MSRV 1.90 (edition 2024 côté plugin) : d'où le rust-version du shell relevé à 1.90.
+tauri-plugin-updater = "=2.14.1"
+tauri-plugin-process = "=2.4.0"
 
 # Workspace Cargo indépendant : le shell Tauri reste optionnel et n'alourdit
 # pas les builds/tests historiques avant validation des prérequis WebView.
