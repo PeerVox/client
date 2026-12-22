@@ -4,6 +4,8 @@
 
 mod commands;
 mod diagnostics;
+#[cfg(target_os = "linux")]
+mod gst_fix;
 mod model;
 mod state;
 mod updater;
@@ -216,6 +218,14 @@ fn instance_url_clear(app: AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Avant la première WebView : le processus web hérite de l'environnement.
+    #[cfg(target_os = "linux")]
+    if let Some(cache) = std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".cache")))
+    {
+        gst_fix::enable(&cache.join("chat.backspace.client"));
+    }
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())

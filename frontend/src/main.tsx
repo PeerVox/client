@@ -16,6 +16,8 @@ import { loadSessionToken } from './platform/sessionToken';
 import { useAuthStore } from './stores/authStore';
 import { installDiagnostics } from './platform/diagnostics';
 import { installRtcDiagnostics } from './utils/rtcDiagnostics';
+import { installWebKitGtkWorkarounds } from './utils/webkitGtk';
+import { logDiagnostic } from './platform/diagnostics';
 
 // Captureurs d'erreurs globaux + wrapper RTCPeerConnection (journalisation
 // ICE, correctif TURN WebKit). Installés au boot, après l'évaluation des
@@ -23,6 +25,8 @@ import { installRtcDiagnostics } from './utils/rtcDiagnostics';
 // au top-level) et avant toute création de Room.
 installDiagnostics();
 installRtcDiagnostics();
+installWebKitGtkWorkarounds();
+logDiagnostic('app', 'démarrage', { userAgent: navigator.userAgent });
 
 const stopInterfaceScale = initializeInterfaceScale();
 if (import.meta.hot) import.meta.hot.dispose(stopInterfaceScale);

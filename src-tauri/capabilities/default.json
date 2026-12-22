@@ -35,6 +35,8 @@
     "allow-update-get-channel",
     "allow-update-set-channel",
     "allow-update-install",
+    "allow-diagnostics-log",
+    "allow-toggle-devtools",
     "updater:default",
     "process:allow-restart"
   ]

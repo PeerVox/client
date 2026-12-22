@@ -1,7 +1,39 @@
 const DEFAULT_UPDATE_BASE_URL: &str =
     "https://git.thelasky.fr/thelasky/backspace-clientrs/raw/branch/update-manifests/";
 
+/// Compile `gst/bsmidfix.c` (Linux). Sans compilateur ou en-têtes GStreamer, un
+/// fichier vide est produit et le shell démarre sans le correctif (compilation de
+/// développement uniquement : une compilation release échoue).
+fn build_gst_fix() {
+    println!("cargo:rerun-if-changed=gst/bsmidfix.c");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
+        return;
+    }
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"))
+        .join("libgstbsmidfix.so");
+    let built = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(
+            "${CC:-cc} -shared -fPIC -O2 gst/bsmidfix.c -o \"$1\" \
+             $(pkg-config --cflags --libs gstreamer-1.0 gstreamer-sdp-1.0 gstreamer-webrtc-1.0)",
+        )
+        .arg("sh")
+        .arg(&out)
+        .status()
+        .is_ok_and(|status| status.success());
+    if !built {
+        // Une version publiée sans ce module serait muette sous Linux.
+        assert!(
+            std::env::var("PROFILE").as_deref() != Ok("release"),
+            "correctif GStreamer non compilé (gstreamer-webrtc-1.0 requis)"
+        );
+        println!("cargo:warning=correctif GStreamer non compilé (gstreamer-webrtc-1.0 requis)");
+        std::fs::write(&out, []).expect("écriture du module vide");
+    }
+}
+
 fn main() {
+    build_gst_fix();
     // Mise à jour automatique : la clé publique minisign et la variante de build
     // sont injectées à la compilation (jamais committées).
     println!("cargo:rerun-if-env-changed=TAURI_SIGNING_PUBLIC_KEY");
@@ -63,6 +95,8 @@ fn main() {
             "update_get_channel",
             "update_set_channel",
             "update_install",
+            "diagnostics_log",
+            "toggle_devtools",
         ]),
     ))
     .expect("échec de génération du manifeste de permissions Tauri");

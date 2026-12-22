@@ -16,6 +16,8 @@ import {
 } from 'livekit-client';
 import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
 import { isLinuxDesktop } from '../utils/rtcDiagnostics';
+import { isWebKitGtk, renegotiateAfterPublish } from '../utils/webkitGtk';
+import { startRtcTelemetry } from '../utils/rtcTelemetry';
 import { homeIdentityOf } from '../utils/identity';
 import { refreshStreamHostLimits, useStreamHostLimits } from '../utils/streamHostLimits';
 import { wsSend } from './useWebSocket';
@@ -344,7 +346,17 @@ async function republishMicrophone(r: Room, lastMicGenRef: { current: number }):
       }
       return;
     }
-    // Track is stale (device or constraint change) — replace it
+    // Track is stale (device or constraint change) — replace it.
+    // WebKitGTK (webrtcbin) sends no RTP at all once a publication has been
+    // removed and re-added, so swap the source on the existing sender there.
+    if (isLinuxDesktop()) {
+      const next = audioManager.getFreshTrack();
+      if (!next) return;
+      await (micPub.track as LocalAudioTrack).replaceTrack(next, true);
+      if (micPub.isMuted) await r.localParticipant.setMicrophoneEnabled(true);
+      lastMicGenRef.current = currentGen;
+      return;
+    }
     await r.localParticipant.unpublishTrack(micPub.track as LocalAudioTrack);
   }
 
@@ -914,9 +926,10 @@ export function useLiveKit() {
         adaptiveStream: true,
         dynacast: true,
         ...(isLinuxDesktop() ? { singlePeerConnection: false } : {}),
-        publishDefaults: { videoCodec: 'h264', simulcast: true },
+        publishDefaults: { videoCodec: 'h264', simulcast: !isWebKitGtk() },
       });
       roomRef.current = newRoom;
+      startRtcTelemetry(newRoom);
       // This room's own tracker. Its handlers use it directly, and act only
       // while the room is current: a replaced room's late events belong to
       // nothing the user still sees.
@@ -992,6 +1005,7 @@ export function useLiveKit() {
       });
       const cameraEndHandlers = new WeakMap<LocalTrackPublication, () => void>();
       newRoom.on(RoomEvent.LocalTrackPublished, (publication: LocalTrackPublication) => {
+        void renegotiateAfterPublish(newRoom);
         if (publication.source === Track.Source.ScreenShare) {
           const { userId } = parseIdentity(newRoom.localParticipant.identity);
           useVoiceStore.getState().watchStream(userId);

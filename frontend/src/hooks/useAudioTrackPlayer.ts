@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { AudioManager } from '../audio/AudioManager';
+import { isWebKitGtk } from '../utils/webkitGtk';
 
 interface UseAudioTrackPlayerOptions {
   track: MediaStreamTrack | null;
@@ -25,6 +26,10 @@ interface UseAudioTrackPlayerOptions {
  *   - Clean mixing (single ctx.destination for all tracks)
  *   - Full volume range (0.0 – 4.0+) via GainNode
  *   - Smooth transitions via setTargetAtTime (no clicks/pops)
+ *
+ * WebKitGTK is the exception: a remote WebRTC track fed to Web Audio comes out
+ * as pure silence there (measured, see `e2e/webkit-media/playback.ts`), so the
+ * <audio> element is the output. Volume is then capped at 100%.
  */
 export function useAudioTrackPlayer(
   opts: UseAudioTrackPlayerOptions,
@@ -65,11 +70,15 @@ export function useAudioTrackPlayer(
     // Chrome needs an HTML element consuming the WebRTC track or it
     // stops the audio pipeline for that track entirely.
     if (audioEl) {
+      // Mute and volume first: no audible burst when a muted track arrives.
+      const direct = isWebKitGtk();
+      audioEl.muted = direct ? mutedRef.current : true;
+      audioEl.volume = direct ? Math.min(1, volumeRef.current) : 0;
       audioEl.srcObject = new MediaStream([track]);
-      audioEl.muted = true;
-      audioEl.volume = 0;
       audioEl.play().catch(() => {});
     }
+
+    if (isWebKitGtk()) return;
 
     // --- Web Audio pipeline for actual output ---
     const ctx = AudioManager.getInstance().ensureContext();
@@ -99,6 +108,14 @@ export function useAudioTrackPlayer(
 
   // Effect 2: Update gain when volume or muted changes (no graph rebuild)
   useEffect(() => {
+    if (isWebKitGtk()) {
+      const el = audioRef.current;
+      if (el) {
+        el.muted = muted;
+        el.volume = Math.min(1, volume);
+      }
+      return;
+    }
     if (!gainRef.current) return;
 
     const ctx = AudioManager.getInstance().ensureContext();
