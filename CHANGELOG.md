@@ -3,6 +3,15 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.34]
+
+### Vocal et vidéo sous Linux (WebKitGTK)
+- Les pistes micro et caméra publiées arrivent au serveur (renégociation après publication, un seul codec vidéo H.264, simulcast coupé, changement de micro sans republication).
+- Les voix des autres participants sont audibles, toutes et pas seulement la première (lecture par élément `<audio>` et module GStreamer embarqué qui réattribue les pistes).
+- La fermeture d'une connexion pendant un relevé de statistiques ne fige plus l'application.
+- Le journal de diagnostic et le raccourci des outils de développement sont autorisés ; un relevé WebRTC y est écrit toutes les 5 s pendant un appel.
+- Limites connues : affichage des vidéos reçues intermittent, volume plafonné à 100 %, TURN toujours désactivé. Un débordement sur un partage d'écran VP9 reçu reste à analyser. Correctifs non validés sur AppImage.
+
 ## [1.0.0-rc.30] — 2026-12-22
 
 ### Vocal sous Linux
