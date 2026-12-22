@@ -1,10 +1,8 @@
 name: Backspace build matrix
 
-# Un seul build par RC : le workflow ne part QUE sur le push d'un tag
-# v1.0.0-rc.N (ni push de branche, ni lancement manuel). Les fichiers produits
-# sont uploadés comme artefacts du run Gitea ET publiés dans une pré-release
-# Gitea par chaque job de build (script idempotent ci-publish-release.sh :
-# création si absent, ajout d'assets sinon ; jamais de remplacement).
+# Le workflow ne part que sur le push d'un tag de version. Les fichiers
+# produits sont uploadés comme artefacts du run Gitea et publiés dans le
+# release correspondant par chaque job de build.
 on:
   push:
     tags:
@@ -44,6 +42,7 @@ jobs:
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-x64/
       APPIMAGE_EXTRACT_AND_RUN: '1'
       SCCACHE_DIR: ${{ runner.temp }}/sccache
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -195,6 +194,24 @@ jobs:
           sccache --show-stats || true
           echo "Linux x64 bundle: ${elapsed}s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Sign generic Linux AppImage for updater
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$TAURI_SIGNING_PUBLIC_KEY" || { echo 'TAURI_SIGNING_PUBLIC_KEY absent'; exit 1; }
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo 'TAURI_SIGNING_PRIVATE_KEY absent'; exit 1; }
+          artifact="dist/Backspace-${BUILD_ID}-linux-x64.AppImage"
+          signature_dir="$RUNNER_TEMP/tauri-signatures"
+          mkdir -p "$signature_dir"
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
+          mv "$artifact.sig" "$signature_dir/$(basename "$artifact").sig"
+          echo "UPDATE_PLATFORM_KEY=linux-x86_64-appimage" >> "$GITHUB_ENV"
+          echo "UPDATE_ARTIFACT=$(basename "$artifact")" >> "$GITHUB_ENV"
+          echo "UPDATE_SIGNATURE_FILE=$signature_dir/$(basename "$artifact").sig" >> "$GITHUB_ENV"
+
       - name: Upload Linux x64 distribution files
         id: upload
         uses: actions/upload-artifact@v5.0.0
@@ -224,6 +241,8 @@ jobs:
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-arch/
       APPIMAGE_EXTRACT_AND_RUN: '1'
       SCCACHE_DIR: ${{ runner.temp }}/sccache
+      BACKSPACE_BUILD_VARIANT: arch
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
     steps:
       # archlinux:base n'a pas node : les actions JS (checkout) exigent node.
       # Installer nodejs/pnpm AVANT le checkout, sinon exit 127.
@@ -492,6 +511,24 @@ jobs:
           echo "AppImage Arch vérifiée + hook corrigé : runtime GStreamer $bundled_gst_version, plugins WebRTC/média requis et audiornnoise chargés depuis le bundle" >> "$GITHUB_STEP_SUMMARY"
           rm -rf "$tmp"
 
+      - name: Sign final Arch AppImage for updater
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$TAURI_SIGNING_PUBLIC_KEY" || { echo 'TAURI_SIGNING_PUBLIC_KEY absent'; exit 1; }
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo 'TAURI_SIGNING_PRIVATE_KEY absent'; exit 1; }
+          artifact="dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          signature_dir="$RUNNER_TEMP/tauri-signatures"
+          mkdir -p "$signature_dir"
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
+          mv "$artifact.sig" "$signature_dir/$(basename "$artifact").sig"
+          echo "UPDATE_PLATFORM_KEY=linux-x86_64-appimage-arch" >> "$GITHUB_ENV"
+          echo "UPDATE_ARTIFACT=$(basename "$artifact")" >> "$GITHUB_ENV"
+          echo "UPDATE_SIGNATURE_FILE=$signature_dir/$(basename "$artifact").sig" >> "$GITHUB_ENV"
+
       - name: Upload Arch distribution files
         uses: actions/upload-artifact@v5.0.0
         with:
@@ -516,6 +553,7 @@ jobs:
       TARGET: x86_64-pc-windows-msvc
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/windows-x64/
       SCCACHE_DIR: ${{ runner.temp }}/sccache
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -644,6 +682,7 @@ jobs:
     env:
       TARGET: x86_64-pc-windows-msvc
       SCCACHE_DIR: ${{ runner.temp }}/sccache
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -727,6 +766,24 @@ jobs:
           printf 'NSIS per-user setup construit depuis Linux (cargo-xwin); installation/exécution sur Windows réel non testée.\n' > dist/STATUS-win-x64-nsis.txt
           sccache --show-stats || true
           echo "Windows NSIS x64 (cross): $(( $(date +%s) - started ))s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign NSIS installer for updater
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$TAURI_SIGNING_PUBLIC_KEY" || { echo 'TAURI_SIGNING_PUBLIC_KEY absent'; exit 1; }
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo 'TAURI_SIGNING_PRIVATE_KEY absent'; exit 1; }
+          artifact="dist/Backspace-${BUILD_ID}-win-x64-setup.exe"
+          signature_dir="$RUNNER_TEMP/tauri-signatures"
+          mkdir -p "$signature_dir"
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
+          mv "$artifact.sig" "$signature_dir/$(basename "$artifact").sig"
+          echo "UPDATE_PLATFORM_KEY=windows-x86_64-nsis" >> "$GITHUB_ENV"
+          echo "UPDATE_ARTIFACT=$(basename "$artifact")" >> "$GITHUB_ENV"
+          echo "UPDATE_SIGNATURE_FILE=$signature_dir/$(basename "$artifact").sig" >> "$GITHUB_ENV"
 
       - name: Upload Windows x64 NSIS installer
         uses: actions/upload-artifact@v5.0.0
