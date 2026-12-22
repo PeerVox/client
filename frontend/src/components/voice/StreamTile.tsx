@@ -15,6 +15,7 @@ import { getSfxVolume } from '../../utils/sfx';
 import { ScreenShareSettingsPopover } from './ScreenShareSettingsPopover';
 import { buildParticipantMenuItems } from './voiceMenuItems';
 import { VoiceStatusBadges, useVoiceStatusBadges } from './VoiceStatusBadges';
+import { StreamWatchersBadge } from './StreamWatchersBadge';
 import { useVoiceParticipantMeta } from '../../hooks/useVoiceParticipantMeta';
 import type { StreamTile as StreamTileType } from '../../hooks/useLiveKit';
 import type { TrackStatsSnapshot } from '../../hooks/useTrackStats';
@@ -541,9 +542,17 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
         </div>
       )}
 
-      {/* LIVE badge — top left (PAUSED while the share is paused) */}
-      <div className={`absolute top-2 left-2 px-1.5 py-0.5 rounded text-[11px] font-bold text-white uppercase tracking-wide transition-opacity duration-300 ease-out ${overlayFade} ${isPaused ? 'bg-black/75' : 'bg-accent-rose'}`}>
-        {t(isPaused ? 'voice:badges.paused' : 'voice:badges.live')}
+      {/* Top row: LIVE badge (PAUSED while the share is paused) and, on the
+          sharer's own tile, who is watching beside it. One flex row bounded to
+          the status row's left edge (left-20) so the viewer count never runs
+          under the status chips. */}
+      <div className={`absolute top-2 left-2 right-20 flex items-start gap-1.5 pointer-events-none transition-opacity duration-300 ease-out ${overlayFade}`}>
+        <div className="flex flex-shrink-0 items-center gap-1">
+          <div className={`px-1.5 py-0.5 rounded text-[11px] font-bold text-white uppercase tracking-wide ${isPaused ? 'bg-black/75' : 'bg-accent-rose'}`}>
+            {t(isPaused ? 'voice:badges.paused' : 'voice:badges.live')}
+          </div>
+          {isLocal && <StreamWatchersBadge sharerIdentity={participant.identity} interactive={chromeVisible} />}
+        </div>
       </div>
 
       {/* Stream status — in focus mode this is the visual peer of the Grid

@@ -166,6 +166,14 @@
     "watchShort": "Assistir",
     "mute": "Silenciar transmissão",
     "isStreaming": "{{name}} está transmitindo",
+    "watchersLabel_one": "{{count}} pessoa assistindo à sua transmissão",
+    "watchersLabel_many": "{{count}} pessoas assistindo à sua transmissão",
+    "watchersLabel_other": "{{count}} pessoas assistindo à sua transmissão",
+    "watchersTitle": "Quem está assistindo",
+    "watchersHeading_one": "Assistindo — {{count}}",
+    "watchersHeading_many": "Assistindo — {{count}}",
+    "watchersHeading_other": "Assistindo — {{count}}",
+    "watchersEmpty": "Ninguém está assistindo ainda",
     "paused": "Compartilhamento de tela pausado"
   },
   "streamDiagnostics": {
