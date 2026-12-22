@@ -2,6 +2,7 @@ import { useChannelViewersStore } from './channelViewersStore';
 import { useChannelPokeStore } from './channelPokeStore';
 import { usePinStore } from './pinStore';
 import { useUnreadCountStore } from './unreadCountStore';
+import { useSpaceVoiceRosterStore } from './spaceVoiceRosterStore';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { isChosenUserStatus, type ChosenUserStatus, type FederatedIdentity, type User } from '@backspace/shared';
@@ -87,6 +88,7 @@ function resetUserStores() {
   usePinStore.getState().reset();
   useChannelViewersStore.getState().reset();
   useUnreadCountStore.getState().reset();
+  useSpaceVoiceRosterStore.getState().reset();
   useSocialStore.getState().reset();
   useVoiceStore.getState().resetSession();
   useInstanceStore.getState().reset();

@@ -1,6 +1,8 @@
 import { FriendRequestBadge } from './FriendRequestBadge';
 import { SidebarDmBubbles } from './SidebarDmBubbles';
 import { SpaceUnreadBadge } from './SpaceUnreadBadge';
+import { SpaceVoiceIndicator, FolderVoiceIndicator } from './SpaceVoiceIndicator';
+import { SpaceHoverCard } from './SpaceHoverCard';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -40,10 +42,25 @@ const FOLDER_COLORS = [
   { name: 'coral', value: '#fb7185', labelKey: 'common:colors.coral' },
 ] as const;
 
+/**
+ * How a space is named on hover: its name, followed by its instance's host
+ * for a space on another instance.
+ */
+function spaceHoverTitle(space: TaggedSpace): string {
+  if (!space._instanceOrigin) return space.name;
+  try {
+    return `${space.name} \u00b7 ${new URL(space._instanceOrigin).host}`;
+  } catch {
+    return space.name;
+  }
+}
+
 // ─── SidebarItem ─────────────────────────────────────────────────────────
 
 interface SidebarItemProps {
   id: string;
+  /** Spaces only: the instance that issued `id` ('' is home). */
+  origin?: string;
   name: string;
   icon?: string | null;
   avatarColor?: string | null;
@@ -66,7 +83,7 @@ interface SidebarItemProps {
   dropIndicator?: 'before' | 'after' | 'merge' | null;
 }
 
-function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMenu, type = 'space', actionType, hasUnread, dimmed, federationBadge, federationDisconnected, tooltipText, draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragging, dropIndicator }: SidebarItemProps) {
+function SidebarItem({ id, origin = '', name, icon, avatarColor, active, onClick, onContextMenu, type = 'space', actionType, hasUnread, dimmed, federationBadge, federationDisconnected, tooltipText, draggable, onDragStart, onDragOver, onDragEnd, onDrop, isDragging, dropIndicator }: SidebarItemProps) {
   const { t } = useTranslation(['spaces', 'common']);
   const [isHovered, setIsHovered] = useState(false);
   const firstLetter = name.charAt(0).toUpperCase();
@@ -149,6 +166,7 @@ function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMe
     <div className={`relative ${dropIndicator === 'merge' ? 'scale-110 ring-2 ring-accent-mint/60 rounded-full' : ''} transition-transform duration-150`}>
       {buttonContent}
       {type === 'space' && <SpaceUnreadBadge spaceId={id} />}
+      {type === 'space' && <SpaceVoiceIndicator spaceId={id} origin={origin} />}
       {type === 'dm' && <FriendRequestBadge />}
       {federationBadge && (
         <div className="absolute -bottom-0.5 -right-0.5 w-[14px] h-[14px] rounded-full bg-surface-base flex items-center justify-center">
@@ -193,7 +211,11 @@ function SidebarItem({ id, name, icon, avatarColor, active, onClick, onContextMe
         </div>
       )}
 
-      {tooltipText ? (
+      {type === 'space' && tooltipText ? (
+        <SpaceHoverCard spaceId={id} origin={origin} title={tooltipText}>
+          {innerContent}
+        </SpaceHoverCard>
+      ) : tooltipText ? (
         <Tooltip content={tooltipText} position="right" delay={300}>
           {innerContent}
         </Tooltip>
@@ -444,6 +466,7 @@ function FolderFlyout({
               <div className="h-0.5 bg-accent-mint rounded-full mx-2.5 my-0.5" />
             )}
 
+            <SpaceHoverCard spaceId={space.id} origin={origin} title={spaceHoverTitle(space)} voiceOnly anchorClassName="block">
             <button
               className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 mx-1 rounded-md transition-colors ${
                 isDimmed ? 'opacity-40 saturate-50' : ''
@@ -465,6 +488,7 @@ function FolderFlyout({
               {/* Space icon */}
               <div className="relative">
                 <SpaceUnreadBadge spaceId={space.id} />
+                <SpaceVoiceIndicator spaceId={space.id} origin={origin} />
                 <div className="w-8 h-8 rounded-[10px] flex-shrink-0 overflow-hidden flex items-center justify-center" style={grad ? { background: grad.gradient } : undefined}>
                   {icon ? (
                     <img
@@ -493,6 +517,7 @@ function FolderFlyout({
                 <div className="w-2 h-2 rounded-full bg-white flex-shrink-0" />
               )}
             </button>
+            </SpaceHoverCard>
 
             {/* Drop indicator: after item */}
             {flyoutDrop?.targetSpaceId === space.id && flyoutDrop.position === 'after' && (
@@ -550,9 +575,12 @@ function FolderSlot({
   };
 
   const iconContent = (
-    <button onClick={onToggleFlyout}>
-      <FolderIcon spaces={folderSpaces} color={folder.color} isActive={isActive || isFlyoutOpen} isHovered={isHovered} />
-    </button>
+    <div className="relative flex">
+      <button onClick={onToggleFlyout}>
+        <FolderIcon spaces={folderSpaces} color={folder.color} isActive={isActive || isFlyoutOpen} isHovered={isHovered} />
+      </button>
+      <FolderVoiceIndicator spaces={folderSpaces} />
+    </div>
   );
 
   return (
@@ -1045,13 +1073,7 @@ export function SpaceSidebar() {
     const origin = space._instanceOrigin;
     const isFederated = !!origin;
     const isDimmed = isFederated && disconnectedOrigins.has(origin);
-    let tooltipText = space.name;
-    if (isFederated) {
-      try {
-        const hostLabel = new URL(origin).host;
-        tooltipText = `${space.name} \u00b7 ${hostLabel}`;
-      } catch { /* ignore */ }
-    }
+    let tooltipText = spaceHoverTitle(space);
     return { isFederated, isDimmed, tooltipText };
   }, [disconnectedOrigins]);
 
@@ -1097,6 +1119,7 @@ export function SpaceSidebar() {
             <SidebarItem
               key={item.space.id}
               id={item.space.id}
+              origin={item.space._instanceOrigin}
               name={item.space.name}
               icon={item.space.icon}
               avatarColor={item.space.avatarColor}
