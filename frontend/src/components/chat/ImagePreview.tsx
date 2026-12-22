@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useUIStore } from '../../stores/uiStore';
@@ -13,6 +13,7 @@ export function ImagePreview() {
   const imageUrl = useUIStore((s) => s.imagePreviewUrl);
   const closeImagePreview = useUIStore((s) => s.closeImagePreview);
   const activeModal = useUIStore((s) => s.activeModal);
+  const isOpen = activeModal === 'imagePreview' && !!imageUrl;
   // A press that only dismissed the open menu must not close the preview too.
   const pressClosedMenu = useRef(false);
   // Portaled like every dialog (see Modal): images open from the call chat
@@ -20,7 +21,20 @@ export function ImagePreview() {
   // fullscreen element renders.
   const portalContainer = usePortalContainer();
 
-  if (activeModal !== 'imagePreview' || !imageUrl) return null;
+  // Escape closes the preview, like a modal. A key some open layer above it
+  // (a context menu on the image) already handled is left to that layer.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      closeImagePreview();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, closeImagePreview]);
+
+  if (!isOpen || !imageUrl) return null;
 
   // The menu of the image where the preview was opened: the message's whole
   // menu when the image is a message's, else the image actions alone.

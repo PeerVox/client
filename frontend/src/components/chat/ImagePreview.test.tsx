@@ -156,6 +156,31 @@ describe('closeImagePreviewOf', () => {
     useUIStore.getState().closeImagePreviewOf(owner);
     expect(useUIStore.getState()).toMatchObject({ activeModal: 'userSettings', imagePreviewMenuSource: null });
   });
+
+  describe('Escape', () => {
+    beforeEach(() => useUIStore.getState().openImagePreview('/test-image.png'));
+
+    it('closes the preview', () => {
+      render(<ImagePreview />);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(useUIStore.getState().imagePreviewUrl).toBeNull();
+      expect(screen.queryByRole('img')).toBeNull();
+    });
+
+    it('leaves a key already handled by another layer alone', () => {
+      render(<ImagePreview />);
+      const e = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+      e.preventDefault();
+      document.dispatchEvent(e);
+      expect(useUIStore.getState().imagePreviewUrl).toBe('/test-image.png');
+    });
+
+    it('ignores other keys', () => {
+      render(<ImagePreview />);
+      fireEvent.keyDown(document, { key: 'Enter' });
+      expect(useUIStore.getState().imagePreviewUrl).toBe('/test-image.png');
+    });
+  });
 });
 
 /** The preview's full-window overlay, wherever it was portaled. */
