@@ -69,6 +69,7 @@ mod tests {
             kind: ChannelKind::Text,
             position: 0,
             permissions: perms,
+            voice_access_only: false,
         }
     }
     fn msg(author: u64, system: bool) -> Message {

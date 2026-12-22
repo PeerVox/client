@@ -1,5 +1,6 @@
 //! Bits de permission. Source unique : `packages/shared/src/permissions.ts:5-30`
 //! (`PermissionBits`). Sur le fil : chaîne décimale (`myPermissions`).
+use std::collections::HashMap;
 
 /// Valeurs des bits (`1n << n` côté upstream).
 pub mod bit {
@@ -93,6 +94,58 @@ pub fn override_version(row: Option<(&str, &str)>) -> String {
     }
 }
 
+/// Ligne d'override prise en compte par la synchronisation catégorie/canal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OverrideSetRow {
+    pub target_type: String,
+    pub target_id: String,
+    pub allow: String,
+    pub deny: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OverrideSetBits {
+    pub allow: String,
+    pub deny: String,
+}
+
+/// Forme canonique d'un ensemble d'overrides, indexé par `type:id`.
+/// Les lignes sans bit ne participent pas à la comparaison, comme upstream.
+pub fn canonical_override_set(rows: &[OverrideSetRow]) -> HashMap<String, OverrideSetBits> {
+    let mut set = HashMap::new();
+    for row in rows {
+        let allow = canonical_permission_string(Some(&row.allow));
+        let deny = canonical_permission_string(Some(&row.deny));
+        if allow == "0" && deny == "0" {
+            continue;
+        }
+        set.insert(
+            format!("{}:{}", row.target_type, row.target_id),
+            OverrideSetBits { allow, deny },
+        );
+    }
+    set
+}
+
+pub fn override_sets_match(a: &[OverrideSetRow], b: &[OverrideSetRow]) -> bool {
+    canonical_override_set(a) == canonical_override_set(b)
+}
+
+/// Version stable de l'ensemble, identique quel que soit l'ordre des lignes.
+pub fn override_set_version(rows: &[OverrideSetRow]) -> String {
+    let set = canonical_override_set(rows);
+    let mut keys: Vec<_> = set.keys().collect();
+    keys.sort();
+    let lines = keys
+        .into_iter()
+        .map(|key| {
+            let bits = &set[key];
+            format!("{key}={}/{}", bits.allow, bits.deny)
+        })
+        .collect::<Vec<_>>();
+    fnv1a64(&format!("overrides:{}", lines.join(";")))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -158,5 +211,37 @@ mod tests {
         assert!(!p.has(bit::SEND_MESSAGES | bit::MANAGE_MESSAGES));
         assert!(PermissionBits(bit::ADMINISTRATOR).has(bit::MANAGE_MESSAGES));
         assert!(!PermissionBits(0).has(bit::VIEW_CHANNEL));
+    }
+
+    #[test]
+    fn override_sets_are_canonical_and_order_independent() {
+        let a = vec![
+            super::OverrideSetRow {
+                target_type: "role".into(),
+                target_id: "8".into(),
+                allow: "1024".into(),
+                deny: "0".into(),
+            },
+            super::OverrideSetRow {
+                target_type: "member".into(),
+                target_id: "3".into(),
+                allow: "0".into(),
+                deny: "2".into(),
+            },
+            super::OverrideSetRow {
+                target_type: "role".into(),
+                target_id: "9".into(),
+                allow: "0".into(),
+                deny: "0".into(),
+            },
+        ];
+        let b = vec![a[1].clone(), a[0].clone()];
+        assert!(super::override_sets_match(&a, &b));
+        assert_eq!(
+            super::override_set_version(&a),
+            super::override_set_version(&b)
+        );
+        assert_eq!(super::override_set_version(&a), "4ac8abb4fe626843");
+        assert_eq!(super::canonical_override_set(&a).len(), 2);
     }
 }

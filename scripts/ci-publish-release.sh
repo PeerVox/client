@@ -132,7 +132,7 @@ publish_update_manifest_fragment() {
   local branch_code repo_code default_branch create_payload create_code
   local release_json release_code download_url fragment_file fragment_path
   local content_file status sha payload attempt target fragment_dir missing
-  local manifest_file manifest_date manifest_notes manifest_version
+  local manifest_file manifest_date manifest_notes manifest_version manifest_name
 
   [[ -n "${UPDATE_PLATFORM_KEY:-}" && -n "${UPDATE_ARTIFACT:-}" && -n "${UPDATE_SIGNATURE_FILE:-}" ]] || return 0
   test -s "$UPDATE_SIGNATURE_FILE" || { echo 'Signature updater absente ou vide.' >&2; return 1; }
@@ -184,6 +184,11 @@ publish_update_manifest_fragment() {
   done
 
   manifest_version="${TAG#v}"
+  if [[ "$release_channel" == preview ]]; then
+    manifest_name='latest-preview.json'
+  else
+    manifest_name='latest.json'
+  fi
   manifest_notes="$(jq -r '.body // ""' /tmp/release-for-manifest.json)"
   manifest_date="$(jq -r '.published_at // .created_at // empty' /tmp/release-for-manifest.json)"
   test -n "$manifest_date" || manifest_date="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
@@ -194,8 +199,8 @@ publish_update_manifest_fragment() {
     "$fragment_dir/linux-x86_64-appimage-arch.json" \
     "$fragment_dir/windows-x86_64-nsis.json" > "$manifest_file"
   [[ "$(jq '.platforms | length' "$manifest_file")" == 3 ]] || { echo 'Le manifeste updater ne contient pas les trois plateformes.' >&2; return 1; }
-  if put_latest_manifest "$release_channel/latest.json" "$manifest_file" "$manifest_version"; then
-    echo "Manifeste $release_channel/latest.json publié pour $TAG."
+  if put_latest_manifest "$manifest_name" "$manifest_file" "$manifest_version"; then
+    echo "Manifeste $manifest_name publié pour le canal $release_channel ($TAG)."
   else
     manifest_status=$?
     if [[ "$manifest_status" != 2 ]]; then
@@ -203,7 +208,7 @@ publish_update_manifest_fragment() {
       rm -rf "$fragment_dir"
       return "$manifest_status"
     fi
-    echo "Manifeste $release_channel/latest.json plus récent déjà publié; $TAG conservé dans le release sans rétrograder le canal."
+    echo "Manifeste $manifest_name plus récent déjà publié; $TAG conservé dans le release sans rétrograder le canal."
   fi
   rm -f "$manifest_file"
   rm -rf "$fragment_dir"

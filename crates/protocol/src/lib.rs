@@ -29,8 +29,8 @@ pub use admin::{
 pub use attachment::AttachmentWire;
 pub use auth::{AuthResponse, LoginRequest, RegisterRequest};
 pub use chat::{
-    CategoryWire, ChannelWire, CreateMessageRequest, MessageWithUser, ReactionWire, ReadState,
-    SpaceWire, UpdateMessageRequest,
+    CategoryWire, ChannelViewersResponse, ChannelWire, CreateMessageRequest, MessageWithUser,
+    ReactionWire, ReadState, SpaceWire, UpdateMessageRequest,
 };
 pub use dm::{
     CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest, DmChannelWire, DmMessageWire,
@@ -59,8 +59,9 @@ pub use notification::{
 pub use permissions::PermissionBits;
 pub use presence::{ChosenStatus, StatusPatch, UserStatus};
 pub use role::{
-    AssignRoleRequest, CreateRoleRequest, OverridePutBody, OverridePutResponse, OverrideTarget,
-    OverrideWire, RoleWire, UpdateRoleRequest,
+    AssignRoleRequest, CreateRoleRequest, OverridePutBody, OverridePutResponse,
+    OverrideSyncRequest, OverrideSyncResponse, OverrideTarget, OverrideWire, RoleWire,
+    UpdateRoleRequest,
 };
 pub use search::{
     ChannelSearchResponse, DmSearchResponse, HasFilter, SearchFilters, SearchResponse,

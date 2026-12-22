@@ -53,7 +53,8 @@ fn read_channel<R: Runtime>(app: &AppHandle<R>) -> &'static str {
 fn channel_endpoint(channel: &str) -> Result<Url, String> {
     let raw = match channel {
         "stable" => option_env!("BACKSPACE_UPDATE_ENDPOINT_STABLE"),
-        _ => option_env!("BACKSPACE_UPDATE_ENDPOINT_PREVIEW"),
+        "preview" => option_env!("BACKSPACE_UPDATE_ENDPOINT_PREVIEW"),
+        other => return Err(format!("canal de mise à jour inconnu : {other}")),
     };
     let raw = raw
         .filter(|value| !value.is_empty())
@@ -193,6 +194,19 @@ mod tests {
         assert_eq!(parse_channel(" preview\n"), Ok("preview"));
         assert!(parse_channel("nightly").is_err());
         assert!(parse_channel("").is_err());
+    }
+
+    #[test]
+    fn endpoints_pointent_sur_les_manifestes_du_canal() {
+        assert!(channel_endpoint("stable")
+            .unwrap()
+            .path()
+            .ends_with("/latest.json"));
+        assert!(channel_endpoint("preview")
+            .unwrap()
+            .path()
+            .ends_with("/latest-preview.json"));
+        assert!(channel_endpoint("nightly").is_err());
     }
 
     #[test]

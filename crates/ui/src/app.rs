@@ -1387,6 +1387,7 @@ mod tests {
             kind: bs_core::ChannelKind::Text,
             position: 0,
             permissions: None,
+            voice_access_only: false,
         });
         st
     }
@@ -1643,6 +1644,7 @@ mod tests {
             kind: bs_core::ChannelKind::Voice,
             position: 1,
             permissions: None,
+            voice_access_only: false,
         });
         st
     }

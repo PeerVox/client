@@ -953,6 +953,7 @@ mod tests {
             kind: ChannelKind::Text,
             position: 0,
             permissions: None,
+            voice_access_only: false,
         }
     }
 

@@ -12,7 +12,7 @@ pub enum ChannelKind {
     Voice,
 }
 
-/// Canal d'espace (`Channel`, `shared/src/types.ts:301-313`).
+/// Canal d'espace (`Channel`, `shared/src/types.ts:301-321`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Channel {
     pub id: Snowflake,
@@ -23,6 +23,8 @@ pub struct Channel {
     /// `myPermissions` : permissions du viewer sur ce canal, overrides appliqués,
     /// calculées par le serveur. `None` si absent ou illisible (inconnu).
     pub permissions: Option<u64>,
+    /// Canal affiché uniquement car un modérateur a déplacé l'utilisateur dedans.
+    pub voice_access_only: bool,
 }
 
 #[derive(Default)]
@@ -111,6 +113,7 @@ mod tests {
             kind: ChannelKind::Text,
             position: pos,
             permissions: None,
+            voice_access_only: false,
         }
     }
 

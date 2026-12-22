@@ -11,6 +11,8 @@ use std::{
 use tauri::{
     AppHandle, Emitter, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent,
 };
+#[cfg(target_os = "macos")]
+use tauri::{CloseRequestApi, Runtime, Window};
 use tokio::{sync::mpsc, time::timeout};
 
 const MIN_WIDTH_LOGICAL: f64 = 768.0;
@@ -218,6 +220,48 @@ pub(crate) fn watch_maximize_state(app: AppHandle, window: WebviewWindow) {
             let _ = app.emit("backspace://window-maximized", maximized);
         }
     });
+}
+
+/// Cmd+W masque la fenêtre macOS sans arrêter la session. Une fenêtre en
+/// plein écran quitte d'abord son Space avant d'être masquée.
+#[cfg(target_os = "macos")]
+pub(crate) fn close_requested<R: Runtime>(window: &Window<R>, api: &CloseRequestApi) {
+    api.prevent_close();
+    if !window.is_fullscreen().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
+    if window.set_fullscreen(false).is_err() {
+        return;
+    }
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        let exited = timeout(Duration::from_secs(5), async {
+            loop {
+                if !window.is_fullscreen().unwrap_or(true) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .is_ok();
+        if exited {
+            let _ = window.hide();
+        }
+    });
+}
+
+/// Révèle une fenêtre masquée ou réduite à la suite d'une activation Dock.
+#[cfg(target_os = "macos")]
+pub(crate) fn reveal(window: &WebviewWindow) -> Result<(), String> {
+    if window.is_minimized().map_err(|error| error.to_string())? {
+        window.unminimize().map_err(|error| error.to_string())?;
+    }
+    if !window.is_visible().map_err(|error| error.to_string())? {
+        window.show().map_err(|error| error.to_string())?;
+    }
+    window.set_focus().map_err(|error| error.to_string())
 }
 
 /// Conserve les traffic lights natifs sur macOS. Windows et Linux gardent la fenêtre

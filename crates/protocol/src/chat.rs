@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// `Channel` (types.ts:301-313) ; `type` = `'text' | 'voice'` (types.ts:282).
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChannelWire {
     pub id: String,
@@ -18,9 +18,20 @@ pub struct ChannelWire {
     /// `myPermissions` : chaîne décimale (BigInt côté serveur).
     #[serde(default)]
     pub my_permissions: Option<String>,
+    /// Accès voix temporaire après déplacement par un modérateur.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice_access_only: Option<bool>,
     /// `categoryId` : catégorie d'affichage (`null` : hors catégorie).
     #[serde(default)]
     pub category_id: Option<String>,
+}
+
+/// Réponse de `GET /api/channels/:id/viewers`.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelViewersResponse {
+    pub channel_id: String,
+    pub user_ids: Vec<String>,
 }
 
 /// `ChannelCategory` (types.ts:284) : regroupement de canaux dans la barre latérale.
@@ -134,6 +145,14 @@ mod tests {
         .unwrap();
         assert_eq!(s.channels[0].kind, "text");
         assert_eq!(s.channels[0].my_permissions.as_deref(), Some("1024"));
+        assert_eq!(s.channels[0].voice_access_only, None);
+        let moved: ChannelWire = serde_json::from_str(
+            r#"{"id":"11","spaceId":"1","name":"voice","type":"voice","voiceAccessOnly":true}"#,
+        )
+        .unwrap();
+        assert_eq!(moved.voice_access_only, Some(true));
+        let wire = serde_json::to_value(moved).unwrap();
+        assert_eq!(wire["voiceAccessOnly"], true);
     }
 
     #[test]
@@ -154,6 +173,18 @@ mod tests {
             serde_json::from_str(r#"{"id":"5","channelId":"10","userId":"7","content":null}"#)
                 .unwrap();
         assert!(m.content.is_none() && m.edited_at.is_none());
+    }
+
+    #[test]
+    fn channel_viewers_uses_camel_case_ids() {
+        let response: ChannelViewersResponse =
+            serde_json::from_str(r#"{"channelId":"10","userIds":["1","8"]}"#).unwrap();
+        assert_eq!(response.channel_id, "10");
+        assert_eq!(response.user_ids, ["1", "8"]);
+        assert_eq!(
+            serde_json::to_value(response).unwrap(),
+            serde_json::json!({"channelId":"10","userIds":["1","8"]})
+        );
     }
 
     #[test]

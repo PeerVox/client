@@ -2,15 +2,16 @@ use crate::error::TransportError;
 use bs_protocol::{
     AdminUserList, AdminUserQuery, ApiErrorBody, ApprovalRequest, ApprovalRequestsResponse,
     ApproveResult, AssignRoleRequest, AuthResponse, BanRequest, BanWire, ChannelSearchResponse,
-    ChannelWire, ChosenStatus, CreateDmMessageRequest, CreateDmRequest, CreateGroupDmRequest,
-    CreateInvite, CreateMessageRequest, CreateRoleRequest, DirectoryEntry, DirectoryFeed,
-    DiscoverResponse, DmChannelWire, DmMessageWire, DmSearchResponse, ExploreResponse, FolderInput,
-    FriendDecision, FriendDecisionBody, FriendRequestWire, FriendWire, InstanceSettings,
-    InviteCodeResponse, InviteLinkSummary, InvitePreview, InviteRedemption, JoinDecision,
-    JoinDecisionBody, JoinRequestWire, JoinRequestsResponse, JoinSpaceRequest, LiveKitTarget,
-    LiveKitTokenResponse, LoginRequest, MessageWithUser, MutualsResponse, NotificationSettingWire,
-    NotificationSettingsResponse, OverridePutBody, OverridePutResponse, OverrideTarget,
-    OverrideWire, PeeringNotification, PeeringNotificationsResponse, PeeringSubscription,
+    ChannelViewersResponse, ChannelWire, ChosenStatus, CreateDmMessageRequest, CreateDmRequest,
+    CreateGroupDmRequest, CreateInvite, CreateMessageRequest, CreateRoleRequest, DirectoryEntry,
+    DirectoryFeed, DiscoverResponse, DmChannelWire, DmMessageWire, DmSearchResponse,
+    ExploreResponse, FolderInput, FriendDecision, FriendDecisionBody, FriendRequestWire,
+    FriendWire, InstanceSettings, InviteCodeResponse, InviteLinkSummary, InvitePreview,
+    InviteRedemption, JoinDecision, JoinDecisionBody, JoinRequestWire, JoinRequestsResponse,
+    JoinSpaceRequest, LiveKitTarget, LiveKitTokenResponse, LoginRequest, MessageWithUser,
+    MutualsResponse, NotificationSettingWire, NotificationSettingsResponse, OverridePutBody,
+    OverridePutResponse, OverrideSyncRequest, OverrideSyncResponse, OverrideTarget, OverrideWire,
+    PeeringNotification, PeeringNotificationsResponse, PeeringSubscription,
     PeeringSubscriptionsResponse, RegisterRequest, RegistryEntry, RegistryPut, RegistryResponse,
     ReinstateInvite, ReinstateResult, RequestJoinBody, ResetPasswordResponse, RoleWire,
     SearchFilters, Secret, SendFriendRequest, SendFriendResponse, SpaceInviteRequest,
@@ -226,6 +227,26 @@ impl HttpClient {
             self.get_value(self.url(&format!("api/spaces/{space_id}/channels"))?)
                 .await?,
         )
+    }
+    /// `GET /api/channels/:id/viewers` ; le serveur renvoie 403/404 comme erreurs API.
+    pub async fn list_channel_viewers(
+        &self,
+        channel_id: &str,
+    ) -> Result<ChannelViewersResponse, TransportError> {
+        let u = self.url_segments(&["api", "channels", channel_id, "viewers"])?;
+        decode(self.get_value(u).await?)
+    }
+    /// `POST /api/channels/:id/overrides/sync` avec la version lue du canal.
+    pub async fn sync_channel_overrides(
+        &self,
+        channel_id: &str,
+        version: &str,
+    ) -> Result<OverrideSyncResponse, TransportError> {
+        let u = self.url_segments(&["api", "channels", channel_id, "overrides", "sync"])?;
+        let body = OverrideSyncRequest {
+            version: version.to_owned(),
+        };
+        decode(self.send_url(reqwest::Method::POST, u, Some(&body)).await?)
     }
     /// `POST /api/spaces/:id/channels`.
     pub async fn create_channel(
@@ -1809,6 +1830,74 @@ mod tests {
             v.iter().map(|c| c.kind.as_str()).collect::<Vec<_>>(),
             ["text", "voice"]
         );
+    }
+    #[tokio::test]
+    async fn channel_viewers_uses_route_and_preserves_api_errors() {
+        let s = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/channels/10/viewers"))
+            .and(header("authorization", "Bearer tok"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "channelId":"10","userIds":["1","8"]
+            })))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/channels/11/viewers"))
+            .respond_with(err(403, "missing_permission"))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/channels/12/viewers"))
+            .respond_with(err(404, "channel_not_found"))
+            .expect(1)
+            .mount(&s)
+            .await;
+
+        let c = client(&s);
+        let viewers = c.list_channel_viewers("10").await.unwrap();
+        assert_eq!(viewers.channel_id, "10");
+        assert_eq!(viewers.user_ids, ["1", "8"]);
+        assert!(matches!(
+            c.list_channel_viewers("11").await,
+            Err(TransportError::Api { status: 403, .. })
+        ));
+        assert!(matches!(
+            c.list_channel_viewers("12").await,
+            Err(TransportError::Api { status: 404, .. })
+        ));
+    }
+    #[tokio::test]
+    async fn channel_override_sync_posts_version_and_parses_conflict() {
+        use wiremock::matchers::body_json;
+        let s = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/channels/10/overrides/sync"))
+            .and(header("authorization", "Bearer tok"))
+            .and(body_json(serde_json::json!({"version":"v1"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "success":true,"version":"v2"
+            })))
+            .expect(1)
+            .mount(&s)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/channels/11/overrides/sync"))
+            .respond_with(err(409, "overrides_conflict"))
+            .expect(1)
+            .mount(&s)
+            .await;
+
+        let c = client(&s);
+        let response = c.sync_channel_overrides("10", "v1").await.unwrap();
+        assert!(response.success);
+        assert_eq!(response.version, "v2");
+        assert!(matches!(
+            c.sync_channel_overrides("11", "stale").await,
+            Err(TransportError::Api { status: 409, .. })
+        ));
     }
     #[tokio::test]
     async fn create_channel_posts_name_and_type() {

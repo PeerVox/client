@@ -66,6 +66,7 @@ fn channel_from_wire(c: &ChannelWire) -> Option<Channel> {
             .as_deref()
             .and_then(PermissionBits::parse)
             .map(PermissionBits::bits),
+        voice_access_only: c.voice_access_only.unwrap_or(false),
     })
 }
 
@@ -599,7 +600,7 @@ mod tests {
             "spaces":[
               {"id":"1","name":"S","ownerId":"2","createdAt":5,"channels":[
                 {"id":"10","spaceId":"1","name":"g","type":"text","position":1,"myPermissions":"1024"},
-                {"id":"11","spaceId":"1","name":"v","type":"voice"},
+                {"id":"11","spaceId":"1","name":"v","type":"voice","myPermissions":"0","voiceAccessOnly":true},
                 {"id":"12","spaceId":"1","name":"?","type":"stage"}]},
               {"name":"sans id"}],
             "unreadCounts":{"10":4}
@@ -609,7 +610,10 @@ mod tests {
         let ch = st.channels.list_by_space(sfn(1));
         assert_eq!(ch.len(), 2);
         assert_eq!(st.channels.get(sfn(10)).unwrap().permissions, Some(1024));
-        assert_eq!(st.channels.get(sfn(11)).unwrap().permissions, None); // absent : inconnu
+        let moved_voice = st.channels.get(sfn(11)).unwrap();
+        assert_eq!(moved_voice.permissions, Some(0));
+        assert!(moved_voice.voice_access_only);
+        assert!(crate::join_event(&st.channels, sfn(11)).is_ok());
         assert_eq!(st.unread.count(sfn(10)), 4);
     }
 
@@ -1078,6 +1082,7 @@ mod tests {
             kind: ChannelKind::Text,
             position: 0,
             permissions: None,
+            voice_access_only: false,
         });
         st
     }

@@ -227,13 +227,16 @@ fn perms_of(ch: &Channel) -> Option<PermissionBits> {
     crate::channel_permissions(ch)
 }
 
-/// `voice_join` : le salon doit être vocal et `CONNECT` ne pas être refusé.
+/// `voice_join` : le salon doit être vocal et `CONNECT` ne pas être refusé,
+/// sauf si le serveur a marqué un accès vocal temporaire après un déplacement.
 pub fn join_event(channels: &ChannelStore, channel: Snowflake) -> Result<ClientEvent, VoiceError> {
     let ch = channels
         .get(channel)
         .filter(|c| c.kind == ChannelKind::Voice)
         .ok_or(VoiceError::NotVoiceChannel)?;
-    need(perms_of(&ch), bit::CONNECT, "CONNECT")?;
+    if !ch.voice_access_only {
+        need(perms_of(&ch), bit::CONNECT, "CONNECT")?;
+    }
     Ok(ClientEvent::VoiceJoin {
         channel_id: channel.to_string(),
     })
@@ -370,6 +373,7 @@ mod tests {
             kind: ChannelKind::Voice,
             position: 0,
             permissions: perms,
+            voice_access_only: false,
         }
     }
     fn standing(top: i32) -> HierarchyStanding {
@@ -479,6 +483,19 @@ mod tests {
             join_event(&c, s(99)).unwrap_err(),
             VoiceError::NotVoiceChannel
         );
+    }
+
+    #[test]
+    fn voice_move_access_allows_reconnect_without_text_permissions() {
+        let channels = ChannelStore::new();
+        channels.upsert(Channel {
+            voice_access_only: true,
+            ..vch(5, 1, Some(0))
+        });
+        assert!(matches!(
+            join_event(&channels, s(5)),
+            Ok(ClientEvent::VoiceJoin { channel_id }) if channel_id == "5"
+        ));
     }
     #[test]
     fn status_and_leave_events() {

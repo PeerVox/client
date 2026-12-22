@@ -252,6 +252,15 @@ pub fn run() {
             .plugin(updater.build())
             .plugin(tauri_plugin_process::init())
     };
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_window_event(|window, event| {
+        if window.label() != "main" {
+            return;
+        }
+        if let tauri::WindowEvent::CloseRequested { api } = event {
+            crate::window::close_requested(window, api);
+        }
+    });
     builder
         .setup(|app| {
             app.manage(crate::commands::PttShortcutState::default());
@@ -359,8 +368,18 @@ pub fn run() {
             crate::updater::update_set_channel,
             crate::updater::update_install,
         ])
-        .run(tauri::generate_context!())
-        .expect("échec du lancement du shell Tauri");
+        .build(tauri::generate_context!())
+        .expect("échec de construction du shell Tauri")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = crate::window::reveal(&window);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
 
 #[cfg(test)]

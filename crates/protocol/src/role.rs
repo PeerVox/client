@@ -116,6 +116,19 @@ pub struct OverridePutResponse {
     pub version: Option<String>,
 }
 
+/// Corps de `POST /api/channels/:id/overrides/sync`.
+#[derive(Clone, Debug, Serialize)]
+pub struct OverrideSyncRequest {
+    pub version: String,
+}
+
+/// Réponse de synchronisation des overrides de catégorie.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct OverrideSyncResponse {
+    pub success: bool,
+    pub version: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,5 +190,20 @@ mod tests {
             serde_json::to_string(&o).unwrap(),
             r#"{"targetType":"role","targetId":"5","allow":"1024","deny":"0","version":"none"}"#
         );
+    }
+
+    #[test]
+    fn category_sync_contract() {
+        let request = OverrideSyncRequest {
+            version: "v1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({"version":"v1"})
+        );
+        let response: OverrideSyncResponse =
+            serde_json::from_str(r#"{"success":true,"version":"v2"}"#).unwrap();
+        assert!(response.success);
+        assert_eq!(response.version, "v2");
     }
 }
