@@ -98,8 +98,13 @@ async fn check_inner<R: Runtime>(
     channel: &str,
 ) -> Result<serde_json::Value, String> {
     let endpoint = channel_endpoint(channel)?;
-    let updater = webview
-        .updater_builder()
+    let mut builder = webview.updater_builder();
+    // L'AppImage Arch a sa propre entrée dans le manifeste : sans cette cible,
+    // elle serait remplacée par l'AppImage générique.
+    if option_env!("BACKSPACE_BUILD_VARIANT") == Some("arch") {
+        builder = builder.target("linux-x86_64-appimage-arch");
+    }
+    let updater = builder
         .endpoints(vec![endpoint])
         .map_err(|e| e.to_string())?
         .build()

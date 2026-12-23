@@ -157,7 +157,7 @@ describe('installRtcDiagnostics', () => {
     }
 
     it('Linux : conserve la politique de chaque connexion lors des mises à jour ICE', () => {
-      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', undefined);
+      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', '0');
       const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('X11 Linux x86_64 AppleWebKit/605.1.15');
       const apply = vi.fn();
       class Peer extends FakePeerConnection {
@@ -184,7 +184,7 @@ describe('installRtcDiagnostics', () => {
     });
 
     it('WebKitGTK : retire les paramètres TURN et conserve STUN et les identifiants', () => {
-      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', undefined);
+      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', '0');
       const auth = { username: 'u', credential: 'c' };
       const config = { iceServers: [{ ...auth, urls: [
         'turn:host:3478?transport=udp', 'turns:host:5349?transport=tcp', 'stun:host',
@@ -197,16 +197,16 @@ describe('installRtcDiagnostics', () => {
       expect(received?.iceServers).toEqual(config.iceServers);
     });
 
-    it('WebKitGTK : TURN conservé par défaut (URL sanitisées)', () => {
-      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', undefined);
+    it('WebKitGTK avec VITE_WEBKIT_SKIP_TURN=0 : TURN conservé (URL sanitisées)', () => {
+      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', '0');
       run('Linux AppleWebKit/605.1.15', {
         iceServers: [{ urls: ['stun:host', 'turn:host:3478?transport=udp', 'turns:host:5349?a=1?transport=tcp'] }],
       });
       expect(received?.iceServers).toEqual([{ urls: ['stun:host', 'turn:host:3478', 'turns:host:5349'] }]);
     });
 
-    it('WebKitGTK avec VITE_WEBKIT_SKIP_TURN=1 : TURN retiré, STUN et politique relay conservés', () => {
-      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', '1');
+    it('WebKitGTK sans TURN par défaut : TURN retiré, STUN et politique relay conservés', () => {
+      vi.stubEnv('VITE_WEBKIT_SKIP_TURN', undefined);
       run('Linux AppleWebKit/605.1.15', {
         iceTransportPolicy: 'relay',
         iceServers: [{ urls: ['stun:host', 'turn:host'] }, { urls: 'turns:host' }],

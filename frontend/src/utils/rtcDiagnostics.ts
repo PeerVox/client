@@ -43,12 +43,12 @@ function withMaxBundle(config: RTCConfiguration | undefined): RTCConfiguration |
   return { ...config, bundlePolicy: 'max-bundle' };
 }
 
-// RC34 : TURN conservé sous WebKitGTK (sans relais, le média ne passe pas derrière un NAT).
-// WebKitGTK 2.54.5 + librice 0.4.3 plantait à la collecte TURN (RC30) : réglage de repli
-// `VITE_WEBKIT_SKIP_TURN=1` à la compilation pour retirer TURN/TURNS (STUN conservé).
+// WebKitGTK 2.54.5 + librice 0.4.3 : segfault natif dès qu'un serveur TURN est transmis
+// (reproduit en RC30 puis RC35). TURN/TURNS retirés (STUN conservé) ;
+// `VITE_WEBKIT_SKIP_TURN=0` à la compilation pour tester une librice corrigée.
 function prepareConfig(config: RTCConfiguration | undefined, webkitGtk: boolean) {
   const clean = sanitizeRtcConfig(config, webkitGtk);
-  if (!webkitGtk || !clean?.iceServers || import.meta.env.VITE_WEBKIT_SKIP_TURN !== '1') return clean;
+  if (!webkitGtk || !clean?.iceServers || import.meta.env.VITE_WEBKIT_SKIP_TURN === '0') return clean;
 
   const iceServers = clean.iceServers.flatMap(server => {
     const urls = [server.urls].flat().filter(url => !/^turns?:/i.test(url));
