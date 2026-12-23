@@ -63,7 +63,7 @@ platforms = {
     for name in ("linux-x86_64-appimage", "linux-x86_64-appimage-arch", "windows-x86_64-nsis")
 }
 now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-json.dump({"version": version, "notes": f"Backspace {version}", "pub_date": now, "platforms": platforms}, sys.stdout, indent=2)
+json.dump({"version": version, "notes": f"PeerVox {version}", "pub_date": now, "platforms": platforms}, sys.stdout, indent=2)
 PY
 git -C "$work/tree" add "$manifest"
 git -C "$work/tree" -c user.name='github-actions[bot]' \

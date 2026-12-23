@@ -1,10 +1,10 @@
 {
   "nav": {
-    "label": "Backspace",
-    "updatedDot": "Backspace обновлён"
+    "label": "PeerVox",
+    "updatedDot": "PeerVox обновлён"
   },
   "header": {
-    "title": "Backspace",
+    "title": "PeerVox",
     "tagline": "Чат с открытым исходным кодом, который можно развернуть на своём сервере."
   },
   "whatsNew": {
@@ -42,7 +42,7 @@
   },
   "host": {
     "title": "Развернуть свой сервер",
-    "body": "Запустите Backspace на своём сервере и приглашайте кого хотите.",
+    "body": "Запустите PeerVox на своём сервере и приглашайте кого хотите.",
     "action": "Читать инструкцию по установке"
   },
   "desktop": {

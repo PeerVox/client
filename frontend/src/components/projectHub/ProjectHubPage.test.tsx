@@ -414,7 +414,7 @@ describe('ProjectHubPage: frame', () => {
 
     renderPage();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Backspace' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'PeerVox' })).toBeInTheDocument();
     expect(screen.getByText('Open-source chat you can host yourself.')).toBeInTheDocument();
     expect(document.querySelector('img[src="/icons/logo-mark.svg"]')).not.toBeNull();
   });
@@ -433,7 +433,7 @@ describe('ProjectHubPage: frame', () => {
     renderPage({ showTopBar: false });
 
     expect(screen.queryByRole('button', { name: 'Toggle Member List' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: 'Backspace' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'PeerVox' })).toBeInTheDocument();
   });
 
   it('names this instance and its domain and offers its source', async () => {

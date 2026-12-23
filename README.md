@@ -1,10 +1,11 @@
-# Backspace Client RS
+# PeerVox Client
 
-Réimplémentation native en **Rust** du client [Backspace](https://github.com/TheZwiss/backspace) — plateforme de communication auto-hébergée (texte, voix, vidéo, fédération).
+Réimplémentation native en **Rust** du client [Backspace](https://github.com/TheZwiss/backspace), de Jannis Braun — plateforme de communication auto-hébergée (texte, voix, vidéo, fédération).
 
-- **Dépôt cible :** https://git.thelasky.fr/thelasky/backspace-clientrs
+- **Dépôt :** https://github.com/PeerVox/client
 - **Source upstream (référence) :** https://github.com/TheZwiss/backspace
 - **Commit upstream de référence :** `c3290e3c8c1077dbaefc71d215113406096eaafe` (v1.12.0, 2026-11-25)
+- **Version modifiée :** PeerVox est dérivé de Backspace ; il n'est pas la version officielle.
 - **Licence :** AGPL-3.0-only (compatible upstream — mentions upstream respectées)
 - **Plateformes cibles :** Windows, Linux, macOS
 

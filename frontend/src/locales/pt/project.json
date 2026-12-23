@@ -1,10 +1,10 @@
 {
   "nav": {
-    "label": "Backspace",
-    "updatedDot": "O Backspace foi atualizado"
+    "label": "PeerVox",
+    "updatedDot": "O PeerVox foi atualizado"
   },
   "header": {
-    "title": "Backspace",
+    "title": "PeerVox",
     "tagline": "Chat de código aberto que você mesmo pode hospedar."
   },
   "whatsNew": {
@@ -42,7 +42,7 @@
   },
   "host": {
     "title": "Hospede sua própria instância",
-    "body": "Rode o Backspace no seu próprio servidor e convide quem você quiser.",
+    "body": "Rode o PeerVox no seu próprio servidor e convide quem você quiser.",
     "action": "Ler o guia de instalação"
   },
   "desktop": {

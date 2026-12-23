@@ -3,6 +3,12 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [Non publié]
+
+### Nouveau nom
+- L'application s'appelle PeerVox (fenêtre, interface, fichiers publiés). Elle reste dérivée de Backspace, de Jannis Braun.
+- L'identifiant d'application ne change pas : réglages et session sont conservés.
+
 ## [1.0.0-rc.39]
 
 ### Vocal sous Linux

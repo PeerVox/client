@@ -1,4 +1,4 @@
-name: Backspace build matrix
+name: PeerVox build matrix
 
 # Le workflow ne part que sur le push d'un tag de version. Les fichiers
 # produits sont uploadés comme artefacts du run Gitea et publiés dans le
@@ -16,7 +16,7 @@ permissions:
 # autonome et publie ses propres assets dans le même release (idempotent).
 
 env:
-  # Nom des fichiers : le tag lui-même (ex. Backspace-v1.0.0-rc.16-win-x64.exe).
+  # Nom des fichiers : le tag lui-même (ex. PeerVox-v1.0.0-rc.16-win-x64.exe).
   BUILD_ID: ${{ github.ref_name }}
   SCCACHE_BUCKET: rust-ci-sccache
   SCCACHE_ENDPOINT: 10.0.45.38:7481
@@ -182,13 +182,13 @@ jobs:
           rpm="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -type f -print -quit)"
           appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
           test -s "$deb" && test -s "$rpm" && test -s "$appimage"
-          cp "$deb" "dist/Backspace-${BUILD_ID}-linux-x64.deb"
-          cp "$rpm" "dist/Backspace-${BUILD_ID}-linux-x64.rpm"
-          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-x64.AppImage"
+          cp "$deb" "dist/PeerVox-${BUILD_ID}-linux-x64.deb"
+          cp "$rpm" "dist/PeerVox-${BUILD_ID}-linux-x64.rpm"
+          cp "$appimage" "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage"
           chmod +x dist/*.AppImage
-          [[ "$(dpkg-deb -f "dist/Backspace-${BUILD_ID}-linux-x64.deb" Architecture)" == amd64 ]]
-          [[ "$(rpm -qp --qf '%{ARCH}' "dist/Backspace-${BUILD_ID}-linux-x64.rpm")" == x86_64 ]]
-          file dist/Backspace-${BUILD_ID}-linux-x64.AppImage | tee dist/architecture-linux-x64.txt
+          [[ "$(dpkg-deb -f "dist/PeerVox-${BUILD_ID}-linux-x64.deb" Architecture)" == amd64 ]]
+          [[ "$(rpm -qp --qf '%{ARCH}' "dist/PeerVox-${BUILD_ID}-linux-x64.rpm")" == x86_64 ]]
+          file dist/PeerVox-${BUILD_ID}-linux-x64.AppImage | tee dist/architecture-linux-x64.txt
           grep -Eqi 'x86-64|x86_64' dist/architecture-linux-x64.txt
           printf 'Construit sur GNU/Linux x64; non testé en exécution sur une machine Linux cible.\n' > dist/STATUS-linux-x64.txt
           sccache --show-stats || true
@@ -205,7 +205,7 @@ jobs:
             echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
             exit 0
           fi
-          artifact="dist/Backspace-${BUILD_ID}-linux-x64.AppImage"
+          artifact="dist/PeerVox-${BUILD_ID}-linux-x64.AppImage"
           signature_dir="$RUNNER_TEMP/tauri-signatures"
           mkdir -p "$signature_dir"
           npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
@@ -296,9 +296,9 @@ jobs:
           mkdir -p dist
           appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
           test -s "$appimage"
-          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
-          chmod +x "dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
-          file "dist/Backspace-${BUILD_ID}-linux-arch.AppImage" | tee dist/architecture-linux-arch.txt
+          cp "$appimage" "dist/PeerVox-${BUILD_ID}-linux-arch.AppImage"
+          chmod +x "dist/PeerVox-${BUILD_ID}-linux-arch.AppImage"
+          file "dist/PeerVox-${BUILD_ID}-linux-arch.AppImage" | tee dist/architecture-linux-arch.txt
           grep -Eqi 'x86-64|x86_64' dist/architecture-linux-arch.txt
           printf 'Construit nativement sur Arch Linux (WebKitGTK 4.1 + GStreamer Arch) ; AppImage auto-contenue.\n' > dist/STATUS-linux-arch.txt
           elapsed=$(( $(date +%s) - started ))
@@ -308,7 +308,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          appimage="dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          appimage="dist/PeerVox-${BUILD_ID}-linux-arch.AppImage"
           appimage_abs="$(pwd)/$appimage"
           tmp="$(mktemp -d)"
           # Extraire l'AppImage pour inspecter/corriger le hook GStreamer.
@@ -367,10 +367,10 @@ jobs:
           curl -fsSL -o "$tmp/appimagetool" https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x "$tmp/appimagetool"
           # --appimage-extract-and-run : évite le montage FUSE (indispo en conteneur).
-          "$tmp/appimagetool" --appimage-extract-and-run "$root" "$tmp/Backspace-fixed.AppImage" \
+          "$tmp/appimagetool" --appimage-extract-and-run "$root" "$tmp/PeerVox-fixed.AppImage" \
             || { echo "ERREUR: repack appimagetool échoué"; exit 1; }
-          test -s "$tmp/Backspace-fixed.AppImage"
-          mv "$tmp/Backspace-fixed.AppImage" "$appimage"
+          test -s "$tmp/PeerVox-fixed.AppImage"
+          mv "$tmp/PeerVox-fixed.AppImage" "$appimage"
           chmod +x "$appimage"
 
           # Vérifier l'ARTÉFACT FINAL avec le scanner et les plugins extraits du
@@ -525,7 +525,7 @@ jobs:
             echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
             exit 0
           fi
-          artifact="dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          artifact="dist/PeerVox-${BUILD_ID}-linux-arch.AppImage"
           signature_dir="$RUNNER_TEMP/tauri-signatures"
           mkdir -p "$signature_dir"
           npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
@@ -655,7 +655,7 @@ jobs:
           file "$exe" | tee /tmp/backspace-win-x64-file.txt
           grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' /tmp/backspace-win-x64-file.txt
           mkdir -p dist
-          cp "$exe" "dist/Backspace-${BUILD_ID}-win-x64.exe"
+          cp "$exe" "dist/PeerVox-${BUILD_ID}-win-x64.exe"
           printf 'Construit par xwin; non exécuté sur Windows/WebView2 réel.\n' > dist/STATUS-win-x64.txt
           sccache --show-stats || true
           echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
@@ -767,7 +767,7 @@ jobs:
           file "$app" | tee dist/architecture-win-x64-nsis.txt
           grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' dist/architecture-win-x64-nsis.txt
           file "$setup" | tee dist/architecture-win-x64-setup.txt
-          cp "$setup" "dist/Backspace-${BUILD_ID}-win-x64-setup.exe"
+          cp "$setup" "dist/PeerVox-${BUILD_ID}-win-x64-setup.exe"
           printf 'NSIS per-user setup construit depuis Linux (cargo-xwin); installation/exécution sur Windows réel non testée.\n' > dist/STATUS-win-x64-nsis.txt
           sccache --show-stats || true
           echo "Windows NSIS x64 (cross): $(( $(date +%s) - started ))s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
@@ -783,7 +783,7 @@ jobs:
             echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
             exit 0
           fi
-          artifact="dist/Backspace-${BUILD_ID}-win-x64-setup.exe"
+          artifact="dist/PeerVox-${BUILD_ID}-win-x64-setup.exe"
           signature_dir="$RUNNER_TEMP/tauri-signatures"
           mkdir -p "$signature_dir"
           npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"

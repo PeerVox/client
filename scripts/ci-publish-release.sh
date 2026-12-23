@@ -72,9 +72,9 @@ else
   body_file="$(mktemp)"
   {
     if [[ "$release_channel" == preview ]]; then
-      printf 'Pré-release Backspace %s\n\n' "$TAG"
+      printf 'Pré-release PeerVox %s\n\n' "$TAG"
     else
-      printf 'Release Backspace %s\n\n' "$TAG"
+      printf 'Release PeerVox %s\n\n' "$TAG"
     fi
     printf 'Commit compilé : `%s`\n\n' "$COMMIT_SHA"
     printf '### Changelog\n%s\n\n' "$changelog"
@@ -85,7 +85,7 @@ else
       printf -- '- Les fonctionnalités et plateformes restent soumises aux validations documentées.\n'
     fi
     printf -- '- Jetons en mémoire seulement (trousseau OS non corrigé).\n'
-    printf -- '- Aucun test contre serveur Backspace réel.\n'
+    printf -- '- Aucun test contre serveur PeerVox réel.\n'
     printf -- '- Exécution runtime non validée par ce pipeline (Windows/macOS/Linux).\n'
     printf -- '- Les artefacts de mise à jour sont signés minisign; le manifeste statique est publié sur la branche `update-manifests`.\n\n'
   } > "$body_file"

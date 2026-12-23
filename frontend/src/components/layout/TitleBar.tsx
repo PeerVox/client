@@ -68,7 +68,7 @@ export function TitleBar() {
       className="flex-shrink-0 flex items-stretch justify-between bg-surface-base border-b border-border-hard select-none"
       style={{ height: 'var(--titlebar-inset)', borderBottomWidth: 'calc(1px / var(--interface-scale))' }}
     >
-      <span className="pl-3 flex items-center text-xs font-medium text-txt-tertiary pointer-events-none">Backspace</span>
+      <span className="pl-3 flex items-center text-xs font-medium text-txt-tertiary pointer-events-none">PeerVox</span>
       <div role="group" aria-label={t('window.controls')} className="flex items-stretch">
         <button type="button" className={BUTTON} style={{ width: BUTTON_WIDTH }}
           aria-label={t('window.minimize')} title={t('window.minimize')}

@@ -93,7 +93,7 @@ pub fn run(app: App) -> iced::Result {
         app_view,
     )
     .subscription(|_| iced::time::every(TICK).map(|_| Msg::Tick))
-    .title("Backspace")
+    .title("PeerVox")
     .run()
 }
 
@@ -335,7 +335,7 @@ fn login_view<'a>(state: &'a State) -> Element<'a, Msg> {
     };
     let mut form = Column::new().spacing(10).width(360);
     form = form
-        .push(text("Backspace").size(28))
+        .push(text("PeerVox").size(28))
         .push(text(if f.register {
             "Créer un compte"
         } else {
