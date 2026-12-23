@@ -3,6 +3,13 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.36]
+
+### Linux et mise à jour
+- Rejoindre un salon vocal ne fait plus planter l'application : les serveurs TURN sont de nouveau retirés sous WebKitGTK (segfault dans librice). Limite : un réseau qui impose un relais TURN ne peut pas établir le vocal.
+- L'AppImage Arch demande sa propre variante lors d'une mise à jour.
+- La version affichée par l'application correspond à celle publiée (elle restait à rc.30).
+
 ## [1.0.0-rc.35]
 
 ### AppImage Linux
