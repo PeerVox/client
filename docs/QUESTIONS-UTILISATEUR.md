@@ -5,6 +5,7 @@ Contexte : portage du fork amont KriKrixs vers backspace-clientrs (client Rust n
 ## 1. F6 — orientation EXIF (« upright ») de l'aperçu d'image
 
 - **Fait / assumé** : le portage de l'aperçu d'image (`ImagePreview`) reprend la fermeture par Escape (garde `defaultPrevented`, tests ajoutés). La correction d'orientation EXIF (« upright »), du même commit amont `8f65128c`, n'a pas été portée : son côté client n'est pas identifié.
+- **Résolu (investigation)** : le correctif « upright » et la suppression des métadonnées JPEG sont **entièrement côté serveur** (`packages/server/src/utils/jpegMetadata.ts`, `thumbnail.ts`, `files.ts`, `embedResolver.ts`, via sharp). Le seul volet **client** de `8f65128c` est la fermeture par Escape, déjà portée (F6). **Rien à porter côté client** ; l'orientation dépend d'une mise à jour du serveur.
 - **Question** : faut-il porter la correction d'orientation (et la suppression des métadonnées JPEG à l'envoi) ?
 - **Impact si « non »** : les photos prises en portrait avec un téléphone peuvent apparaître de travers dans l'aperçu.
 
@@ -44,6 +45,7 @@ Contexte : portage du fork amont KriKrixs vers backspace-clientrs (client Rust n
 ## 7. Serveur officiel 1.12.0 — routes spectateurs et overrides
 
 - **Fait / assumé** : le serveur officiel 1.12.0 ne fournit ni `/api/channels/:id/viewers` ni `POST /api/channels/:id/overrides/sync`. Le portage client est tolérant, mais sans ces routes les fonctionnalités F10 (spectateurs) et la synchronisation des overrides ne peuvent pas fonctionner.
+- **Résolu (investigation)** : ces routes n'existent que dans le `dev` amont **non publié** — ajoutées par `350683982` (viewers) et `203c54aa7` (sync overrides), datés du 21/12/2026, **postérieurs au tag `v1.14.0`** (coupe du 20/12/2026, `3db497749`). Donc **aucune version publiée de serveur ne les fournit** ; le `dev` non publié est la seule source. Le client est tolérant (dégrade silencieusement), donc ces fonctions restent inertes contre tout serveur publié actuel.
 - **Question** : ces fonctionnalités dépendent-elles d'un serveur plus récent ? Quelle version minimale doit-on annoncer ?
 - **Impact si « non » (pas de version minimale)** : les utilisateurs d'un serveur 1.12.0 verront des fonctions inertes ou en erreur, sans explication ; il faudrait masquer ou dégrader ces fonctions selon la version du serveur.
 
