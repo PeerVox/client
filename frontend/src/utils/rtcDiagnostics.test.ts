@@ -205,13 +205,13 @@ describe('installRtcDiagnostics', () => {
       expect(received?.iceServers).toEqual([{ urls: ['stun:host', 'turn:host:3478', 'turns:host:5349'] }]);
     });
 
-    it('WebKitGTK sans TURN par défaut : TURN retiré, STUN et politique relay conservés', () => {
+    it('WebKitGTK sans TURN par défaut : TURN UDP devient STUN, TURNS retiré', () => {
       vi.stubEnv('VITE_WEBKIT_SKIP_TURN', undefined);
       run('Linux AppleWebKit/605.1.15', {
         iceTransportPolicy: 'relay',
         iceServers: [{ urls: ['stun:host', 'turn:host'] }, { urls: 'turns:host' }],
       });
-      expect(received?.iceServers).toEqual([{ urls: ['stun:host'] }]);
+      expect(received?.iceServers).toEqual([{ urls: ['stun:host', 'stun:host'] }]);
       expect(received?.iceTransportPolicy).toBe('relay');
     });
 

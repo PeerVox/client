@@ -3,6 +3,12 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.39]
+
+### Vocal sous Linux
+- Les serveurs TURN UDP sont désormais utilisés comme serveurs STUN : WebKitGTK retrouve son adresse publique sans le plantage de librice. Les réseaux qui imposent un relais TURN restent non pris en charge.
+- Limite connue : la coupure de la réception et le partage d'écran non transmis, observés en appel, ne sont pas corrigés.
+
 ## [1.0.0-rc.38]
 
 ### Démarrage

@@ -50,9 +50,14 @@ function prepareConfig(config: RTCConfiguration | undefined, webkitGtk: boolean)
   const clean = sanitizeRtcConfig(config, webkitGtk);
   if (!webkitGtk || !clean?.iceServers || import.meta.env.VITE_WEBKIT_SKIP_TURN === '0') return clean;
 
+  // Chaque TURN UDP devient un STUN (même hôte et port) : sans aucun serveur,
+  // WebKitGTK ne découvre pas son adresse publique et la connexion échoue derrière un NAT.
   const iceServers = clean.iceServers.flatMap(server => {
-    const urls = [server.urls].flat().filter(url => !/^turns?:/i.test(url));
-    return urls.length ? [{ ...server, urls }] : [];
+    const urls = [server.urls].flat().flatMap(url => {
+      if (/^turns:/i.test(url)) return [];
+      return /^turn:/i.test(url) ? [url.replace(/^turn:/i, 'stun:').split('?')[0]!] : [url];
+    });
+    return urls.length ? [{ urls }] : [];
   });
   return { ...clean, iceServers };
 }
