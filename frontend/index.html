@@ -27,17 +27,15 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Backspace</title>
+    <link rel="stylesheet" href="/splash.css" />
   </head>
   <body class="bg-surface-base text-txt-primary">
     <!-- Écran d'attente visible avant le premier rendu (React remplace le contenu de #root).
-         Styles en ligne et sans script : il ne dépend d'aucun chargement. -->
+         Rotation en CSS (public/splash.css) : une animation SMIL restait figée pendant le
+         chargement de l'application. -->
     <div id="root">
-      <div role="status" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0b0b10;color:#a0a0aa;font:14px system-ui,sans-serif">
-        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-          <circle cx="18" cy="18" r="15" fill="none" stroke="#7c6cf6" stroke-width="3" stroke-linecap="round" stroke-dasharray="60 35">
-            <animateTransform attributeName="transform" type="rotate" from="0 18 18" to="360 18 18" dur="0.9s" repeatCount="indefinite" />
-          </circle>
-        </svg>
+      <div class="splash" role="status">
+        <div class="splash-spinner" aria-hidden="true"></div>
         <span>Backspace</span>
       </div>
     </div>

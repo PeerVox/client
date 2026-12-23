@@ -1,0 +1,29 @@
+/* Écran d'attente de index.html. Fichier séparé : autorisé par la CSP sans style en ligne. */
+.splash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #0b0b10;
+  color: #a0a0aa;
+  font: 14px system-ui, sans-serif;
+}
+
+/* Seul `transform` est animé, sur sa propre couche : le compositeur peut
+   poursuivre la rotation quand le fil principal est occupé. */
+.splash-spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid rgba(124, 108, 246, 0.25);
+  border-top-color: #7c6cf6;
+  border-radius: 50%;
+  will-change: transform;
+  animation: splash-spin 0.9s linear infinite;
+}
+
+@keyframes splash-spin {
+  to { transform: rotate(360deg); }
+}

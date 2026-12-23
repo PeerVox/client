@@ -3,6 +3,11 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.38]
+
+### Démarrage
+- La roue de l'écran de chargement ne doit plus rester figée (animation CSS).
+
 ## [1.0.0-rc.37]
 
 ### Démarrage et mise à jour
