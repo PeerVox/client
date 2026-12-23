@@ -9,6 +9,12 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 - Le partage d'écran ne plante plus : le module GStreamer PipeWire est embarqué.
 - Les correctifs natifs de la rc.34 (toutes les voix audibles, pas de gel à la fermeture) sont réellement chargés : l'AppImage ignorait leur chemin.
 
+### Frontend — survol vocal et spectateurs
+- Survol d'un espace : indicateur vocal au coin + carte de membres en voice (5 avatars + « +N », placeholders de chargement, Escape, mobile = tooltip seul).
+- Badge des spectateurs de partage d'écran (StreamWatchersBadge) sur les tuiles de flux.
+- Escape ferme l'aperçu d'image (ImagePreview).
+- Permission shell `toggle_devtools` accordée (inerte hors debug/RC).
+
 ## [1.0.0-rc.34]
 
 ### Vocal et vidéo sous Linux (WebKitGTK)
