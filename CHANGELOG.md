@@ -3,6 +3,12 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.37]
+
+### Démarrage et mise à jour
+- Un écran de chargement remplace l'écran noir à l'ouverture.
+- Première version dont les fichiers de mise à jour doivent être signés (secrets de signature ajoutés à la CI).
+
 ## [1.0.0-rc.36]
 
 ### Linux et mise à jour
