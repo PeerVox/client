@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { InstanceInfoResponse, User } from '@backspace/shared';
+import type { InstanceInfoResponse, User } from '@peervox/shared';
 
 // The screen reads three stores through selectors, and the panel it opens reads
 // a fourth. Each is mocked with the selector-aware callable idiom used across
@@ -106,7 +106,7 @@ import { MobileSettingsScreen } from './MobileSettingsScreen';
 
 /** The preload bridge whose presence is what `isElectron()` reads. */
 function installDesktopHost() {
-  Object.defineProperty(window, 'backspace', {
+  Object.defineProperty(window, 'peervox', {
     configurable: true,
     writable: true,
     value: {
@@ -135,7 +135,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
+  Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'peervox');
   Reflect.deleteProperty(window as unknown as Record<string, unknown>, '__TAURI_INTERNALS__');
 });
 

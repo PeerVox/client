@@ -15,7 +15,7 @@ import { StagedTransferTiles } from './StagedTransferTiles';
 import { ChatDropOverlay } from './ChatDropOverlay';
 import { useFileDropZone } from '../../hooks/useFileDropZone';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
-import { MAX_MESSAGE_LENGTH } from '@backspace/shared';
+import { MAX_MESSAGE_LENGTH } from '@peervox/shared';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useComposerStore } from '../../stores/composerStore';

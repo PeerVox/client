@@ -20,7 +20,7 @@
 //   space-listed          public space, listed
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import type { InstanceAdminSettings, InstanceInfoResponse, InstanceStreamingLimits } from '@backspace/shared';
+import type { InstanceAdminSettings, InstanceInfoResponse, InstanceStreamingLimits } from '@peervox/shared';
 import { GeneralPanel } from '../components/modals/instanceSettingsPanels/GeneralPanel';
 import { DiscoveryPanel } from '../components/modals/SpaceSettings';
 import { useSettingsStore } from '../stores/settingsStore';

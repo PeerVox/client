@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MessageWithUser, User } from '@backspace/shared';
+import type { MessageWithUser, User } from '@peervox/shared';
 import { findLastOwnEditableMessage } from './messageEditing';
 import { userKey, type SelfIdentity } from '../../utils/identity';
 

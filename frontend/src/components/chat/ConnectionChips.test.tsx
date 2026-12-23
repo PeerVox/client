@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { FederationRegistryEntry, User } from '@backspace/shared';
+import type { FederationRegistryEntry, User } from '@peervox/shared';
 import { HttpError } from '../../api/client';
 import { ConnectionChips } from './ConnectionChips';
 import { useInstanceStore, RemoteLoginRequiredError, type ConnectedInstance } from '../../stores/instanceStore';

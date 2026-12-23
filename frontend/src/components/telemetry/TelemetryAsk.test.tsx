@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { TelemetryPayload, TelemetryStatus, User } from '@backspace/shared';
+import type { TelemetryPayload, TelemetryStatus, User } from '@peervox/shared';
 import { TelemetryAsk } from './TelemetryAsk';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useAuthStore } from '../../stores/authStore';

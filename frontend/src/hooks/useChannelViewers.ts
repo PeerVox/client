@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { MemberWithUser } from '@backspace/shared';
+import type { MemberWithUser } from '@peervox/shared';
 import { useSpaceStore } from '../stores/spaceStore';
 import { useChatStore } from '../stores/chatStore';
 import { useChannelViewerIds } from './useChannelViewerIds';

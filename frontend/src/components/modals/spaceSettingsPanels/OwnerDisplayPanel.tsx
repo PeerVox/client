@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OwnerDisplay } from '@backspace/shared';
-import { MAX_OWNER_TITLE_LENGTH, normalizeOwnerTitle } from '@backspace/shared/src/constants.js';
+import type { OwnerDisplay } from '@peervox/shared';
+import { MAX_OWNER_TITLE_LENGTH, normalizeOwnerTitle } from '@peervox/shared/src/constants.js';
 import { useSpaceStore, type TaggedSpace } from '../../../stores/spaceStore';
 import { useUIStore } from '../../../stores/uiStore';
 import { describeError } from '../../../i18n/errors';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TelemetryPayload } from '@backspace/shared';
+import type { TelemetryPayload } from '@peervox/shared';
 import { Modal } from '../ui/Modal';
 import { HiButton } from './answers/HiButton';
 import { SilenceButton } from './answers/SilenceButton';

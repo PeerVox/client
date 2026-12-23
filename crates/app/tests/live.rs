@@ -1,11 +1,11 @@
 //! Scénario de bout en bout contre une instance réelle. `#[ignore]` : exécuté à la demande
-//! (`cargo test -p backspace-app --test live -- --ignored --nocapture`) avec, dans
+//! (`cargo test -p peervox-app --test live -- --ignored --nocapture`) avec, dans
 //! l'environnement, `BACKSPACE_TEST_URL`, `BACKSPACE_TEST_USER1`, `BACKSPACE_TEST_USER2`,
 //! `BACKSPACE_TEST_PASSWORD`. Les identifiants ne sont jamais affichés ni écrits ; les jetons
 //! restent en mémoire.
-use backspace_app::chat::TransportConnector;
 use bs_core::{Connector, Credentials, Session};
 use bs_protocol::{Secret, Snowflake};
+use peervox_app::chat::TransportConnector;
 use std::time::Duration;
 
 fn var(k: &str) -> String {

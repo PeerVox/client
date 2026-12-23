@@ -5,7 +5,7 @@ import { useUnreadCountStore } from './unreadCountStore';
 import { useSpaceVoiceRosterStore } from './spaceVoiceRosterStore';
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { isChosenUserStatus, type ChosenUserStatus, type FederatedIdentity, type User } from '@backspace/shared';
+import { isChosenUserStatus, type ChosenUserStatus, type FederatedIdentity, type User } from '@peervox/shared';
 import { api } from '../api/client';
 import { useChatStore } from './chatStore';
 import { useSpaceStore } from './spaceStore';

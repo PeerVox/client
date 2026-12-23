@@ -67,7 +67,7 @@ fn dirs_path() -> PathBuf {
 }
 
 async fn login(base: &str, credentials: &Credentials) -> (HttpClient, String, String) {
-    let client = HttpClient::new(base, "backspace-client-integration-test/1.0")
+    let client = HttpClient::new(base, "peervox-client-integration-test/1.0")
         .expect("création du client HTTP de test impossible");
     let response = client
         .login(&LoginRequest {

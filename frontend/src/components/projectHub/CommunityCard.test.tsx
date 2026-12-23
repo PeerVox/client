@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { DirectoryDocument, DirectoryDocumentSpace, SpaceWithChannelsAndMembers } from '@backspace/shared';
+import type { DirectoryDocument, DirectoryDocumentSpace, SpaceWithChannelsAndMembers } from '@peervox/shared';
 
 // Stub AudioManager to avoid AudioWorkletNode reference error in jsdom.
 // Reached transitively via spaceStore -> chatStore -> useWebSocket -> voiceStore.

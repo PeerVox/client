@@ -1,7 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import type { DmChannel, MessageWithUser, NotificationSetting, User } from '@backspace/shared';
+import type { DmChannel, MessageWithUser, NotificationSetting, User } from '@peervox/shared';
 import { notificationSettingKey, useNotificationSettingsStore } from '../stores/notificationSettingsStore';
 import { NotificationController } from './NotificationController';
 import { sendNotification } from '../platform/notifications';
@@ -58,7 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   useAuthStore.setState({ myRowIds: new Map() });
-  delete window.backspace;
+  delete window.peervox;
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -81,21 +81,21 @@ describe('notification clicks', () => {
   it('routes an Electron click and removes its IPC listener on unmount', () => {
     const off = vi.fn();
     let click: ((options: { channelId: string; userId: string }) => void) | undefined;
-    window.backspace = {
+    window.peervox = {
       onNotificationClick: vi.fn(callback => { click = callback; return off; }),
       onWindowFocusChange: vi.fn(), showNotification: vi.fn(), setBadgeCount: vi.fn(),
-    } as unknown as NonNullable<Window['backspace']>;
+    } as unknown as NonNullable<Window['peervox']>;
     const view = mount();
     sendNotification('Message', 'Hello', { channelId: 'dm', userId: 'me' });
-    expect(window.backspace.showNotification).toHaveBeenCalledWith('Message', 'Hello', { channelId: 'dm', userId: 'me' });
+    expect(window.peervox.showNotification).toHaveBeenCalledWith('Message', 'Hello', { channelId: 'dm', userId: 'me' });
     act(() => click?.({ channelId: 'dm', userId: 'me' }));
     expect(view.getByTestId('route')).toHaveTextContent('/channels/@me/dm');
     view.unmount();
-    expect(off.mock.calls.length).toBe(vi.mocked(window.backspace.onNotificationClick!).mock.calls.length);
+    expect(off.mock.calls.length).toBe(vi.mocked(window.peervox.onNotificationClick!).mock.calls.length);
   });
 
   it('supports an older Electron bridge without the click API', () => {
-    window.backspace = { onWindowFocusChange: vi.fn() } as unknown as NonNullable<Window['backspace']>;
+    window.peervox = { onWindowFocusChange: vi.fn() } as unknown as NonNullable<Window['peervox']>;
     expect(() => mount().unmount()).not.toThrow();
   });
 
@@ -384,15 +384,15 @@ describe('Do Not Disturb', () => {
   it('keeps the unread badge counting on dnd', () => {
     useAuthStore.setState({ user: { id: 'me', status: 'dnd' } as User });
     const setBadgeCount = vi.fn();
-    window.backspace = {
+    window.peervox = {
       onNotificationClick: vi.fn(() => () => {}), onWindowFocusChange: vi.fn(),
       showNotification: vi.fn(), setBadgeCount,
-    } as unknown as NonNullable<Window['backspace']>;
+    } as unknown as NonNullable<Window['peervox']>;
     mountSettled();
     act(() => useChatStore.setState({
       realtimeMessageEvents: [incoming('m1')], unreadChannels: new Set(['dm']),
     }));
-    expect(window.backspace.showNotification).not.toHaveBeenCalled();
+    expect(window.peervox.showNotification).not.toHaveBeenCalled();
     expect(setBadgeCount).toHaveBeenLastCalledWith(1);
   });
 });

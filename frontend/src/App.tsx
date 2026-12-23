@@ -46,8 +46,8 @@ export function App() {
   // recovery path without hand-editing source. Set 'true' / '1' to force stall.
   useEffect(() => {
     if (import.meta.env.VITE_FORCE_BOOT_STALL) return;
-    if (typeof window.backspace?.rendererReady === 'function') {
-      window.backspace.rendererReady();
+    if (typeof window.peervox?.rendererReady === 'function') {
+      window.peervox.rendererReady();
     }
   }, []);
 
@@ -102,7 +102,7 @@ export function App() {
             }
           />
           <Route
-            path="/backspace"
+            path="/peervox"
             element={
               <ProtectedRoute>
                 <AppLayout />

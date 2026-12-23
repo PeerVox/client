@@ -1,12 +1,12 @@
 [package]
-name = "backspace-transport"
+name = "peervox-transport"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 [lib]
 name = "bs_transport"
 [dependencies]
-bs-protocol = { path = "../protocol", package = "backspace-protocol" }
+bs-protocol = { path = "../protocol", package = "peervox-protocol" }
 tokio = { workspace = true, features = ["fs", "io-util"] }
 reqwest.workspace = true
 serde.workspace = true

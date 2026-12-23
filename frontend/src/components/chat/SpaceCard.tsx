@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DirectoryEntry } from '@backspace/shared';
+import type { DirectoryEntry } from '@peervox/shared';
 import type { TaggedExploreSpace } from '../../stores/exploreStore';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import { getSpaceGradient } from '../../utils/gradients';

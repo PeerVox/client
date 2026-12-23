@@ -9,7 +9,7 @@ import { useFullscreenShortcut } from './useFullscreenShortcut';
 const w = window as unknown as Record<string, unknown>;
 function setup(opts: { tauri: boolean; platform?: string; ua?: string }) {
   if (opts.tauri) w.__TAURI_INTERNALS__ = {}; else delete w.__TAURI_INTERNALS__;
-  w.backspace = opts.tauri ? { platform: opts.platform ?? 'win32' } : undefined;
+  w.peervox = opts.tauri ? { platform: opts.platform ?? 'win32' } : undefined;
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(opts.ua ?? 'Mozilla/5.0 (Windows NT 10.0)');
 }
 
@@ -18,7 +18,7 @@ describe('useFullscreenShortcut', () => {
     vi.restoreAllMocks();
     toggleFullscreen.mockReset();
     delete w.__TAURI_INTERNALS__;
-    delete w.backspace;
+    delete w.peervox;
   });
 
   it('Tauri Windows : F11 bascule le plein écran, un échec est sans effet', () => {

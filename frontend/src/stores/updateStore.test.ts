@@ -174,12 +174,12 @@ describe('openDownloadPage', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     Reflect.deleteProperty(window as unknown as Record<string, unknown>, '__TAURI_INTERNALS__');
-    Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
+    Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'peervox');
   });
 
   it('Electron sans canal dédié : ouvre la page de releases amont (comportement inchangé)', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    (window as unknown as Record<string, unknown>).backspace = {};
+    (window as unknown as Record<string, unknown>).peervox = {};
     useUpdateStore.getState().openDownloadPage();
     expect(open).toHaveBeenCalledWith(expect.stringContaining('/releases/latest'), '_blank', 'noopener');
   });
@@ -187,7 +187,7 @@ describe('openDownloadPage', () => {
   it('Tauri : n\'ouvre aucun lien de releases', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
-    (window as unknown as Record<string, unknown>).backspace = {};
+    (window as unknown as Record<string, unknown>).peervox = {};
     useUpdateStore.getState().openDownloadPage();
     expect(open).not.toHaveBeenCalled();
   });
@@ -195,14 +195,14 @@ describe('openDownloadPage', () => {
 
 describe('install (refus sous Tauri)', () => {
   afterEach(() => {
-    Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
+    Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'peervox');
   });
 
   it('un refus de l\'installation est signalé par un toast', async () => {
     const addToast = vi.fn();
     const { useUIStore } = await import('./uiStore');
     useUIStore.setState({ addToast });
-    (window as unknown as Record<string, unknown>).backspace = {
+    (window as unknown as Record<string, unknown>).peervox = {
       installUpdate: () => Promise.reject(new Error('en session vocale')),
     };
     useUpdateStore.getState().install();

@@ -39,9 +39,9 @@ export function trackWindowAttention(): () => void {
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVisibility);
   }
-  if (!electronHooked && isElectron() && window.backspace?.onWindowFocusChange) {
+  if (!electronHooked && isElectron() && window.peervox?.onWindowFocusChange) {
     electronHooked = true;
-    window.backspace.onWindowFocusChange((isFocused) => { focused = isFocused; });
+    window.peervox.onWindowFocusChange((isFocused) => { focused = isFocused; });
   }
   let stopped = false;
   return () => {

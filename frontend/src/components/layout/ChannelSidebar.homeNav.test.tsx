@@ -27,7 +27,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { ChannelSidebar } from './ChannelSidebar';
 
 const SELECTED = 'bg-interactive-selected';
-const LABELS = { friends: 'Friends', explore: 'Explore', backspace: 'PeerVox' } as const;
+const LABELS = { friends: 'Friends', explore: 'Explore', peervox: 'PeerVox' } as const;
 
 function LocationProbe() {
   return <div data-testid="location">{useLocation().pathname}</div>;
@@ -68,9 +68,9 @@ describe('ChannelSidebar home items', () => {
     expect(selectedItems()).toEqual(['explore']);
   });
 
-  it('selects only PeerVox on /backspace', () => {
-    renderAt('/backspace');
-    expect(selectedItems()).toEqual(['backspace']);
+  it('selects only PeerVox on /peervox', () => {
+    renderAt('/peervox');
+    expect(selectedItems()).toEqual(['peervox']);
   });
 
   it('selects only Friends on the DM home', () => {
@@ -84,10 +84,10 @@ describe('ChannelSidebar home items', () => {
     expect(selectedItems()).toEqual([]);
   });
 
-  it('navigates to /backspace when the PeerVox item is clicked', () => {
+  it('navigates to /peervox when the PeerVox item is clicked', () => {
     renderAt('/channels/@me');
-    fireEvent.click(homeItem(LABELS.backspace));
-    expect(screen.getByTestId('location')).toHaveTextContent('/backspace');
+    fireEvent.click(homeItem(LABELS.peervox));
+    expect(screen.getByTestId('location')).toHaveTextContent('/peervox');
   });
 
   it('no longer renders the Coming Soon placeholder', () => {
@@ -99,7 +99,7 @@ describe('ChannelSidebar home items', () => {
     hubState.state = 'updated';
     renderAt('/channels/@me');
     const dot = screen.getByRole('img', { name: 'PeerVox was updated' });
-    expect(homeItem(LABELS.backspace)).toContainElement(dot);
+    expect(homeItem(LABELS.peervox)).toContainElement(dot);
   });
 
   it.each<HubUpdateState>(['unknown', 'first-run', 'current'])('shows no dot when the state is %s', (state) => {

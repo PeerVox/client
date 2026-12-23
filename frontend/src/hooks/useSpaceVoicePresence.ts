@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 import { useVoiceStore } from '../stores/voiceStore';
 import { useSpaceStore } from '../stores/spaceStore';
 import { spaceVoiceRosterKey, useSpaceVoiceRosterStore } from '../stores/spaceVoiceRosterStore';

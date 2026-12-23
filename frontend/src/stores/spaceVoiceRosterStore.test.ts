@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { MemberWithUser, User } from '@backspace/shared';
+import type { MemberWithUser, User } from '@peervox/shared';
 
 // spaceStore pulls in the WebSocket and audio modules; neither runs in jsdom.
 vi.mock('../hooks/useWebSocket', () => ({ wsSend: vi.fn(), wsSendAll: vi.fn() }));

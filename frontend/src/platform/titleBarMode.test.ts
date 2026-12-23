@@ -4,14 +4,14 @@ import { titleBarMode, CUSTOM_TITLE_BAR_ENABLED } from './platform';
 const UA = vi.spyOn(navigator, 'userAgent', 'get');
 const setShell = (opts: { tauri?: boolean; platform?: string }) => {
   if (opts.tauri) (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
-  if (opts.platform) (window as unknown as { backspace: unknown }).backspace = { platform: opts.platform };
+  if (opts.platform) (window as unknown as { peervox: unknown }).peervox = { platform: opts.platform };
 };
 
 describe('titleBarMode', () => {
   beforeEach(() => UA.mockReturnValue('Mozilla/5.0 (X11; Linux x86_64)'));
   afterEach(() => {
     delete (window as Record<string, unknown>).__TAURI_INTERNALS__;
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
   });
 
   it('navigateur : aucune barre', () => {

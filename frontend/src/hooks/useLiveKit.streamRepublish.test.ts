@@ -9,7 +9,7 @@ import { STREAM_REPUBLISH_WINDOW_MS } from '../utils/streamRepublish';
 import { publishScreenShare, republishScreenShare, stopScreenShare } from '../utils/screenShare';
 import { SoundController } from '../components/voice/SoundController';
 import { CAMERA_TRACK_NAME, handleCameraAction, handleCameraPauseAction } from '../utils/voiceActions';
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 
 /**
  * A codec change on the sharer's side unpublishes the screen share and

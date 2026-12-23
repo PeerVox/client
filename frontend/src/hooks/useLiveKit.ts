@@ -26,7 +26,7 @@ import { myRowForOrigin } from '../stores/authStore';
 import { useUIStore } from '../stores/uiStore';
 import i18n from '../i18n';
 import { describeError } from '../i18n/errors';
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 import { broadcastVoiceStatus, clearSpaceVoiceForDmCall } from '../utils/voice';
 import { CAMERA_TRACK_NAME, queueCameraUpdate, stopCamera } from '../utils/voiceActions';
 import { dmCallChannelId, dmCallOrigin, dmCallRoomKey, voiceSessionOrigin } from '../utils/dmCall';

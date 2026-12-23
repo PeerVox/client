@@ -1,5 +1,5 @@
 [package]
-name = "backspace-tauri"
+name = "peervox-tauri"
 version = "0.1.0"
 description = "Shell Tauri 2 pour le client PeerVox"
 authors = ["Backspace contributors"]
@@ -8,11 +8,11 @@ license = "AGPL-3.0-only"
 rust-version = "1.90"
 
 [lib]
-name = "backspace_tauri_lib"
+name = "peervox_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "backspace-tauri"
+name = "peervox-tauri"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -36,10 +36,10 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 url = "2"
-bs-protocol = { path = "../crates/protocol", package = "backspace-protocol" }
-bs-transport = { path = "../crates/transport", package = "backspace-transport" }
-bs-core = { path = "../crates/core", package = "backspace-core" }
-bs-secrets = { path = "../crates/secrets", package = "backspace-secrets" }
+bs-protocol = { path = "../crates/protocol", package = "peervox-protocol" }
+bs-transport = { path = "../crates/transport", package = "peervox-transport" }
+bs-core = { path = "../crates/core", package = "peervox-core" }
+bs-secrets = { path = "../crates/secrets", package = "peervox-secrets" }
 tauri-plugin-notification = "=2.6.0"
 tauri-plugin-opener = "=2.5.3"
 tauri-plugin-global-shortcut = "=2.3.1"

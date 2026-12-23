@@ -185,7 +185,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
     const version = snapshot ? statusVersion(snapshot.status) : null;
     if (version === null || snapshot === null) return;
 
-    const api = window.backspace;
+    const api = window.peervox;
     if (api?.dismissUpdate) {
       // The main process persists it and echoes a new snapshot back, so the
       // store is not updated optimistically here. If the write fails, the
@@ -201,7 +201,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
   install: () => {
     // Sous Tauri l'installation peut être refusée (session vocale) : on le dit à
     // l'utilisateur au lieu de laisser le bouton sans effet.
-    Promise.resolve(window.backspace?.installUpdate()).catch((error: unknown) => {
+    Promise.resolve(window.peervox?.installUpdate()).catch((error: unknown) => {
       useUIStore.getState().addToast(error instanceof Error ? error.message : String(error), 'info', 6000);
     });
   },
@@ -209,7 +209,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
   openDownloadPage: () => {
     // Tauri : les builds Electron amont n'ont pas de sens ici (pas de lien vers un dépôt tiers).
     if (isTauriShell()) return;
-    const api = window.backspace;
+    const api = window.peervox;
     if (api?.openReleasePage) {
       api.openReleasePage();
       return;
@@ -220,7 +220,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
   },
 
   checkNow: () => {
-    window.backspace?.checkForUpdates();
+    window.peervox?.checkForUpdates();
   },
 }));
 
@@ -237,8 +237,8 @@ type SetState = (
  * renders an update surface.
  */
 function startBridge(set: SetState): () => void {
-  if (!isElectron() || !window.backspace) return () => {};
-  const api = window.backspace;
+  if (!isElectron() || !window.peervox) return () => {};
+  const api = window.peervox;
 
   api.getVersion()
     .then((version) => set({ currentVersion: version }))
@@ -276,7 +276,7 @@ function startBridge(set: SetState): () => void {
  * host is the ordering bug: a failure arriving after a ready state now wins,
  * instead of hiding behind it.
  */
-function startLegacyBridge(set: SetState, api: BackspaceElectronAPI): () => void {
+function startLegacyBridge(set: SetState, api: PeerVoxElectronAPI): () => void {
   let disposed = false;
   set({ legacyBridge: true });
 

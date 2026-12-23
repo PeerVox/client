@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { DirectoryEntry, InstanceInfoResponse } from '@backspace/shared';
+import type { DirectoryEntry, InstanceInfoResponse } from '@peervox/shared';
 import userEvent from '@testing-library/user-event';
 import { ExplorePage } from './ExplorePage';
 import type { ExploreFetchFailure } from '../../stores/exploreStore';

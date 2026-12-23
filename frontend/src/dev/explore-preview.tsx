@@ -67,7 +67,7 @@
 // move below it.
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import type { DirectoryEntry, FederationRegistryEntry, InstanceInfoResponse, InstanceStreamingLimits, User } from '@backspace/shared';
+import type { DirectoryEntry, FederationRegistryEntry, InstanceInfoResponse, InstanceStreamingLimits, User } from '@peervox/shared';
 import { ExplorePage } from '../components/chat/ExplorePage';
 import { ChannelSidebar } from '../components/layout/ChannelSidebar';
 import { ConnectAndJoinModal } from '../components/modals/ConnectAndJoinModal';

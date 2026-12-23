@@ -11,4 +11,4 @@ fi
 
 cd "$repo_root"
 echo "Lancement du test réel contre l'instance Backspace de test (aucun identifiant affiché)."
-cargo test -p backspace-app --test real_instance -- --ignored --nocapture
+cargo test -p peervox-app --test real_instance -- --ignored --nocapture

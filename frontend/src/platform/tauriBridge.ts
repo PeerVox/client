@@ -1,6 +1,6 @@
 // Adaptateur fin Electron -> Tauri 2 (M1).
 //
-// Le frontend upstream détecte le shell via `window.backspace` (cf. platform.ts,
+// Le frontend upstream détecte le shell via `window.peervox` (cf. platform.ts,
 // electron.d.ts). Plutôt que de modifier la trentaine de fichiers qui l'utilisent,
 // on fournit ici le même objet, branché sur des commandes Tauri `invoke()`.
 // Seules les API sans équivalent encore implémenté sont des no-op sûrs
@@ -20,7 +20,7 @@ export const CHANGE_INSTANCE_FLAG = 'backspace_change_instance';
 type Unsubscribe = () => void;
 const noopUnsub = (): Unsubscribe => () => {};
 
-function platform(): BackspaceElectronAPI['platform'] {
+function platform(): PeerVoxElectronAPI['platform'] {
   const p = navigator.userAgent;
   if (/Windows/i.test(p)) return 'win32';
   if (/Mac OS X|Macintosh/i.test(p)) return 'darwin';
@@ -56,12 +56,12 @@ function emitNotificationClick(raw: unknown): void {
 function ensureClickEventBridge(): void {
   if (clickBridgeStarted) return;
   clickBridgeStarted = true;
-  void Promise.resolve(listen<unknown>('backspace://notification-click', (e) => emitNotificationClick(e.payload))).catch(() => {
+  void Promise.resolve(listen<unknown>('peervox://notification-click', (e) => emitNotificationClick(e.payload))).catch(() => {
     clickBridgeStarted = false;
   });
 }
 
-function buildBridge(): BackspaceElectronAPI {
+function buildBridge(): PeerVoxElectronAPI {
   return {
     platform: platform(),
     // Fenêtre : commandes Rust étroites (pas de permission core:window générique).
@@ -72,7 +72,7 @@ function buildBridge(): BackspaceElectronAPI {
     // Notification native via la commande Rust `send_notification` ; repli sur
     // l'API Notification de la WebView si la commande échoue (ex. refus de l'OS).
     // Le plugin Rust n'expose pas de clic sur desktop : seul le repli WebView
-    // (onclick) ou l'événement `backspace://notification-click` (à émettre côté
+    // (onclick) ou l'événement `peervox://notification-click` (à émettre côté
     // Rust) déclenchent la navigation.
     showNotification: (title, body, options) => {
       invoke('send_notification', { title, body, ...nativeNotificationIds(options) }).catch(() => {
@@ -165,7 +165,7 @@ function buildBridge(): BackspaceElectronAPI {
     onKeybindAction: (cb) => {
       let off: UnlistenFn | null = null;
       let stopped = false;
-      void Promise.resolve(listen<unknown>('backspace://keybind-action', (e) => {
+      void Promise.resolve(listen<unknown>('peervox://keybind-action', (e) => {
         const p = e.payload as { actionId?: unknown; pressed?: unknown } | null;
         if (p && p.actionId === 'pushToTalk' && typeof p.pressed === 'boolean') cb({ actionId: p.actionId, pressed: p.pressed });
       })).then((u) => { if (stopped) u(); else off = u; }).catch(() => {});
@@ -195,11 +195,11 @@ function buildBridge(): BackspaceElectronAPI {
   };
 }
 
-/** Installe `window.backspace` uniquement dans une WebView Tauri. */
+/** Installe `window.peervox` uniquement dans une WebView Tauri. */
 export function installTauriBridge(): void {
   if (!isTauri()) return;
-  if (window.backspace) return;
-  window.backspace = buildBridge();
+  if (window.peervox) return;
+  window.peervox = buildBridge();
 }
 
 export interface NativeUser {
@@ -238,9 +238,9 @@ export const nativeApi = {
   messagesSend: (instance: string, channelId: string, content: string) =>
     invoke<NativeMessage>('messages_send', { instance, channelId, content }),
   onSessionRestored: (cb: (snapshot: NativeSnapshot) => void): Promise<UnlistenFn> =>
-    listen<NativeSnapshot>('backspace://session-restored', (e) => cb(e.payload)),
+    listen<NativeSnapshot>('peervox://session-restored', (e) => cb(e.payload)),
   onRestoreUnavailable: (cb: (reason: string) => void): Promise<UnlistenFn> =>
-    listen<string>('backspace://session-restore-unavailable', (e) => cb(e.payload)),
+    listen<string>('peervox://session-restore-unavailable', (e) => cb(e.payload)),
 };
 
 export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;

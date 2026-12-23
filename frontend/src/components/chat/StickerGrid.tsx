@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { stickerUrl, type PersonalSticker } from '@backspace/shared/src/stickers';
+import { stickerUrl, type PersonalSticker } from '@peervox/shared/src/stickers';
 
 interface StickerGridProps {
   /** The entries the search leaves, in collection order. */

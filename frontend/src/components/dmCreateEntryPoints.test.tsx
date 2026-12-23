@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
-import type { DmChannel, User } from '@backspace/shared';
+import type { DmChannel, User } from '@peervox/shared';
 
 /**
  * Every UI entry point that creates a DM hands the server's answer to the DM
@@ -74,7 +74,7 @@ vi.mock('../api/client', async (importOriginal) => ({
 
 import { useSpaceStore } from '../stores/spaceStore';
 import { setApiForOriginResolver, setOriginFromHostnameResolver } from '../utils/crossStoreResolvers';
-import type { BackspaceApiClient } from '../api/client';
+import type { PeerVoxApiClient } from '../api/client';
 import { useChatStore } from '../stores/chatStore';
 import { useUIStore } from '../stores/uiStore';
 import { useSocialStore, type TaggedFriend } from '../stores/socialStore';
@@ -383,7 +383,7 @@ describe('the add-member modal asks the user\'s home when the session is signed 
 
   const remoteCreateGroup = vi.fn();
   const remoteAddMember = vi.fn();
-  const remoteApi = { dm: { createGroup: remoteCreateGroup, addMember: remoteAddMember } } as unknown as BackspaceApiClient;
+  const remoteApi = { dm: { createGroup: remoteCreateGroup, addMember: remoteAddMember } } as unknown as PeerVoxApiClient;
 
   beforeEach(() => {
     auth.state.user = { id: 'erin-page', username: 'erin@remote.example', homeInstance: 'remote.example', homeUserId: 'erin-true' };

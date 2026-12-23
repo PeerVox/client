@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { MemberWithUser, Role, User } from '@backspace/shared';
-import { DEFAULT_OWNER_DISPLAY, type OwnerDisplay } from '@backspace/shared';
+import type { MemberWithUser, Role, User } from '@peervox/shared';
+import { DEFAULT_OWNER_DISPLAY, type OwnerDisplay } from '@peervox/shared';
 import { groupMembers, hostKeepsOwnerDisplay, hostKeepsOwnerTitle, memberGroup, memberNameColor, memberShowsCrown, memberTopRole, ownerColor, roleIsShownApart, ownerDisplayOf, ownerGroupTitle, OWNER_NAME_COLOR } from './memberGroups';
 
 function role(id: string, position: number, color: string): Role {

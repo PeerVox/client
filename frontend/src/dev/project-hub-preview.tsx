@@ -8,7 +8,7 @@
 //   desktop  a 1200px window: the home sidebar (312px, the rail's 72px left
 //            as padding, as AppLayout hosts it) next to the page with its top
 //            bar, the router at `/backspace`.
-//   phone    a 390px phone: `MobileBackspaceScreen`, the component
+//   phone    a 390px phone: `MobilePeerVoxScreen`, the component
 //            MobileShell's `backspace` screen renders (header and page), with
 //            `uiStore.isMobile` on.
 // The frame is pinned to its width and its `data-viewport` to its kind, so a
@@ -50,12 +50,12 @@
 // clicks Join the way a user would.
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import type { DirectoryDocument, InstanceInfoResponse, User } from '@backspace/shared';
+import type { DirectoryDocument, InstanceInfoResponse, User } from '@peervox/shared';
 import { ProjectHubPage } from '../components/projectHub/ProjectHubPage';
 import { ChannelSidebar } from '../components/layout/ChannelSidebar';
 import { MobileYouScreen } from '../components/layout/MobileYouScreen';
 import { MobileBottomNav } from '../components/layout/MobileBottomNav';
-import { MobileBackspaceScreen } from '../components/layout/MobileShell';
+import { MobilePeerVoxScreen } from '../components/layout/MobileShell';
 import { useAuthStore } from '../stores/authStore';
 import { useExploreStore, type TaggedJoinRequest } from '../stores/exploreStore';
 import { useSpaceStore, type TaggedSpace } from '../stores/spaceStore';
@@ -365,7 +365,7 @@ function PhoneFrame({ state, links }: { state: HubState; links: ProjectLinks }) 
   }
   return (
     <div style={style} className="flex flex-col">
-      <MobileBackspaceScreen links={links} />
+      <MobilePeerVoxScreen links={links} />
     </div>
   );
 }
@@ -438,7 +438,7 @@ async function start(): Promise<void> {
   seedStores(state, width);
   createRoot(host).render(
     // The page is reached at `/backspace`; the entry points are seen from the DMs home.
-    <MemoryRouter initialEntries={[state === 'entry-updated' ? '/' : '/backspace']}>
+    <MemoryRouter initialEntries={[state === 'entry-updated' ? '/' : '/peervox']}>
       {width === 'desktop' ? <DesktopFrame state={state} links={links} /> : <PhoneFrame state={state} links={links} />}
     </MemoryRouter>,
   );

@@ -8,7 +8,7 @@ importers:
 
   .:
     dependencies:
-      '@backspace/shared':
+      '@peervox/shared':
         specifier: link:./shared
         version: link:shared
       '@emoji-mart/data':

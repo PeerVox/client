@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { DM_SIDEBAR_PIN_LIMIT } from '@backspace/shared';
+import { DM_SIDEBAR_PIN_LIMIT } from '@peervox/shared';
 
 const update = vi.fn();
 

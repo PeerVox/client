@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Activity } from '@backspace/shared';
+import type { Activity } from '@peervox/shared';
 import { wsSendAll } from '../hooks/useWebSocket';
 import { userKey, type PresenceSubject } from '../utils/identity';
 

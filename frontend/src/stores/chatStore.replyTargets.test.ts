@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { MessageWithUser, User } from '@backspace/shared';
+import type { MessageWithUser, User } from '@peervox/shared';
 
 vi.mock('../hooks/useWebSocket', () => ({
   wsSend: vi.fn(),

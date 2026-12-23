@@ -9,10 +9,10 @@ vi.mock('../../../platform/platform', () => ({ isElectron: () => true, isElectro
 const retry = vi.fn();
 beforeEach(() => {
   retry.mockClear();
-  window.backspace = { retryKeybindPortal: retry } as unknown as BackspaceElectronAPI;
+  window.peervox = { retryKeybindPortal: retry } as unknown as PeerVoxElectronAPI;
   useKeybindStore.setState({ keybinds: [{ actionId: 'pushToTalk', keys: [123], displayLabel: 'STALE LOCAL KEY' }] });
 });
-afterEach(() => { cleanup(); delete window.backspace; mock.status = null; mock.tauri = false; });
+afterEach(() => { cleanup(); delete window.peervox; mock.status = null; mock.tauri = false; });
 
 describe('system-managed Wayland shortcuts panel', () => {
   it('requests first registration on opening idle settings, not on ordinary rerenders', () => {

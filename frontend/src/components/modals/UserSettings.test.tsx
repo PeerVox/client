@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { InstanceInfoResponse, User } from '@backspace/shared';
+import type { InstanceInfoResponse, User } from '@peervox/shared';
 
 // ── Fixtures and store mocks ────────────────────────────────────────────────
 // The modal reads four stores through selectors. Each is mocked with the
@@ -113,7 +113,7 @@ import { UserSettingsModal } from './UserSettings';
 
 /** The preload bridge whose presence is what `isElectron()` reads. */
 function installDesktopHost() {
-  Object.defineProperty(window, 'backspace', {
+  Object.defineProperty(window, 'peervox', {
     configurable: true,
     writable: true,
     value: {
@@ -150,7 +150,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'backspace');
+  Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'peervox');
 });
 
 describe('UserSettingsModal Desktop tab', () => {

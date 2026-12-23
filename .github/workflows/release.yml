@@ -15,7 +15,7 @@ env:
   # Nom des fichiers : le tag (ex. PeerVox-v1.0.0-rc.16-win-x64.exe).
   BUILD_ID: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
   # Adresse des manifestes de mise à jour compilée dans l'application ; vide = valeur de build.rs.
-  BACKSPACE_UPDATE_BASE_URL: ${{ vars.BACKSPACE_UPDATE_BASE_URL }}
+  PEERVOX_UPDATE_BASE_URL: ${{ vars.PEERVOX_UPDATE_BASE_URL }}
   CARGO_BUILD_JOBS: '4'
   # Disque des runners limité : ni symboles de débogage ni compilation incrémentale.
   CARGO_INCREMENTAL: '0'
@@ -193,7 +193,7 @@ jobs:
     timeout-minutes: 150
     env:
       APPIMAGE_EXTRACT_AND_RUN: '1'
-      BACKSPACE_BUILD_VARIANT: arch
+      PEERVOX_BUILD_VARIANT: arch
       TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
     steps:
       # archlinux:base n'a pas node : les actions JS (checkout) exigent node.
@@ -556,7 +556,7 @@ jobs:
           started="$(date +%s)"
           cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked --features devtools
           elapsed=$(( $(date +%s) - started ))
-          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          exe="src-tauri/target/$TARGET/release/peervox-tauri.exe"
           test -s "$exe"
           file "$exe" | tee /tmp/backspace-win-x64-file.txt
           grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' /tmp/backspace-win-x64-file.txt
@@ -626,7 +626,7 @@ jobs:
           cd src-tauri
           npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           cd ..
-          app="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          app="src-tauri/target/$TARGET/release/peervox-tauri.exe"
           setup="$(find "src-tauri/target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"
           test -s "$app" && test -s "$setup"
           mkdir -p dist

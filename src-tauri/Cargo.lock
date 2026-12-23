@@ -258,72 +258,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "backspace-core"
-version = "0.0.1"
-dependencies = [
- "backspace-protocol",
- "serde_json",
- "thiserror 2.0.21",
- "url",
-]
-
-[[package]]
-name = "backspace-protocol"
-version = "0.0.1"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "backspace-secrets"
-version = "0.0.1"
-dependencies = [
- "keyring",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "backspace-tauri"
-version = "0.1.0"
-dependencies = [
- "backspace-core",
- "backspace-protocol",
- "backspace-secrets",
- "backspace-transport",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-process",
- "tauri-plugin-updater",
- "tokio",
- "tokio-util",
- "url",
-]
-
-[[package]]
-name = "backspace-transport"
-version = "0.0.1"
-dependencies = [
- "backspace-protocol",
- "base64 0.23.1",
- "futures-util",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite",
- "tokio-util",
- "url",
-]
-
-[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2945,6 +2879,72 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "peervox-core"
+version = "0.0.1"
+dependencies = [
+ "peervox-protocol",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "peervox-protocol"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "peervox-secrets"
+version = "0.0.1"
+dependencies = [
+ "keyring",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "peervox-tauri"
+version = "0.1.0"
+dependencies = [
+ "peervox-core",
+ "peervox-protocol",
+ "peervox-secrets",
+ "peervox-transport",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tokio",
+ "tokio-util",
+ "url",
+]
+
+[[package]]
+name = "peervox-transport"
+version = "0.0.1"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "peervox-protocol",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "url",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { MessageWithUser, PinState } from '@backspace/shared';
+import type { MessageWithUser, PinState } from '@peervox/shared';
 
 /**
  * Pinned messages, per space channel or DM (docs/systems/websocket.md,

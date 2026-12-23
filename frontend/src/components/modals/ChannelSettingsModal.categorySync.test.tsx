@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Channel, ChannelCategory } from '@backspace/shared';
+import type { Channel, ChannelCategory } from '@peervox/shared';
 
 // A channel in a category shows, on its Permissions tab, whether its overrides
 // are a copy of the category's, and offers to copy them again when they are

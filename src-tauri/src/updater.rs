@@ -52,8 +52,8 @@ fn read_channel<R: Runtime>(app: &AppHandle<R>) -> &'static str {
 /// URL du manifeste du canal, fournie à la compilation (aucune URL en dur).
 fn channel_endpoint(channel: &str) -> Result<Url, String> {
     let raw = match channel {
-        "stable" => option_env!("BACKSPACE_UPDATE_ENDPOINT_STABLE"),
-        "preview" => option_env!("BACKSPACE_UPDATE_ENDPOINT_PREVIEW"),
+        "stable" => option_env!("PEERVOX_UPDATE_ENDPOINT_STABLE"),
+        "preview" => option_env!("PEERVOX_UPDATE_ENDPOINT_PREVIEW"),
         other => return Err(format!("canal de mise à jour inconnu : {other}")),
     };
     let raw = raw
@@ -101,7 +101,7 @@ async fn check_inner<R: Runtime>(
     let mut builder = webview.updater_builder();
     // L'AppImage Arch a sa propre entrée dans le manifeste : sans cette cible,
     // elle serait remplacée par l'AppImage générique.
-    if option_env!("BACKSPACE_BUILD_VARIANT") == Some("arch") {
+    if option_env!("PEERVOX_BUILD_VARIANT") == Some("arch") {
         builder = builder.target("linux-x86_64-appimage-arch");
     }
     let updater = builder

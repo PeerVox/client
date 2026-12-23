@@ -13,4 +13,4 @@ export {
   rolePermissionsVersion,
   overrideSetsMatch,
   overrideSetVersion,
-} from '@backspace/shared/src/permissions';
+} from '@peervox/shared/src/permissions';

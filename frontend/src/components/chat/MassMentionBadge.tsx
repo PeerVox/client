@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { OWNER_MENTION_ID, type MassMentionKeyword } from '@backspace/shared/src/mentions';
+import { OWNER_MENTION_ID, type MassMentionKeyword } from '@peervox/shared/src/mentions';
 import { selectChannelSpace, useSpaceStore } from '../../stores/spaceStore';
 import { useOwnerGroupName } from '../../utils/ownerGroupName';
 import { ownerColor } from '../../utils/memberGroups';

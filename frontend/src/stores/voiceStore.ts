@@ -1,4 +1,4 @@
-import type { VoiceUserStatus } from '@backspace/shared';
+import type { VoiceUserStatus } from '@peervox/shared';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { ParticipantInfo } from '../hooks/useLiveKit';

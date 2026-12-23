@@ -1,4 +1,4 @@
-import { DEFAULT_OWNER_DISPLAY, type MemberWithUser, type OwnerDisplay, type Role, type Space } from '@backspace/shared';
+import { DEFAULT_OWNER_DISPLAY, type MemberWithUser, type OwnerDisplay, type Role, type Space } from '@peervox/shared';
 
 // How a space's member list groups and colours its members, in one place for
 // every surface that shows them: the desktop member list, the phone members

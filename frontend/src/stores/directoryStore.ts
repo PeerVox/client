@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { DirectoryEntry } from '@backspace/shared';
+import type { DirectoryEntry } from '@peervox/shared';
 import { api, HttpError } from '../api/client';
 import { useInstanceStore, connectToInstance, type RemoteLoginReason } from './instanceStore';
 import { useExploreStore, type TaggedExploreSpace } from './exploreStore';

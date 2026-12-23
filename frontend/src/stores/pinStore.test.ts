@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { MessageWithUser } from '@backspace/shared';
+import type { MessageWithUser } from '@peervox/shared';
 import { hasUnseenPins, usePinStore } from './pinStore';
 
 function message(id: string, pinnedAt: number | null): MessageWithUser {

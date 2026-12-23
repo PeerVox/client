@@ -9,7 +9,7 @@ use tokio::sync::{mpsc, Mutex};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-const USER_AGENT: &str = "backspace-client-tauri/0.1.0";
+const USER_AGENT: &str = "peervox-client-tauri/0.1.0";
 const RESTORE_TIMEOUT: Duration = Duration::from_secs(12);
 
 #[derive(Default)]
@@ -213,8 +213,8 @@ fn forward_ws_events(app: AppHandle, origin: String, stores: Stores, handle: WsH
             };
             if let Some(payload) = payload {
                 let name = match payload.get("event") {
-                    Some(_) => "backspace://session-event",
-                    None => "backspace://session-ready",
+                    Some(_) => "peervox://session-event",
+                    None => "peervox://session-ready",
                 };
                 let _ = app.emit(name, payload);
             }
@@ -320,12 +320,12 @@ pub async fn delete_token(origin: String) -> Result<(), String> {
 }
 
 pub fn emit_session_restored(app: &AppHandle, snapshot: &SessionSnapshot) {
-    let _ = app.emit("backspace://session-restored", snapshot);
+    let _ = app.emit("peervox://session-restored", snapshot);
 }
 
 pub fn emit_restore_unavailable(app: &AppHandle) {
     let _ = app.emit(
-        "backspace://session-restore-unavailable",
+        "peervox://session-restore-unavailable",
         "La session précédente n'a pas pu être restaurée",
     );
 }

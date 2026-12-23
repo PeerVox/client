@@ -4,7 +4,7 @@ import {
   type ChannelNotificationPolicy,
   type NotificationSetting,
   type UpdateNotificationSettingRequest,
-} from '@backspace/shared';
+} from '@peervox/shared';
 import { getApiForOrigin } from '../utils/crossStoreResolvers';
 
 /**

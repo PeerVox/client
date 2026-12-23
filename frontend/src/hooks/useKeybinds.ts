@@ -221,7 +221,7 @@ export function useKeybinds(): void {
   // press/release cycles must not pass through the legacy hook's time-based dedup.
   useEffect(() => {
     if (!isElectron()) return;
-    const api = window.backspace;
+    const api = window.peervox;
     if (!api?.syncKeybinds || !api?.onKeybindAction) return;
 
     const cleanup = api.onKeybindAction((action) => {
@@ -232,7 +232,7 @@ export function useKeybinds(): void {
 
   useEffect(() => {
     if (!isElectron()) return;
-    const api = window.backspace;
+    const api = window.peervox;
     if (!api?.syncKeybinds) return;
 
     // Sync keybind config to main process — it registers OS-level hooks

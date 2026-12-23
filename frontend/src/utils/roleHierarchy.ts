@@ -1,4 +1,4 @@
-import type { MemberWithUser, Role } from '@backspace/shared';
+import type { MemberWithUser, Role } from '@peervox/shared';
 import {
   canActOnMember,
   canEditRolesOf,
@@ -11,7 +11,7 @@ import {
   stringToPermissions,
   type HierarchyStanding,
   type OverrideBits,
-} from '@backspace/shared/src/permissions';
+} from '@peervox/shared/src/permissions';
 import { useSpaceStore, getMyUserIdForOrigin, type TaggedSpace } from '../stores/spaceStore';
 import { canReorderRoles, rolesInRankOrder } from './roleOrder';
 

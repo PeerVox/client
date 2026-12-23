@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
-import type { DirectoryEntry, FederationRegistryEntry } from '@backspace/shared';
+import type { DirectoryEntry, FederationRegistryEntry } from '@peervox/shared';
 import type { DirectoryFailure, DirectoryStatus } from '../../stores/directoryStore';
 import { OuterSpaceSection } from './OuterSpaceSection';
 import { useInstanceStore, type ConnectedInstance } from '../../stores/instanceStore';

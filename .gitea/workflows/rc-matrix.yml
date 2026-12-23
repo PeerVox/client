@@ -243,7 +243,7 @@ jobs:
       SCCACHE_S3_KEY_PREFIX: backspace-clientrs/rc-matrix/linux-arch/
       APPIMAGE_EXTRACT_AND_RUN: '1'
       SCCACHE_DIR: ${{ runner.temp }}/sccache
-      BACKSPACE_BUILD_VARIANT: arch
+      PEERVOX_BUILD_VARIANT: arch
       TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
     steps:
       # archlinux:base n'a pas node : les actions JS (checkout) exigent node.
@@ -650,7 +650,7 @@ jobs:
           started="$(date +%s)"
           bash scripts/ci-cargo-sccache-fallback.sh cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked --features devtools
           elapsed=$(( $(date +%s) - started ))
-          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          exe="src-tauri/target/$TARGET/release/peervox-tauri.exe"
           test -s "$exe"
           file "$exe" | tee /tmp/backspace-win-x64-file.txt
           grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' /tmp/backspace-win-x64-file.txt
@@ -760,7 +760,7 @@ jobs:
           cd src-tauri
           bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           cd ..
-          app="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          app="src-tauri/target/$TARGET/release/peervox-tauri.exe"
           setup="$(find "src-tauri/target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"
           test -s "$app" && test -s "$setup"
           mkdir -p dist

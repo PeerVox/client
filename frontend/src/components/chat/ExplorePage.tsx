@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import type { DirectoryEntry } from '@backspace/shared';
+import type { DirectoryEntry } from '@peervox/shared';
 import { api } from '../../api/client';
 import { useExploreStore } from '../../stores/exploreStore';
 import { useInstanceStore } from '../../stores/instanceStore';

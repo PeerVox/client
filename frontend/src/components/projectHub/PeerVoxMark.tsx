@@ -7,7 +7,7 @@ import React, { type JSX } from 'react';
  * 133x180 artwork is centred in a square view box so it sits like the square
  * icons beside it. Decorative: the label next to it names the destination.
  */
-export function BackspaceMark(props: { size?: number; className?: string }): JSX.Element {
+export function PeerVoxMark(props: { size?: number; className?: string }): JSX.Element {
   const { size = 24, className } = props;
   return (
     <svg

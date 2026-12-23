@@ -5,7 +5,7 @@ import { UpdatesPanel } from './UpdatesPanel';
 import { api } from '../../../api/client';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { EMPTY_ACK } from '../../../utils/updateAck';
-import type { InstanceUpdateStatus } from '@backspace/shared';
+import type { InstanceUpdateStatus } from '@peervox/shared';
 
 function status(over: Partial<InstanceUpdateStatus> = {}): InstanceUpdateStatus {
   return {
@@ -160,7 +160,7 @@ describe('UpdatesPanel, the lookup could not be made', () => {
     );
     render(<UpdatesPanel />);
     expect(await screen.findByText('Update checks are turned off')).toBeInTheDocument();
-    expect(screen.getByText('BACKSPACE_UPDATE_CHECK=true')).toBeInTheDocument();
+    expect(screen.getByText('PEERVOX_UPDATE_CHECK=true')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeDisabled();
     expect(screen.getByText('No lookups are made')).toBeInTheDocument();
   });

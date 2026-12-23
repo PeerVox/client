@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { MemberWithUser, Role } from '@backspace/shared';
+import type { MemberWithUser, Role } from '@peervox/shared';
 import { useSpaceStore, type TaggedSpace } from '../stores/spaceStore';
 import type { ProfileMemberContext } from '../stores/uiStore';
 

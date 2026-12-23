@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CHOSEN_USER_STATUSES, type ChosenUserStatus } from '@backspace/shared';
+import { CHOSEN_USER_STATUSES, type ChosenUserStatus } from '@peervox/shared';
 import { useAuthStore, selectMyChosenStatus } from '../../stores/authStore';
 import { useUIStore } from '../../stores/uiStore';
 import { describeError } from '../../i18n/errors';

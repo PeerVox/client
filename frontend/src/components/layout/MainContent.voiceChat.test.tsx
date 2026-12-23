@@ -24,7 +24,7 @@ vi.mock('./RightPanel', () => ({ RightPanel: () => <aside data-testid="right-pan
 
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { Channel, DmChannel, User } from '@backspace/shared';
+import type { Channel, DmChannel, User } from '@peervox/shared';
 import { useAuthStore } from '../../stores/authStore';
 import { useChatStore } from '../../stores/chatStore';
 import { useSpaceStore } from '../../stores/spaceStore';

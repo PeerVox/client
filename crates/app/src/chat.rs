@@ -309,7 +309,7 @@ pub async fn establish(origin: Origin, token: String) -> Result<Session> {
     })
 }
 
-const USER_AGENT: &str = "backspace-client/0.0.1";
+const USER_AGENT: &str = "peervox-client/0.0.1";
 
 /// Adaptateur `Connector` (port de `core`) : authentification REST puis `establish`.
 pub struct TransportConnector;

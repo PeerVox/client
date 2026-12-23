@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 #[derive(Parser)]
-#[command(name="backspace",version,about="Client Backspace",long_about=None)]
+#[command(name="peervox",version,about="Client PeerVox",long_about=None)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Commands,
@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn parses_login() {
         assert!(Cli::try_parse_from([
-            "backspace",
+            "peervox",
             "login",
             "--instance",
             "https://example.com",
@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn parses_connect() {
         assert!(Cli::try_parse_from([
-            "backspace",
+            "peervox",
             "connect",
             "--instance",
             "https://example.com",
@@ -75,14 +75,13 @@ mod tests {
     #[test]
     fn parses_logout() {
         assert!(
-            Cli::try_parse_from(["backspace", "logout", "--instance", "https://example.com"])
-                .is_ok()
+            Cli::try_parse_from(["peervox", "logout", "--instance", "https://example.com"]).is_ok()
         )
     }
     #[test]
     fn disallows_password_argument() {
         assert!(Cli::try_parse_from([
-            "backspace",
+            "peervox",
             "login",
             "--instance",
             "https://example.com",
@@ -96,14 +95,12 @@ mod tests {
     #[test]
     fn parses_chat() {
         assert!(
-            Cli::try_parse_from(["backspace", "chat", "--instance", "https://example.com"]).is_ok()
+            Cli::try_parse_from(["peervox", "chat", "--instance", "https://example.com"]).is_ok()
         )
     }
     #[test]
     fn version_flag_reports_the_package_version() {
-        let e = Cli::try_parse_from(["backspace", "--version"])
-            .err()
-            .unwrap();
+        let e = Cli::try_parse_from(["peervox", "--version"]).err().unwrap();
         assert_eq!(e.kind(), clap::error::ErrorKind::DisplayVersion);
         assert!(e.to_string().contains(env!("CARGO_PKG_VERSION")));
     }

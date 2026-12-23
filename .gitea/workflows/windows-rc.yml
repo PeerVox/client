@@ -594,7 +594,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          exe="src-tauri/target/$TARGET/release/peervox-tauri.exe"
           # Sans la feature custom-protocol, l'exe charge devUrl (127.0.0.1:1420) :
           # ERR_CONNECTION_REFUSED au lancement. Les assets doivent être dans le binaire.
           cargo tree --manifest-path src-tauri/Cargo.toml --target "$TARGET" --locked -e features -i tauri | grep -q 'custom-protocol' \
@@ -616,7 +616,7 @@ jobs:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          exe="src-tauri/target/$TARGET/release/peervox-tauri.exe"
           test -s "$exe"
           mkdir -p dist
           executable="Backspace-${RELEASE_TAG}-win-x64.exe"

@@ -1,4 +1,4 @@
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 import { useSpaceStore, type UserViewEntry } from '../stores/spaceStore';
 import { userKey } from './identity';
 

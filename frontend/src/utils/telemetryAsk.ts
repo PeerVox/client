@@ -1,4 +1,4 @@
-import type { TelemetryStatus } from '@backspace/shared';
+import type { TelemetryStatus } from '@peervox/shared';
 
 export const ASK_STORAGE_KEY = 'backspace-telemetry-ask';
 export const ASK_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;

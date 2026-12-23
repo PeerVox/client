@@ -3,7 +3,7 @@
 // modal can be looked at without registering an admin on a fresh instance.
 import { useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { TelemetryPayload } from '@backspace/shared';
+import type { TelemetryPayload } from '@peervox/shared';
 import { HelloModal } from '../components/telemetry/HelloModal';
 import { SettingsSectionsProvider } from '../components/modals/SettingsSectionsContext';
 import { SettingsTabBar } from '../components/modals/SettingsTabBar';

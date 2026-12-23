@@ -11,9 +11,9 @@ import { api } from '../../../api/client';
 import { useTransferStore } from '../../../stores/transferStore';
 import { waitForTransferAttachment } from '../../../utils/waitForTransfer';
 import { getAvatarGradient, adjustColor, mutedGradient, AVATAR_GRADIENT_MAP, BANNER_COLOR_PRESETS } from '../../../utils/gradients';
-import { AVATAR_COLORS, detachedHomeOf } from '@backspace/shared';
-import { PASSWORD_MIN_LENGTH } from '@backspace/shared/src/constants';
-import type { User, ChosenUserStatus, AvatarColor } from '@backspace/shared';
+import { AVATAR_COLORS, detachedHomeOf } from '@peervox/shared';
+import { PASSWORD_MIN_LENGTH } from '@peervox/shared/src/constants';
+import type { User, ChosenUserStatus, AvatarColor } from '@peervox/shared';
 import { describeError } from '../../../i18n/errors';
 import { homeHostname } from '../../../platform/homeInstance';
 

@@ -1,6 +1,6 @@
 // Chemin média sous le shell Tauri (bridge installé), sans WebView réelle :
 // getUserMedia / getDisplayMedia sont simulés. Vérifie que le frontend upstream,
-// qui croit tourner sous Electron (window.backspace défini), retombe bien sur le
+// qui croit tourner sous Electron (window.peervox défini), retombe bien sur le
 // sélecteur natif de la WebView et n'attend aucune API Electron absente.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -37,7 +37,7 @@ beforeEach(() => stubMediaDevices({}));
 
 describe('bridge Tauri : API média Electron absentes (repli WebView)', () => {
   it("n'expose aucune API de sélection / audio système propre à Electron", () => {
-    const api = window.backspace!;
+    const api = window.peervox!;
     expect(api).toBeDefined();
     for (const name of [
       'getScreenSources', 'preselectScreenSource', 'getScreenSharePickerMode',
@@ -48,7 +48,7 @@ describe('bridge Tauri : API média Electron absentes (repli WebView)', () => {
   });
 
   it('pas de raccourcis globaux : syncKeybinds renvoie false (repli sur les raccourcis dans la fenêtre)', async () => {
-    await expect(window.backspace!.syncKeybinds([])).resolves.toBe(false);
+    await expect(window.peervox!.syncKeybinds([])).resolves.toBe(false);
   });
 
   it("pas d'audio système exclu de l'application ni d'ajout d'audio différé", async () => {
@@ -96,6 +96,6 @@ describe('getDisplayMedia (sélecteur natif de la WebView)', () => {
 
 describe('plate-forme annoncée par le bridge (consignes de déblocage des permissions)', () => {
   it('platform dérive du user-agent', () => {
-    expect(['win32', 'darwin', 'linux']).toContain(window.backspace!.platform);
+    expect(['win32', 'darwin', 'linux']).toContain(window.peervox!.platform);
   });
 });

@@ -13,7 +13,7 @@
  * whatever worker is installed.
  *
  * The payload carries data, not sentences (`PushPayload` in
- * @backspace/shared). The words come from the strings the page stored in
+ * @peervox/shared). The words come from the strings the page stored in
  * Cache Storage, in the language the user picked; English is the fallback.
  */
 

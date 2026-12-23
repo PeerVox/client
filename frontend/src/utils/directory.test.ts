@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { DirectoryEntry } from '@backspace/shared';
-import type { FederationRegistryEntry } from '@backspace/shared';
+import type { DirectoryEntry } from '@peervox/shared';
+import type { FederationRegistryEntry } from '@peervox/shared';
 import type { TaggedSpace } from '../stores/spaceStore';
 import { dedupeAgainstConnected, innerOrigins, isDirectoryEntry, spaceToShowForListing } from './directory';
 import { PermissionBits, permissionsToString } from './permissions';

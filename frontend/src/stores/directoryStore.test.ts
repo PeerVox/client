@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { DirectoryEntry, DirectoryFeed } from '@backspace/shared';
+import type { DirectoryEntry, DirectoryFeed } from '@peervox/shared';
 import { HttpError } from '../api/client';
 
 // ── Home-instance API: only the directory proxy is exercised here ───────────

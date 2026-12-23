@@ -1,4 +1,4 @@
-import type { DirectoryEntry, FederationRegistryEntry } from '@backspace/shared';
+import type { DirectoryEntry, FederationRegistryEntry } from '@peervox/shared';
 import type { TaggedSpace } from '../stores/spaceStore';
 import { hasPermissionBit, PermissionBits } from './permissions';
 

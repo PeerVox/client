@@ -8,10 +8,10 @@ Vulkan) pour la fenêtre Iced.
 
     git clone ssh://gitea@git.thelasky.fr/thelasky/backspace-clientrs.git
     cd backspace-clientrs
-    cargo build --release -p backspace-app
-    ./target/release/backspace --version
+    cargo build --release -p peervox-app
+    ./target/release/peervox --version
 
-Le binaire est `target/release/backspace`. Le SDK LiveKit (voix/vidéo réelles) est derrière la
+Le binaire est `target/release/peervox`. Le SDK LiveKit (voix/vidéo réelles) est derrière la
 fonctionnalité optionnelle `sdk` de `crates/media` : elle exige `clang` et n'a **jamais été
 compilée** ; sans elle, aucune connexion audio/vidéo réelle n'est établie.
 
@@ -21,8 +21,8 @@ La configuration cargo-dist 0.34.0 produit des archives pour Linux x86_64, macOS
 Apple Silicon) et Windows x86_64 avec une somme SHA-256 (`docs/PACKAGING.md`). Aucune release
 n'est publiée à ce jour et aucun binaire n'est signé. Vérifier une archive :
 
-    sha256sum -c backspace-app-x86_64-unknown-linux-gnu.tar.xz.sha256
-    tar -xJf backspace-app-x86_64-unknown-linux-gnu.tar.xz
+    sha256sum -c peervox-app-x86_64-unknown-linux-gnu.tar.xz.sha256
+    tar -xJf peervox-app-x86_64-unknown-linux-gnu.tar.xz
 
 Sous macOS et Windows, un binaire non signé déclenche les avertissements du système (Gatekeeper,
 SmartScreen).

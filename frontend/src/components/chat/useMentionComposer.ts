@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type RefObject, type ChangeEvent, type KeyboardEvent } from 'react';
-import { OWNER_MENTION_ID } from '@backspace/shared/src/mentions';
+import { OWNER_MENTION_ID } from '@peervox/shared/src/mentions';
 import { useComposerStore } from '../../stores/composerStore';
 import { selectChannelSpace, useSpaceStore } from '../../stores/spaceStore';
 import {

@@ -1,4 +1,4 @@
-import { dmSidebarPinKey, type DmChannel } from '@backspace/shared';
+import { dmSidebarPinKey, type DmChannel } from '@peervox/shared';
 
 /**
  * The DM conversations shown in the space sidebar, between the Backspace

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 import type { AnchorRect, Placement } from '../hooks/useFloatingPosition';
 import type { ContextMenuItem } from './contextMenuStore';
 
@@ -303,7 +303,7 @@ export const useUIStore = create<UIState>()(
       setFederationApprovalCount: (count) => set({ federationApprovalCount: count }),
     }),
     {
-      name: 'backspace-ui-settings',
+      name: 'peervox-ui-settings',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         memberListOpen: state.memberListOpen,

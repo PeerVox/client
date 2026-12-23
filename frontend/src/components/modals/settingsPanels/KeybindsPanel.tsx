@@ -140,7 +140,7 @@ export function KeybindsPanel() {
   useEffect(() => {
     // Only opening this panel initiates first-time registration. A cancelled
     // request becomes unavailable and requires an explicit retry, not a loop.
-    if (portal?.state === 'idle') window.backspace?.retryKeybindPortal?.();
+    if (portal?.state === 'idle') window.peervox?.retryKeybindPortal?.();
   }, [portal?.state]);
 
   const [recordingActionId, setRecordingActionId] = useState<string | null>(null);
@@ -164,11 +164,11 @@ export function KeybindsPanel() {
 
   // --- Platform checks on mount ---
   useEffect(() => {
-    if (isElectronMac() && window.backspace?.checkAccessibility) {
-      window.backspace.checkAccessibility().then(setAccessibilityTrusted);
+    if (isElectronMac() && window.peervox?.checkAccessibility) {
+      window.peervox.checkAccessibility().then(setAccessibilityTrusted);
     }
-    if (isElectron() && window.backspace?.onAccessibilityStatus) {
-      const cleanup = window.backspace.onAccessibilityStatus((status) => {
+    if (isElectron() && window.peervox?.onAccessibilityStatus) {
+      const cleanup = window.peervox.onAccessibilityStatus((status) => {
         setAccessibilityTrusted(status.trusted);
       });
       return cleanup;
@@ -176,8 +176,8 @@ export function KeybindsPanel() {
   }, []);
 
   useEffect(() => {
-    if (isElectron() && window.backspace?.onKeybindHookError) {
-      const cleanup = window.backspace.onKeybindHookError((error) => {
+    if (isElectron() && window.peervox?.onKeybindHookError) {
+      const cleanup = window.peervox.onKeybindHookError((error) => {
         setHookError(error.message);
       });
       return cleanup;
@@ -323,7 +323,7 @@ export function KeybindsPanel() {
           <p>{t('keybinds.portal.description')}</p>
           <p className="mt-2">{t(`keybinds.portal.${portal.state}`)}</p>
           {portal.state === 'unavailable' && (
-            <button type="button" onClick={() => window.backspace?.retryKeybindPortal?.()}
+            <button type="button" onClick={() => window.peervox?.retryKeybindPortal?.()}
               className="mt-3 rounded px-3 py-1.5 bg-white/[0.06] text-txt-primary hover:bg-white/[0.1]">
               {t('keybinds.portal.retry')}
             </button>
@@ -357,7 +357,7 @@ export function KeybindsPanel() {
           </div>
           <button
             onClick={() => {
-              window.backspace?.checkAccessibility().then(setAccessibilityTrusted);
+              window.peervox?.checkAccessibility().then(setAccessibilityTrusted);
             }}
             className="mt-2 text-xs px-3 py-1.5 rounded bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 transition-colors"
           >

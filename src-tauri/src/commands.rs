@@ -154,7 +154,7 @@ pub async fn auth_login(
 ) -> Result<AuthResult, String> {
     ensure_keyring().await?;
     let origin = normalize_origin(&instance)?;
-    let http = HttpClient::new(&origin, "backspace-client-tauri/0.1.0")
+    let http = HttpClient::new(&origin, "peervox-client-tauri/0.1.0")
         .map_err(|_| "URL d'instance non sécurisée".to_owned())?;
     let response = http
         .login(&LoginRequest {
@@ -184,7 +184,7 @@ pub async fn auth_register(
 ) -> Result<AuthResult, String> {
     ensure_keyring().await?;
     let origin = normalize_origin(&instance)?;
-    let http = HttpClient::new(&origin, "backspace-client-tauri/0.1.0")
+    let http = HttpClient::new(&origin, "peervox-client-tauri/0.1.0")
         .map_err(|_| "URL d'instance non sécurisée".to_owned())?;
     let response = http
         .register(&RegisterRequest {

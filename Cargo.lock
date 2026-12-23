@@ -372,96 +372,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "backspace-app"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "backspace-core",
- "backspace-protocol",
- "backspace-secrets",
- "backspace-transport",
- "backspace-ui",
- "clap",
- "rpassword",
- "serde_json",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "url",
- "wiremock",
-]
-
-[[package]]
-name = "backspace-core"
-version = "0.0.1"
-dependencies = [
- "backspace-protocol",
- "serde_json",
- "thiserror 2.0.21",
- "url",
-]
-
-[[package]]
-name = "backspace-media"
-version = "0.0.1"
-dependencies = [
- "backspace-protocol",
- "backspace-transport",
- "livekit",
- "opus",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
-]
-
-[[package]]
-name = "backspace-protocol"
-version = "0.0.1"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "backspace-secrets"
-version = "0.0.1"
-dependencies = [
- "keyring",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "backspace-transport"
-version = "0.0.1"
-dependencies = [
- "backspace-protocol",
- "base64 0.23.1",
- "futures-util",
- "reqwest 0.13.5",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite 0.30.0",
- "tokio-util",
- "url",
- "wiremock",
-]
-
-[[package]]
-name = "backspace-ui"
-version = "0.0.1"
-dependencies = [
- "backspace-core",
- "backspace-protocol",
- "iced",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3862,6 +3772,96 @@ dependencies = [
  "prost",
  "prost-build",
  "serde",
+]
+
+[[package]]
+name = "peervox-app"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "peervox-core",
+ "peervox-protocol",
+ "peervox-secrets",
+ "peervox-transport",
+ "peervox-ui",
+ "rpassword",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "wiremock",
+]
+
+[[package]]
+name = "peervox-core"
+version = "0.0.1"
+dependencies = [
+ "peervox-protocol",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "peervox-media"
+version = "0.0.1"
+dependencies = [
+ "livekit",
+ "opus",
+ "peervox-protocol",
+ "peervox-transport",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "peervox-protocol"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "peervox-secrets"
+version = "0.0.1"
+dependencies = [
+ "keyring",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "peervox-transport"
+version = "0.0.1"
+dependencies = [
+ "base64 0.23.1",
+ "futures-util",
+ "peervox-protocol",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tokio-util",
+ "url",
+ "wiremock",
+]
+
+[[package]]
+name = "peervox-ui"
+version = "0.0.1"
+dependencies = [
+ "iced",
+ "peervox-core",
+ "peervox-protocol",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

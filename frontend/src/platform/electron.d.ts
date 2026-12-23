@@ -78,7 +78,7 @@ interface DesktopUpdateSnapshot {
   status: DesktopUpdateStatus;
 }
 
-interface BackspaceElectronAPI {
+interface PeerVoxElectronAPI {
   // Platform info
   platform: NodeJS.Platform;
   // Window controls
@@ -194,7 +194,7 @@ interface BackspaceElectronAPI {
 }
 
 interface Window {
-  backspace?: BackspaceElectronAPI;
+  peervox?: PeerVoxElectronAPI;
 }
 
 interface KeybindPortalStatus {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { JoinRequest } from '@backspace/shared';
+import type { JoinRequest } from '@peervox/shared';
 
 // exploreStore fans `fetchMyRequests` out over the home client plus every
 // connected instance's client, so the test controls both through hoisted
@@ -30,7 +30,7 @@ const { homeApi, instanceState, subscribers, connectedJoinOrigin } = vi.hoisted(
 
 vi.mock('../api/client', () => ({
   api: homeApi,
-  BackspaceApiClient: vi.fn(),
+  PeerVoxApiClient: vi.fn(),
 }));
 
 vi.mock('./instanceStore', () => {

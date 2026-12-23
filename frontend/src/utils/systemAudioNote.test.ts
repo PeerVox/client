@@ -40,18 +40,18 @@ describe('useOwnAudioInSystemAudio', () => {
   // PipeWire source; the loopback an older client uses carries Backspace's playback.
   beforeEach(() => { resetSystemAudioCapabilityForTests(); });
   afterEach(() => {
-    delete (window as { backspace?: BackspaceElectronAPI }).backspace;
+    delete (window as { peervox?: PeerVoxElectronAPI }).peervox;
     resetSystemAudioCapabilityForTests();
   });
 
   it('tells the desktop app that this client opens the system-audio source', async () => {
     const ask = vi.fn<(usesAppSource?: boolean) => Promise<OwnAudioInSystemAudio>>(() => Promise.resolve('excluded'));
-    window.backspace = {
+    window.peervox = {
       platform: 'linux',
       getSystemAudioCapability: ask,
       startSystemAudio: vi.fn(),
       stopSystemAudio: vi.fn(),
-    } as unknown as BackspaceElectronAPI;
+    } as unknown as PeerVoxElectronAPI;
     const { result } = renderHook(() => useOwnAudioInSystemAudio());
     await waitFor(() => expect(result.current).toBe('excluded'));
     expect(ask).toHaveBeenCalledWith(true);
@@ -59,7 +59,7 @@ describe('useOwnAudioInSystemAudio', () => {
 
   it('does not claim the source on a desktop app without the bridge to open it', async () => {
     const ask = vi.fn<(usesAppSource?: boolean) => Promise<OwnAudioInSystemAudio>>(() => Promise.resolve('included'));
-    window.backspace = { platform: 'linux', getSystemAudioCapability: ask } as unknown as BackspaceElectronAPI;
+    window.peervox = { platform: 'linux', getSystemAudioCapability: ask } as unknown as PeerVoxElectronAPI;
     const { result } = renderHook(() => useOwnAudioInSystemAudio());
     await waitFor(() => expect(result.current).toBe('included'));
     expect(ask).toHaveBeenCalledWith(false);

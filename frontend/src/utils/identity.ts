@@ -1,4 +1,4 @@
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 import { homeHost } from '../platform/homeInstance';
 
 /**

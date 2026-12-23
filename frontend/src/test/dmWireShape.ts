@@ -1,4 +1,4 @@
-import type { DmChannel } from '@backspace/shared';
+import type { DmChannel } from '@peervox/shared';
 
 /**
  * DM channel fixtures in the shapes servers really send.

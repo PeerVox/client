@@ -14,7 +14,7 @@ import { isMine, parseFederatedUsername, personRequest, userKey } from '../../ut
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { describeError } from '../../i18n/errors';
 import { spaceInviteUrl } from '../../utils/inviteParser';
-import type { MemberWithUser, SpaceInviteRequest, User } from '@backspace/shared';
+import type { MemberWithUser, SpaceInviteRequest, User } from '@peervox/shared';
 import { homeOrigin } from '../../platform/homeInstance';
 
 type SendStatus =

@@ -16,7 +16,7 @@ export function useDeepLinkHandler(): void {
   useEffect(() => {
     if (!isElectron()) return;
 
-    const api = window.backspace!;
+    const api = window.peervox!;
     api.onDeepLink((url: string) => {
       let parsed: URL;
       try {

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { PushPayload } from '@backspace/shared';
+import type { PushPayload } from '@peervox/shared';
 import { useChatStore, addedRealtimeMessageEvents } from '../stores/chatStore';
 import { useVoiceStore } from '../stores/voiceStore';
 import { useAuthStore, getMyUserIdForOrigin } from '../stores/authStore';

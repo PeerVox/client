@@ -8,7 +8,7 @@ import { parseFederatedUsername } from '../../utils/identity';
 import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';
 import { useInstanceUpdateBadge } from '../../hooks/useInstanceUpdateBadge';
 import { useHubUpdateState } from '../../hooks/useHubUpdateState';
-import { BackspaceMark } from '../projectHub/BackspaceMark';
+import { PeerVoxMark } from '../projectHub/PeerVoxMark';
 import { HubUpdateDot } from '../projectHub/HubUpdateDot';
 
 /**
@@ -77,8 +77,8 @@ export function MobileYouScreen() {
     },
     {
       label: t('project:nav.label'),
-      icon: <BackspaceMark size={20} className="w-5 h-5" />,
-      action: () => pushMobileScreen('backspace'),
+      icon: <PeerVoxMark size={20} className="w-5 h-5" />,
+      action: () => pushMobileScreen('peervox'),
       badge: hubUpdate.state === 'updated' ? <HubUpdateDot /> : null,
     },
   ];

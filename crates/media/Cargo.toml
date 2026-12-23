@@ -1,5 +1,5 @@
 [package]
-name = "backspace-media"
+name = "peervox-media"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,8 @@ name = "bs_media"
 # Désactivé par défaut pour garder `cargo test --workspace` léger.
 sdk = ["dep:livekit"]
 [dependencies]
-bs-protocol = { path = "../protocol", package = "backspace-protocol" }
-bs-transport = { path = "../transport", package = "backspace-transport" }
+bs-protocol = { path = "../protocol", package = "peervox-protocol" }
+bs-transport = { path = "../transport", package = "peervox-transport" }
 thiserror.workspace = true
 opus = "0.4.0"
 serde.workspace = true

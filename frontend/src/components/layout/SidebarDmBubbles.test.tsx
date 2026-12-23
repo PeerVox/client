@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DmChannel, User, UserStatus } from '@backspace/shared';
+import type { DmChannel, User, UserStatus } from '@peervox/shared';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useChatStore } from '../../stores/chatStore';
 import { useDmSidebarPinStore } from '../../stores/dmSidebarPinStore';

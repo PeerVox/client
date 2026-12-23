@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DirectoryEntry } from '@backspace/shared';
+import type { DirectoryEntry } from '@peervox/shared';
 import { useDirectoryStore, type DirectoryFailure, type DirectoryStatus } from '../../stores/directoryStore';
 import { useInstanceStore } from '../../stores/instanceStore';
 import { dedupeAgainstConnected, innerOrigins } from '../../utils/directory';

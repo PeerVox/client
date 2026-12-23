@@ -106,7 +106,7 @@ fn read_password_with(
 async fn login(instance: String, username: String, password_stdin: bool) -> Result<()> {
     let cfg = Config::from_instance(&instance)?;
     let password = read_password(password_stdin)?;
-    let http = HttpClient::new(cfg.origin.as_str(), "backspace-client/0.0.1")?;
+    let http = HttpClient::new(cfg.origin.as_str(), "peervox-client/0.0.1")?;
     let auth = http
         .login(&LoginRequest {
             username,
@@ -130,7 +130,7 @@ async fn register(
 ) -> Result<()> {
     let cfg = Config::from_instance(&instance)?;
     let password = read_password(password_stdin)?;
-    let http = HttpClient::new(cfg.origin.as_str(), "backspace-client/0.0.1")?;
+    let http = HttpClient::new(cfg.origin.as_str(), "peervox-client/0.0.1")?;
     let auth = http
         .register(&RegisterRequest {
             username,
@@ -153,7 +153,7 @@ async fn connect(instance: String, timeout_secs: u64, stay: bool) -> Result<()> 
     let token = tokio::task::spawn_blocking(|| get_token("home"))
         .await
         .context("Erreur keyring")??
-        .ok_or_else(|| anyhow::anyhow!("Aucun token : exécutez backspace login"))?;
+        .ok_or_else(|| anyhow::anyhow!("Aucun token : exécutez peervox login"))?;
 
     let mut url = url::Url::parse(cfg.origin.as_str())?;
     url.set_scheme(if url.scheme() == "https" { "wss" } else { "ws" })

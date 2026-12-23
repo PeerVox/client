@@ -4,7 +4,7 @@ import { StickerPicker, filterStickers } from './StickerPicker';
 import { StickerMessage } from './StickerMessage';
 import { api, HttpError } from '../../api/client';
 import { uploadSticker } from './stickerUpload';
-import { MAX_PERSONAL_STICKERS } from '@backspace/shared/src/stickers';
+import { MAX_PERSONAL_STICKERS } from '@peervox/shared/src/stickers';
 import { useContextMenuStore } from '../../stores/contextMenuStore';
 import { PickerEscapeScope } from './pickerEscape';
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import type { MessageWithUser } from '@backspace/shared';
+import type { MessageWithUser } from '@peervox/shared';
 import { useFloatingPosition } from '../../hooks/useFloatingPosition';
 import { hasUnseenPins, usePinStore } from '../../stores/pinStore';
 import { ackPins, loadPins, pinsSupportedIn, unpinMessage } from '../../utils/pinActions';

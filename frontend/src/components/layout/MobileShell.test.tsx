@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { InstanceInfoResponse } from '@backspace/shared';
+import type { InstanceInfoResponse } from '@peervox/shared';
 
 // Stub AudioManager to avoid AudioWorkletNode reference error in jsdom.
 // Reached transitively via the voice screens and stores.
@@ -62,7 +62,7 @@ it('opens notification settings from the gear on the You tab', async () => {
 
 describe('MobileShell: backspace screen', () => {
   it('renders the PeerVox page under the mobile header, without the page top bar', () => {
-    const renderScreen = mobileScreenMap['backspace'];
+    const renderScreen = mobileScreenMap['peervox'];
     expect(renderScreen).toBeDefined();
 
     render(<MemoryRouter>{renderScreen?.()}</MemoryRouter>);
@@ -77,7 +77,7 @@ describe('MobileShell: backspace screen', () => {
   });
 
   it('gives the page only the height the header leaves', () => {
-    render(<MemoryRouter>{mobileScreenMap['backspace']?.()}</MemoryRouter>);
+    render(<MemoryRouter>{mobileScreenMap['peervox']?.()}</MemoryRouter>);
 
     // jsdom does no layout, so this pins the structure: the page's root is
     // `h-full`, and only a `flex-1 min-h-0` parent keeps that from resolving

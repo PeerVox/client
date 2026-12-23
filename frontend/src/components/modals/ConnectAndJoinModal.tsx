@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import type { DirectoryEntry } from '@backspace/shared';
+import type { DirectoryEntry } from '@peervox/shared';
 import { Modal } from '../ui/Modal';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import { useUIStore } from '../../stores/uiStore';

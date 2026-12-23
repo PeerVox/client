@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { TelemetryPayload } from '@backspace/shared';
+import type { TelemetryPayload } from '@peervox/shared';
 import { HelloModal } from './HelloModal';
 
 vi.mock('./scene/HelloScene', () => ({

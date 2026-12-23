@@ -8,7 +8,7 @@ import { useUIStore } from '../../../stores/uiStore';
 import { describeError } from '../../../i18n/errors';
 import { useFormatters } from '../../../i18n/formatters';
 import { invalidateHomeInstanceInfo } from '../../../hooks/useHomeInstanceInfo';
-import type { DirectoryPingError, InstanceAdminSettings } from '@backspace/shared';
+import type { DirectoryPingError, InstanceAdminSettings } from '@peervox/shared';
 
 const INSTANCE_NAME_MAX_LENGTH = 32;
 

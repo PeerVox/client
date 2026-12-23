@@ -11,7 +11,7 @@ vi.mock('../audio/AudioManager', () => ({
   },
 }));
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { InstanceInfoResponse, User } from '@backspace/shared';
+import type { InstanceInfoResponse, User } from '@peervox/shared';
 import { api } from '../api/client';
 import { useAuthStore } from '../stores/authStore';
 import { useProjectHubStore, type HubUpdateState } from '../stores/projectHubStore';

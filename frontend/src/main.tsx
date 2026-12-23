@@ -52,8 +52,8 @@ class ErrorBoundary extends React.Component<
     // Gated on VITE_FORCE_BOOT_STALL so the smoke harness can suppress both
     // ping paths simultaneously when testing the renderer-stalled recovery path.
     if (import.meta.env.VITE_FORCE_BOOT_STALL) return;
-    if (typeof window.backspace?.rendererReady === 'function') {
-      window.backspace.rendererReady();
+    if (typeof window.peervox?.rendererReady === 'function') {
+      window.peervox.rendererReady();
     }
   }
 

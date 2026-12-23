@@ -6,7 +6,7 @@ import { api } from '../../../api/client';
 import { Avatar } from '../../ui/Avatar';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { useAuthStore } from '../../../stores/authStore';
-import type { AdminUser, AdminUserListResponse } from '@backspace/shared';
+import type { AdminUser, AdminUserListResponse } from '@peervox/shared';
 
 export function UsersPanel() {
   const { t } = useTranslation(['admin', 'common']);

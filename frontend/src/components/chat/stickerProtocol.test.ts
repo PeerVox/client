@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stickerUrl } from '@backspace/shared/src/stickers';
+import { stickerUrl } from '@peervox/shared/src/stickers';
 
 describe('sticker protocol', () => {
   const asset = `https://chat.test/api/stickers/assets/${'a'.repeat(64)}.webp`;

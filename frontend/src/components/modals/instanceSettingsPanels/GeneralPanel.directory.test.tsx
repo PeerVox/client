@@ -13,7 +13,7 @@ vi.mock('../../../audio/AudioManager', () => ({
 }));
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { InstanceAdminSettings, InstanceInfoResponse } from '@backspace/shared';
+import type { InstanceAdminSettings, InstanceInfoResponse } from '@peervox/shared';
 import { MemoryRouter } from 'react-router-dom';
 import { GeneralPanel } from './GeneralPanel';
 import { api } from '../../../api/client';

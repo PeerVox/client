@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { InstanceStreamingLimits } from '@backspace/shared';
+import type { InstanceStreamingLimits } from '@peervox/shared';
 import { StreamQualityControls, StreamHostSubtitle } from './StreamQualityControls';
 import { useVoiceStore } from '../../stores/voiceStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -160,14 +160,14 @@ describe('the System Audio note in the desktop app', () => {
   // Whether System Audio carries the voice chat to viewers depends on the OS
   // build, which only the desktop app's main process can tell.
   function asDesktop(platform: string, capability?: OwnAudioInSystemAudio) {
-    const api: Partial<BackspaceElectronAPI> = { platform };
+    const api: Partial<PeerVoxElectronAPI> = { platform };
     if (capability) api.getSystemAudioCapability = () => Promise.resolve(capability);
-    window.backspace = api as BackspaceElectronAPI;
+    window.peervox = api as PeerVoxElectronAPI;
   }
 
   beforeEach(() => { resetSystemAudioCapabilityForTests(); });
   afterEach(() => {
-    delete (window as { backspace?: BackspaceElectronAPI }).backspace;
+    delete (window as { peervox?: PeerVoxElectronAPI }).peervox;
     resetSystemAudioCapabilityForTests();
   });
 

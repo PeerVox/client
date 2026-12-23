@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { TelemetryStatus } from '@backspace/shared';
+import type { TelemetryStatus } from '@peervox/shared';
 import { shouldShowAsk, recordDismissal, clearDismissal, ASK_SNOOZE_MS, ASK_STORAGE_KEY } from './telemetryAsk';
 
 function memory(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { data: Map<string, string> } {

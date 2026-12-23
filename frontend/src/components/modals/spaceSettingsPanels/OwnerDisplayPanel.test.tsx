@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DEFAULT_OWNER_DISPLAY, type MemberWithUser, type Role, type User } from '@backspace/shared';
+import { DEFAULT_OWNER_DISPLAY, type MemberWithUser, type Role, type User } from '@peervox/shared';
 
 // Reached transitively via spaceStore -> chatStore -> useWebSocket -> voiceStore.
 vi.mock('../../../audio/AudioManager', () => ({

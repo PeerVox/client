@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { Space } from '@backspace/shared';
+import type { Space } from '@peervox/shared';
 import { ownerGroupTitle } from './memberGroups';
 
 /**

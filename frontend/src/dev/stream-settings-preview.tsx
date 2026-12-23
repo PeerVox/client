@@ -5,7 +5,7 @@
 // per `?scene=` so every state can be screenshotted without a voice call.
 // `?lang=en|de|ru|zh` picks the interface language (initI18n's dev preview).
 import { createRoot } from 'react-dom/client';
-import type { InstanceStreamingLimits } from '@backspace/shared';
+import type { InstanceStreamingLimits } from '@peervox/shared';
 import { StreamQualityControls, StreamSummary, StreamHostSubtitle } from '../components/voice/StreamQualityControls';
 import { useVoiceStore } from '../stores/voiceStore';
 import type { ScreenShareAudioState } from '../stores/voiceStore';
@@ -46,7 +46,7 @@ interface Scene {
   hostLimits: InstanceStreamingLimits;
   /** System audio of a live share; absent = not sharing (the setup screen's view). */
   live?: { audio: ScreenShareAudioState; preference: boolean };
-  /** Render as the desktop app on this platform (a stub `window.backspace`, read for the platform notes). */
+  /** Render as the desktop app on this platform (a stub `window.peervox`, read for the platform notes). */
   desktopPlatform?: 'win32' | 'darwin' | 'linux';
   /** The desktop app's `getSystemAudioCapability` answer; absent = an app too old to have the method. */
   ownAudio?: OwnAudioInSystemAudio;
@@ -174,7 +174,7 @@ const SCENES: Record<string, Scene> = {
 function seed(scene: Scene): void {
   if (scene.desktopPlatform) {
     const ownAudio = scene.ownAudio;
-    (window as { backspace?: unknown }).backspace = {
+    (window as { peervox?: unknown }).peervox = {
       platform: scene.desktopPlatform,
       ...(ownAudio ? { getSystemAudioCapability: () => Promise.resolve(ownAudio) } : {}),
     };

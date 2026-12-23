@@ -8,12 +8,12 @@ vi.mock('../../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({}) },
 }));
 
-// Sous Tauri, window.backspace existe (bridge) mais sans liste de sources :
+// Sous Tauri, window.peervox existe (bridge) mais sans liste de sources :
 // le sélecteur doit se comporter comme dans un navigateur (getDisplayMedia natif).
 describe('ScreenShareSetup sous Tauri', () => {
   beforeEach(() => {
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
-    (window as unknown as { backspace: unknown }).backspace = {
+    (window as unknown as { peervox: unknown }).peervox = {
       platform: 'win32',
       onScreenShareSources: vi.fn(),
       selectScreenSource: vi.fn(),
@@ -29,6 +29,6 @@ describe('ScreenShareSetup sous Tauri', () => {
     await act(async () => { useScreenShareSetupStore.getState().open(); });
     const hint = i18n.t('voice:screenPicker.chooseHint');
     expect(await screen.findByText(hint)).toBeTruthy();
-    expect(window.backspace!.selectScreenSource).not.toHaveBeenCalled();
+    expect(window.peervox!.selectScreenSource).not.toHaveBeenCalled();
   });
 });

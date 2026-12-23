@@ -10,25 +10,25 @@ describe('tauriBridge', () => {
   beforeEach(() => {
     vi.resetModules();
     invoke.mockReset();
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     delete (window as Record<string, unknown>).__TAURI_INTERNALS__;
   });
 
   it("n'installe rien hors Tauri", async () => {
     await import('./tauriBridge');
-    expect(window.backspace).toBeUndefined();
+    expect(window.peervox).toBeUndefined();
   });
 
-  it('installe window.backspace dans Tauri et route vers invoke()', async () => {
+  it('installe window.peervox dans Tauri et route vers invoke()', async () => {
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     invoke.mockResolvedValue('0.1.0');
     await import('./tauriBridge');
-    expect(window.backspace).toBeDefined();
-    await expect(window.backspace!.getVersion()).resolves.toBe('0.1.0');
+    expect(window.peervox).toBeDefined();
+    await expect(window.peervox!.getVersion()).resolves.toBe('0.1.0');
     expect(invoke).toHaveBeenCalledWith('app_version');
-    window.backspace!.close();
+    window.peervox!.close();
     expect(invoke).toHaveBeenCalledWith('window_close');
-    await window.backspace!.setInstanceUrl('https://x.example');
+    await window.peervox!.setInstanceUrl('https://x.example');
     expect(invoke).toHaveBeenCalledWith('instance_url_set', { url: 'https://x.example' });
   });
 });
@@ -69,14 +69,14 @@ describe('showNotification', () => {
   beforeEach(() => {
     vi.resetModules();
     invoke.mockReset();
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   });
 
   it('passe par la commande Rust send_notification', async () => {
     invoke.mockResolvedValue(undefined);
     await import('./tauriBridge');
-    window.backspace!.showNotification('Titre', 'Corps');
+    window.peervox!.showNotification('Titre', 'Corps');
     expect(invoke).toHaveBeenCalledWith('send_notification', { title: 'Titre', body: 'Corps' });
   });
 
@@ -85,7 +85,7 @@ describe('showNotification', () => {
     const ctor = vi.fn();
     vi.stubGlobal('Notification', Object.assign(ctor, { permission: 'granted' }));
     await import('./tauriBridge');
-    window.backspace!.showNotification('T', 'B');
+    window.peervox!.showNotification('T', 'B');
     await new Promise((r) => setTimeout(r, 0));
     expect(ctor).toHaveBeenCalledWith('T', { body: 'B' });
     vi.unstubAllGlobals();
@@ -96,13 +96,13 @@ describe('mises à jour et changement d\'instance', () => {
   beforeEach(() => {
     vi.resetModules();
     invoke.mockReset();
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   });
 
   it('expose l\'instantané du contrôleur updater (capacité « auto », au repos)', async () => {
     await import('./tauriBridge');
-    const snap = await window.backspace!.getUpdateStatus!();
+    const snap = await window.peervox!.getUpdateStatus!();
     expect(snap).toMatchObject({ capability: 'auto', status: { phase: 'idle' } });
   });
 
@@ -111,8 +111,8 @@ describe('mises à jour et changement d\'instance', () => {
       cmd === 'update_get_channel' ? 'stable' : { rid: 5, currentVersion: '1.0.0', version: '1.2.0' });
     await import('./tauriBridge');
     const seen: unknown[] = [];
-    window.backspace!.onUpdateStatusChanged!((s) => seen.push(s));
-    window.backspace!.checkForUpdates();
+    window.peervox!.onUpdateStatusChanged!((s) => seen.push(s));
+    window.peervox!.checkForUpdates();
     await vi.waitFor(() => expect(seen.at(-1)).toMatchObject({ status: { phase: 'ready', version: '1.2.0' } }));
     expect(invoke).toHaveBeenCalledWith('update_check', { channel: 'stable' });
   });
@@ -120,7 +120,7 @@ describe('mises à jour et changement d\'instance', () => {
   it("clearInstanceUrl efface côté Rust (puis recharge pour réafficher le sélecteur)", async () => {
     invoke.mockResolvedValue(undefined);
     await import('./tauriBridge');
-    await window.backspace!.clearInstanceUrl();
+    await window.peervox!.clearInstanceUrl();
     expect(invoke).toHaveBeenCalledWith('instance_url_clear');
   });
 });
@@ -131,15 +131,15 @@ describe('clic de notification', () => {
     invoke.mockReset();
     listen.mockReset();
     listen.mockResolvedValue(() => {});
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   });
 
-  it("relaie l'événement natif backspace://notification-click aux abonnés (identifiants texte seulement)", async () => {
+  it("relaie l'événement natif peervox://notification-click aux abonnés (identifiants texte seulement)", async () => {
     await import('./tauriBridge');
     const cb = vi.fn();
-    const off = window.backspace!.onNotificationClick!(cb);
-    expect(listen).toHaveBeenCalledWith('backspace://notification-click', expect.any(Function));
+    const off = window.peervox!.onNotificationClick!(cb);
+    expect(listen).toHaveBeenCalledWith('peervox://notification-click', expect.any(Function));
     const handler = listen.mock.calls[0][1] as (e: { payload: unknown }) => void;
     handler({ payload: { channelId: '12', spaceId: '3', extra: 'x' } });
     expect(cb).toHaveBeenCalledWith({ channelId: '12', spaceId: '3' });
@@ -153,8 +153,8 @@ describe('clic de notification', () => {
 
   it("n'écoute l'événement natif qu'une fois pour plusieurs abonnés", async () => {
     await import('./tauriBridge');
-    window.backspace!.onNotificationClick!(vi.fn());
-    window.backspace!.onNotificationClick!(vi.fn());
+    window.peervox!.onNotificationClick!(vi.fn());
+    window.peervox!.onNotificationClick!(vi.fn());
     expect(listen).toHaveBeenCalledTimes(1);
   });
 
@@ -170,8 +170,8 @@ describe('clic de notification', () => {
     vi.stubGlobal('Notification', FakeNotification);
     invoke.mockRejectedValue(new Error('refus'));
     const cb = vi.fn();
-    window.backspace!.onNotificationClick!(cb);
-    window.backspace!.showNotification('t', 'b', { channelId: '5', spaceId: '1' });
+    window.peervox!.onNotificationClick!(cb);
+    window.peervox!.showNotification('t', 'b', { channelId: '5', spaceId: '1' });
     await vi.waitFor(() => expect(instances).toHaveLength(1));
     instances[0].onclick!();
     expect(cb).toHaveBeenCalledWith({ channelId: '5', spaceId: '1' });
@@ -181,20 +181,20 @@ describe('clic de notification', () => {
   it('transmet channelId/spaceId (camelCase) à send_notification', async () => {
     await import('./tauriBridge');
     invoke.mockResolvedValue(undefined);
-    window.backspace!.showNotification('t', 'b', { channelId: '123', spaceId: '45' });
+    window.peervox!.showNotification('t', 'b', { channelId: '123', spaceId: '45' });
     expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123', spaceId: '45' });
-    window.backspace!.showNotification('t', 'b', { channelId: '123' });
+    window.peervox!.showNotification('t', 'b', { channelId: '123' });
     expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123' });
-    window.backspace!.showNotification('t', 'b');
+    window.peervox!.showNotification('t', 'b');
     expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b' });
   });
 
   it("n'envoie pas d'identifiant non numérique (le Rust rejetterait la notification)", async () => {
     await import('./tauriBridge');
     invoke.mockResolvedValue(undefined);
-    window.backspace!.showNotification('t', 'b', { channelId: '123', spaceId: '@me' });
+    window.peervox!.showNotification('t', 'b', { channelId: '123', spaceId: '@me' });
     expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123' });
-    window.backspace!.showNotification('t', 'b', { channelId: 'abc', spaceId: '4' });
+    window.peervox!.showNotification('t', 'b', { channelId: 'abc', spaceId: '4' });
     expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b' });
   });
 });
@@ -204,7 +204,7 @@ describe('PTT global', () => {
     vi.resetModules();
     invoke.mockReset();
     listen.mockReset();
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   });
   const h = (code: string) => { let x = 5381; for (const c of code) x = ((x << 5) + x + c.charCodeAt(0)) | 0; return x >>> 0; };
@@ -212,7 +212,7 @@ describe('PTT global', () => {
   it('syncKeybinds transmet le raccourci PTT à ptt_set_shortcut et renvoie true', async () => {
     await import('./tauriBridge');
     invoke.mockResolvedValue(undefined);
-    const ok = await window.backspace!.syncKeybinds([
+    const ok = await window.peervox!.syncKeybinds([
       { actionId: 'pushToTalk', keys: [h('ControlLeft'), h('KeyV')] },
       { actionId: 'toggleMute', keys: [h('KeyM')] },
     ]);
@@ -223,10 +223,10 @@ describe('PTT global', () => {
   it('syncKeybinds([]) retire le raccourci ; échec Rust (déjà utilisé) = false sans exception', async () => {
     await import('./tauriBridge');
     invoke.mockResolvedValue(undefined);
-    await expect(window.backspace!.syncKeybinds([])).resolves.toBe(false);
+    await expect(window.peervox!.syncKeybinds([])).resolves.toBe(false);
     expect(invoke).toHaveBeenLastCalledWith('ptt_set_shortcut', { shortcut: null });
     invoke.mockRejectedValue('Raccourci PTT indisponible');
-    await expect(window.backspace!.syncKeybinds([{ actionId: 'pushToTalk', keys: [h('KeyV')] }])).resolves.toBe(false);
+    await expect(window.peervox!.syncKeybinds([{ actionId: 'pushToTalk', keys: [h('KeyV')] }])).resolves.toBe(false);
   });
 
   it('onKeybindAction relaie pressed/released de pushToTalk, filtre le reste, se désabonne', async () => {
@@ -234,8 +234,8 @@ describe('PTT global', () => {
     listen.mockResolvedValue(unlisten);
     await import('./tauriBridge');
     const cb = vi.fn();
-    const off = window.backspace!.onKeybindAction(cb);
-    expect(listen).toHaveBeenCalledWith('backspace://keybind-action', expect.any(Function));
+    const off = window.peervox!.onKeybindAction(cb);
+    expect(listen).toHaveBeenCalledWith('peervox://keybind-action', expect.any(Function));
     const handler = listen.mock.calls[0][1] as (e: { payload: unknown }) => void;
     handler({ payload: { actionId: 'pushToTalk', pressed: true } });
     handler({ payload: { actionId: 'pushToTalk', pressed: false } });
@@ -255,57 +255,57 @@ describe('badge et démarrage automatique', () => {
     vi.resetModules();
     invoke.mockReset();
     invoke.mockResolvedValue(undefined);
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
   });
 
   it('setBadgeCount appelle set_badge_count avec un entier >= 0', async () => {
     await import('./tauriBridge');
-    window.backspace!.setBadgeCount(7);
+    window.peervox!.setBadgeCount(7);
     expect(invoke).toHaveBeenLastCalledWith('set_badge_count', { count: 7 });
-    window.backspace!.setBadgeCount(-3);
+    window.peervox!.setBadgeCount(-3);
     expect(invoke).toHaveBeenLastCalledWith('set_badge_count', { count: 0 });
-    window.backspace!.setBadgeCount(Number.NaN);
+    window.peervox!.setBadgeCount(Number.NaN);
     expect(invoke).toHaveBeenLastCalledWith('set_badge_count', { count: 0 });
   });
 
   it('setBadgeCount ignore un échec Rust', async () => {
     await import('./tauriBridge');
     invoke.mockRejectedValue('nope');
-    expect(() => window.backspace!.setBadgeCount(1)).not.toThrow();
+    expect(() => window.peervox!.setBadgeCount(1)).not.toThrow();
   });
 
   it('getAutoLaunchSettings lit autostart_is_enabled (false si la commande échoue)', async () => {
     await import('./tauriBridge');
     invoke.mockResolvedValue(true);
-    await expect(window.backspace!.getAutoLaunchSettings()).resolves.toEqual({ openAtLogin: true, startMinimized: false });
+    await expect(window.peervox!.getAutoLaunchSettings()).resolves.toEqual({ openAtLogin: true, startMinimized: false });
     expect(invoke).toHaveBeenCalledWith('autostart_is_enabled');
     invoke.mockRejectedValue('x');
-    await expect(window.backspace!.getAutoLaunchSettings()).resolves.toEqual({ openAtLogin: false, startMinimized: false });
+    await expect(window.peervox!.getAutoLaunchSettings()).resolves.toEqual({ openAtLogin: false, startMinimized: false });
   });
 
   it('setAutoLaunchSettings appelle autostart_set_enabled puis relit l\'état réel', async () => {
     await import('./tauriBridge');
     invoke.mockImplementation(async (cmd: string) => (cmd === 'autostart_is_enabled' ? true : undefined));
-    const r = await window.backspace!.setAutoLaunchSettings({ openAtLogin: true });
+    const r = await window.peervox!.setAutoLaunchSettings({ openAtLogin: true });
     expect(invoke).toHaveBeenCalledWith('autostart_set_enabled', { enabled: true });
     expect(r).toEqual({ openAtLogin: true, startMinimized: false });
     invoke.mockClear();
-    await window.backspace!.setAutoLaunchSettings({ startMinimized: true });
+    await window.peervox!.setAutoLaunchSettings({ startMinimized: true });
     expect(invoke).not.toHaveBeenCalledWith('autostart_set_enabled', expect.anything());
   });
 
   it('setAutoLaunchSettings propage l\'échec Rust (le panneau le journalise)', async () => {
     await import('./tauriBridge');
     invoke.mockRejectedValue('Impossible de modifier le démarrage automatique');
-    await expect(window.backspace!.setAutoLaunchSettings({ openAtLogin: true })).rejects.toBeDefined();
+    await expect(window.peervox!.setAutoLaunchSettings({ openAtLogin: true })).rejects.toBeDefined();
   });
 });
 
 describe('changement d\'instance (recoveryAction)', () => {
   beforeEach(() => {
     vi.resetModules();
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     sessionStorage.clear();
   });
@@ -314,10 +314,10 @@ describe('changement d\'instance (recoveryAction)', () => {
     const reload = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, writable: true });
     const { CHANGE_INSTANCE_FLAG } = await import('./tauriBridge');
-    window.backspace!.recoveryAction('reload');
+    window.peervox!.recoveryAction('reload');
     expect(reload).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(CHANGE_INSTANCE_FLAG)).toBeNull();
-    window.backspace!.recoveryAction('change-instance');
+    window.peervox!.recoveryAction('change-instance');
     expect(sessionStorage.getItem(CHANGE_INSTANCE_FLAG)).toBe('1');
     expect(reload).toHaveBeenCalledOnce();
   });

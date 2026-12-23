@@ -217,7 +217,7 @@ pub(crate) fn watch_maximize_state(app: AppHandle, window: WebviewWindow) {
             return;
         };
         if last_state.swap(maximized, Ordering::Relaxed) != maximized {
-            let _ = app.emit("backspace://window-maximized", maximized);
+            let _ = app.emit("peervox://window-maximized", maximized);
         }
     });
 }

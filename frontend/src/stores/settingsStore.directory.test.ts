@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { InstanceAdminSettings, InstanceStreamingLimits } from '@backspace/shared';
+import type { InstanceAdminSettings, InstanceStreamingLimits } from '@peervox/shared';
 import { api } from '../api/client';
 import { useSettingsStore } from './settingsStore';
 

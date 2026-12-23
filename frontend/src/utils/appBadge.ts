@@ -1,4 +1,4 @@
-import type { DmChannel } from '@backspace/shared';
+import type { DmChannel } from '@peervox/shared';
 
 /**
  * The number on the app icon (taskbar, dock, installed web app): what waits

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import type { DirectoryEntry } from '@backspace/shared';
+import type { DirectoryEntry } from '@peervox/shared';
 import type { SpaceJoinControls } from '../../hooks/useSpaceJoin';
 import { SpaceCard } from './SpaceCard';
 

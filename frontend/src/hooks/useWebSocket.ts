@@ -14,7 +14,7 @@ import { useVoiceStore } from '../stores/voiceStore';
 import { useVoiceChatUnreadStore } from '../stores/voiceChatUnreadStore';
 import { useSocialStore } from '../stores/socialStore';
 import { useSettingsStore } from '../stores/settingsStore';
-import type { ServerEvent, ClientEvent, ActiveCallInfo, Activity, FederatedIdentity, User } from '@backspace/shared';
+import type { ServerEvent, ClientEvent, ActiveCallInfo, Activity, FederatedIdentity, User } from '@peervox/shared';
 import { resolveAssetUrl, normalizeUserAssets, normalizeMessageAssets } from '../utils/assetUrls';
 import { broadcastVoiceStatus, broadcastDeafenViaLiveKit } from '../utils/voice';
 import { dmCallCredentialsFrom, dmCallIds, dmCallOrigin, dmCallRefFrom, dmCallRoomKey } from '../utils/dmCall';
@@ -474,8 +474,8 @@ function handleEvent(origin: string, event: ServerEvent, readyAlreadyDelivered =
       // Re-push local Electron activities after reconnect (sleep/wake, network blip, etc.)
       // The process scanner keeps running but onActivityDetected only fires on change,
       // so if the same app was active before and after sleep, nothing would re-push.
-      if (isHome && window.backspace?.getCurrentActivity) {
-        window.backspace.getCurrentActivity().then((activity: unknown) => {
+      if (isHome && window.peervox?.getCurrentActivity) {
+        window.peervox.getCurrentActivity().then((activity: unknown) => {
           if (activity) {
             useActivityStore.getState().pushActivities([activity as Activity]);
           }

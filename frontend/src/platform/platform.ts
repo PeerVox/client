@@ -1,16 +1,16 @@
 export function isElectron(): boolean {
-  return typeof window !== 'undefined' && typeof window.backspace !== 'undefined';
+  return typeof window !== 'undefined' && typeof window.peervox !== 'undefined';
 }
 
 export function isElectronMac(): boolean {
-  return isElectron() && window.backspace?.platform === 'darwin';
+  return isElectron() && window.peervox?.platform === 'darwin';
 }
 
-export function getElectronAPI(): BackspaceElectronAPI | null {
-  return window.backspace ?? null;
+export function getElectronAPI(): PeerVoxElectronAPI | null {
+  return window.peervox ?? null;
 }
 
-/** Vrai dans une WebView Tauri (le bridge `window.backspace` y est fourni par `tauriBridge`). */
+/** Vrai dans une WebView Tauri (le bridge `window.peervox` y est fourni par `tauriBridge`). */
 export function isTauriShell(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -24,11 +24,11 @@ export function isTauriShell(): boolean {
  */
 export function defaultShareAudio(): boolean {
   if (!isElectron()) return true;
-  return isTauriShell() && window.backspace?.platform === 'win32';
+  return isTauriShell() && window.peervox?.platform === 'win32';
 }
 
 /** Plateformes dont la fenêtre garde les décorations natives (feux tricolores macOS). */
-const NATIVE_DECORATION_PLATFORMS: ReadonlyArray<BackspaceElectronAPI['platform']> = ['darwin'];
+const NATIVE_DECORATION_PLATFORMS: ReadonlyArray<PeerVoxElectronAPI['platform']> = ['darwin'];
 
 /** Android / iOS (shell mobile Tauri) : jamais de contrôles de fenêtre desktop. */
 export function isMobileOs(): boolean {
@@ -56,7 +56,7 @@ export function titleBarMode(): TitleBarMode {
   if (!isElectron()) return 'none';
   if (!isTauriShell()) return 'electron';
   if (!CUSTOM_TITLE_BAR_ENABLED || isMobileOs()) return 'none';
-  const platform = window.backspace?.platform;
+  const platform = window.peervox?.platform;
   if (platform && NATIVE_DECORATION_PLATFORMS.includes(platform)) return 'none';
   return 'custom';
 }
@@ -70,5 +70,5 @@ export function titleBarMode(): TitleBarMode {
  * `clearInstanceUrl` is the destructive variant (the picker opens empty).
  */
 export function openInstancePicker(): void {
-  window.backspace?.recoveryAction('change-instance');
+  window.peervox?.recoveryAction('change-instance');
 }

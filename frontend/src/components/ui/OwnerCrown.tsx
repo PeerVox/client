@@ -1,4 +1,4 @@
-import type { Space } from '@backspace/shared';
+import type { Space } from '@peervox/shared';
 import { useOwnerGroupName } from '../../utils/ownerGroupName';
 
 /**

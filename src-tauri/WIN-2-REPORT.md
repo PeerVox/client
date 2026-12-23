@@ -18,7 +18,7 @@
 | `is_fullscreen` | `invoke('is_fullscreen') -> Promise<boolean>` — lit l’état courant. |
 | `window_set_size` | `invoke('window_set_size', { width, height })`; dimensions logiques, largeur 720–16384 et hauteur 480–16384, clampées à l’écran. |
 | `window_set_position` | `invoke('window_set_position', { x, y })`; coordonnées physiques du bureau, clampées à la zone de travail choisie. |
-| `backspace://window-maximized` | événement Tauri avec payload `boolean`, émis lors des transitions détectées via resize/move, y compris les changements de taille de type snap. |
+| `peervox://window-maximized` | événement Tauri avec payload `boolean`, émis lors des transitions détectées via resize/move, y compris les changements de taille de type snap. |
 
 La capability `default` ne cible que `main`. Une capability `window-drag` distincte autorise `core:window:allow-start-dragging` uniquement sur `main` pour Windows/Linux. `core:window:allow-internal-toggle-maximize` n’est pas accordée. `data-tauri-drag-region` est le contrat de glissement; l’UI doit lire `window_is_maximized` au montage et écouter l’événement pour maintenir son état. La barre custom reste masquée sur macOS; Windows/Linux l’utilisent.
 

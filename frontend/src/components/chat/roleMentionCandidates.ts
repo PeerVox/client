@@ -1,5 +1,5 @@
-import type { Role } from '@backspace/shared';
-import { OWNER_MENTION_ID } from '@backspace/shared/src/mentions';
+import type { Role } from '@peervox/shared';
+import { OWNER_MENTION_ID } from '@peervox/shared/src/mentions';
 import type { ChannelUser } from '../../utils/channelUser';
 
 /** A group the composer's picker offers to mention: a role, or the owner group (`OWNER_MENTION_ID`). */

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 
 import { Avatar } from './Avatar';
 import { getAvatarGradient, getSpaceGradient } from '../../utils/gradients';

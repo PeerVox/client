@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { DmChannel } from '@backspace/shared';
+import type { DmChannel } from '@peervox/shared';
 import { appBadgeCount } from './appBadge';
 
 describe('appBadgeCount', () => {

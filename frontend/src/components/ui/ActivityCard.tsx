@@ -1,5 +1,5 @@
-import type { Activity } from '@backspace/shared';
-import { getPrimaryActivity } from '@backspace/shared/src/activities.js';
+import type { Activity } from '@peervox/shared';
+import { getPrimaryActivity } from '@peervox/shared/src/activities.js';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { replaceEmojiShortcodes, useEmojiShortcodeNames } from '../../utils/emojiShortcodes';

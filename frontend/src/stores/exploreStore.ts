@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ExploreSpace, JoinRequest, SpaceWithChannelsAndMembers } from '@backspace/shared';
+import type { ExploreSpace, JoinRequest, SpaceWithChannelsAndMembers } from '@peervox/shared';
 import { api } from '../api/client';
 import i18n from '../i18n';
 import { resolveAssetUrl } from '../utils/assetUrls';

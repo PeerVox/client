@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import type { ChannelViewersResponse, MemberWithUser, User } from '@backspace/shared';
+import type { ChannelViewersResponse, MemberWithUser, User } from '@peervox/shared';
 
 // The store graph reaches the audio engine, which needs Web Audio at import.
 vi.mock('../audio/AudioManager', () => ({

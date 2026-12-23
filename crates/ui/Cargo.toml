@@ -1,5 +1,5 @@
 [package]
-name = "backspace-ui"
+name = "peervox-ui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 name = "bs_ui"
 
 [dependencies]
-bs-core = { path = "../core", package = "backspace-core" }
-bs-protocol = { path = "../protocol", package = "backspace-protocol" }
+bs-core = { path = "../core", package = "peervox-core" }
+bs-protocol = { path = "../protocol", package = "peervox-protocol" }
 iced = { version = "0.14.0", features = ["tokio"] }
 
 [dev-dependencies]

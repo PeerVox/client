@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TelemetryPayload } from '@backspace/shared';
+import type { TelemetryPayload } from '@peervox/shared';
 
 interface PayloadPreviewProps {
   /** The payload the server would send today, or null while it is still being fetched. */

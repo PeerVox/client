@@ -4,11 +4,11 @@ vi.mock('@sapphi-red/web-noise-suppressor', () => ({ RnnoiseWorkletNode: class {
 
 describe('défaut « partager l\'audio »', () => {
   beforeEach(() => {
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     delete (window as Record<string, unknown>).__TAURI_INTERNALS__;
   });
   afterEach(() => {
-    delete (window as { backspace?: unknown }).backspace;
+    delete (window as { peervox?: unknown }).peervox;
     delete (window as Record<string, unknown>).__TAURI_INTERNALS__;
   });
 
@@ -16,19 +16,19 @@ describe('défaut « partager l\'audio »', () => {
     const { defaultShareAudio } = await import('./platform');
     expect(defaultShareAudio()).toBe(true);
   });
-  it('Electron (window.backspace sans Tauri) : non', async () => {
-    (window as Record<string, unknown>).backspace = { platform: 'win32' };
+  it('Electron (window.peervox sans Tauri) : non', async () => {
+    (window as Record<string, unknown>).peervox = { platform: 'win32' };
     const { defaultShareAudio } = await import('./platform');
     expect(defaultShareAudio()).toBe(false);
   });
   it('Tauri / Windows : oui ; Tauri / Linux ou macOS : non', async () => {
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     const { defaultShareAudio } = await import('./platform');
-    (window as Record<string, unknown>).backspace = { platform: 'win32' };
+    (window as Record<string, unknown>).peervox = { platform: 'win32' };
     expect(defaultShareAudio()).toBe(true);
-    (window as Record<string, unknown>).backspace = { platform: 'linux' };
+    (window as Record<string, unknown>).peervox = { platform: 'linux' };
     expect(defaultShareAudio()).toBe(false);
-    (window as Record<string, unknown>).backspace = { platform: 'darwin' };
+    (window as Record<string, unknown>).peervox = { platform: 'darwin' };
     expect(defaultShareAudio()).toBe(false);
   });
 });

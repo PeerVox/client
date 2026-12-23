@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChannelViewersResponse } from '@backspace/shared';
+import type { ChannelViewersResponse } from '@peervox/shared';
 
 // Each fetch hands its promise's controls to the test, so it decides when and
 // how every answer lands. A fetch starts a microtask after `ensure`, hence the

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { InstanceStreamingLimits } from '@backspace/shared';
+import type { InstanceStreamingLimits } from '@peervox/shared';
 
 // Stub AudioManager to avoid AudioWorkletNode reference error in jsdom.
 // Reached transitively via spaceStore -> chatStore -> useWebSocket -> voiceStore.
@@ -18,7 +18,7 @@ import { DiscoveryPanel } from './SpaceSettings';
 import { useSpaceStore, type TaggedSpace } from '../../stores/spaceStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useInstanceStore, type ConnectedInstance } from '../../stores/instanceStore';
-import { api, HttpError, type BackspaceApiClient } from '../../api/client';
+import { api, HttpError, type PeerVoxApiClient } from '../../api/client';
 import { describeError } from '../../i18n/errors';
 
 const SWITCH = 'List in the global Backspace directory';
@@ -116,7 +116,7 @@ function remoteInstance(origin: string, getStreaming: () => Promise<InstanceStre
     user: { id: 'remote-user', username: 'jannis@home.test', displayName: 'Jannis' } as ConnectedInstance['user'],
     username: 'jannis@home.test',
     status: 'connected',
-    api: { settings: { getStreaming } } as unknown as BackspaceApiClient,
+    api: { settings: { getStreaming } } as unknown as PeerVoxApiClient,
   };
 }
 
@@ -129,7 +129,7 @@ function connectRemote(origin: string, answer: Promise<InstanceStreamingLimits>)
     user: { id: 'remote-user', username: 'jannis@home.test', displayName: 'Jannis' } as ConnectedInstance['user'],
     username: 'jannis@home.test',
     status: 'connected',
-    api: { settings: { getStreaming } } as unknown as BackspaceApiClient,
+    api: { settings: { getStreaming } } as unknown as PeerVoxApiClient,
   };
   useInstanceStore.setState({ instances: [instance] });
   return getStreaming;

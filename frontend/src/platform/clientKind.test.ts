@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { detectClientKind } from './clientKind';
 
-afterEach(() => { vi.unstubAllGlobals(); delete (window as { backspace?: unknown }).backspace; });
+afterEach(() => { vi.unstubAllGlobals(); delete (window as { peervox?: unknown }).peervox; });
 
 describe('detectClientKind', () => {
   it('reports desktop under the Electron bridge', () => {
-    (window as { backspace?: unknown }).backspace = { platform: 'darwin' };
+    (window as { peervox?: unknown }).peervox = { platform: 'darwin' };
     expect(detectClientKind()).toBe('desktop');
   });
   it('reports mobile on a small viewport and web otherwise', () => {

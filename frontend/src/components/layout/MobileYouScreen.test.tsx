@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 import type { HubUpdateState } from '../../stores/projectHubStore';
 
 // Stub AudioManager to avoid AudioWorkletNode reference error in jsdom.
@@ -73,7 +73,7 @@ describe('MobileYouScreen: PeerVox row', () => {
     fireEvent.click(row('PeerVox'));
 
     expect(pushMobileScreen).toHaveBeenCalledTimes(1);
-    expect(pushMobileScreen).toHaveBeenCalledWith('backspace');
+    expect(pushMobileScreen).toHaveBeenCalledWith('peervox');
   });
 
   it('shows the updated dot on the PeerVox row when the instance updated since the last visit', () => {

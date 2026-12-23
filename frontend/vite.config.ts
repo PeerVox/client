@@ -7,7 +7,7 @@ import { devCspPreamble } from './src/build/devCsp';
 import { preloadStartupChunks } from './src/build/startupChunks';
 import { PRECACHE_GLOB_PATTERNS, PRECACHE_MAX_FILE_BYTES } from './src/build/precache';
 
-const instanceUrl = process.env.BACKSPACE_INSTANCE_URL ?? 'http://localhost:3005';
+const instanceUrl = process.env.PEERVOX_INSTANCE_URL ?? 'http://localhost:3005';
 
 export default defineConfig({
   plugins: [
@@ -65,7 +65,7 @@ export default defineConfig({
   },
   // Tauri : port fixe (devUrl de tauri.conf.json). Le frontend étant relatif
   // à l'instance (/api, /ws, /uploads), le serveur de dev proxy vers l'instance
-  // cible, réglable via BACKSPACE_INSTANCE_URL (défaut : serveur local upstream).
+  // cible, réglable via PEERVOX_INSTANCE_URL (défaut : serveur local upstream).
   server: {
     host: '127.0.0.1',
     port: 1420,

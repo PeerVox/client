@@ -20,7 +20,7 @@ vi.mock('../utils/voiceActions', () => ({
   handleMuteAction: mock.mute, handleDeafenAction: vi.fn(), handleCameraAction: vi.fn(),
   handleScreenShareAction: vi.fn(), handleDisconnectAction: vi.fn(),
 }));
-vi.mock('../platform/platform', () => ({ isElectron: () => !!window.backspace }));
+vi.mock('../platform/platform', () => ({ isElectron: () => !!window.peervox }));
 
 function hash(code: string) {
   let value = 5381;
@@ -36,14 +36,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   sync.mockResolvedValue(true);
   useKeybindStore.setState({ keybinds: [binding] });
-  window.backspace = {
+  window.peervox = {
     syncKeybinds: sync,
     onKeybindAction: (listener) => { actionListener = listener; return vi.fn(); },
     getKeybindPortalStatus: async () => null,
     onKeybindPortalStatus: (listener) => { statusListener = listener; return vi.fn(); },
-  } as unknown as BackspaceElectronAPI;
+  } as unknown as PeerVoxElectronAPI;
 });
-afterEach(() => { cleanup(); delete window.backspace; });
+afterEach(() => { cleanup(); delete window.peervox; });
 
 describe('global shortcut renderer bridge', () => {
   it('supports an older preload returning void and releases local PTT on blur', async () => {
@@ -132,7 +132,7 @@ describe('global shortcut renderer bridge', () => {
     mock.voice.pttActive = false;
   });
   it('preserves local bindings in a browser and releases held PTT on blur', () => {
-    delete window.backspace;
+    delete window.peervox;
     renderHook(() => useKeybinds());
     mock.voice.setMuted.mockClear();
     act(() => {

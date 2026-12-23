@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ExploreSpace } from '@backspace/shared';
+import type { ExploreSpace } from '@peervox/shared';
 
 // `fetchSpaces` fans out over the home client plus every connected instance's
 // client, so the test owns both: `homeApi` is what `../api/client` exports and
@@ -25,7 +25,7 @@ const { homeApi, instanceState } = vi.hoisted(() => ({
 
 vi.mock('../api/client', () => ({
   api: homeApi,
-  BackspaceApiClient: vi.fn(),
+  PeerVoxApiClient: vi.fn(),
 }));
 
 vi.mock('./instanceStore', () => ({

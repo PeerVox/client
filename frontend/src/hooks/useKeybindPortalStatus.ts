@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 export function useKeybindPortalStatus(): KeybindPortalStatus | null {
   const [status, setStatus] = useState<KeybindPortalStatus | null>(null);
   useEffect(() => {
-    const api = window.backspace;
+    const api = window.peervox;
     if (!api?.getKeybindPortalStatus || !api.onKeybindPortalStatus) return;
     let current = true;
     let receivedEvent = false;

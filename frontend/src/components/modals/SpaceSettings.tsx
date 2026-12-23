@@ -14,7 +14,7 @@ import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { OverviewPanel, MembersPanel, RolesPanel, BansPanel, SettingsPanelSuspense } from './lazySettingsPanels';
 import { useVisibilityOptions } from './spaceSettingsPanels/spaceOptions';
 import { ListInDirectoryConfirm } from './DirectoryConfirmations';
-import type { SpaceVisibility, JoinRequest, InstanceStreamingLimits } from '@backspace/shared';
+import type { SpaceVisibility, JoinRequest, InstanceStreamingLimits } from '@peervox/shared';
 
 const DESCRIPTION_MAX_LENGTH = 200;
 

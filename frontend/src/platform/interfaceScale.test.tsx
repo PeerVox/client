@@ -27,7 +27,7 @@ afterEach(() => {
   document.documentElement.style.removeProperty('zoom');
   document.documentElement.style.removeProperty('--interface-scale');
   document.documentElement.style.removeProperty('--titlebar-inset');
-  delete window.backspace;
+  delete window.peervox;
   delete document.documentElement.dataset.viewport;
   vi.restoreAllMocks();
   useUIStore.setState({ isMobile: false, activeModal: null, mobileStack: [] });
@@ -66,7 +66,7 @@ describe('interface scale', () => {
     expect(position.left).toBe(108);
   });
   it.each(INTERFACE_SCALES)('shares the unscaled native titlebar inset at %i%%', scale => {
-    window.backspace = {} as BackspaceElectronAPI;
+    window.peervox = {} as PeerVoxElectronAPI;
     useInterfaceScaleStore.getState().setScale(scale);
     startInterfaceScale();
     expect(document.documentElement.style.getPropertyValue('--titlebar-inset')).toBe('calc(33px / var(--interface-scale))');

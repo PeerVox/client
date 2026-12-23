@@ -1,4 +1,4 @@
-import type { ChosenUserStatus } from '@backspace/shared';
+import type { ChosenUserStatus } from '@peervox/shared';
 import { getMyUserIdForOrigin, isMe, selectMyChosenStatus, useAuthStore } from '../stores/authStore';
 import type { RealtimeMessageEvent } from '../stores/chatStore';
 import { getChannelOrigin, isDmChannel, selectMyRoleIdsInChannel, selectOwnsChannelSpace, useSpaceStore } from '../stores/spaceStore';
@@ -6,7 +6,7 @@ import { AudioManager } from '../audio/AudioManager';
 import { sendNotification, type NotificationOptions } from '../platform/notifications';
 import { isPushActiveFor } from '../platform/webPush';
 import { osNotificationsEnabled } from '../stores/desktopNotificationStore';
-import { isAlertAllowed, isMessageAlert, type AlertKind } from '@backspace/shared/src/messageAlerts';
+import { isAlertAllowed, isMessageAlert, type AlertKind } from '@peervox/shared/src/messageAlerts';
 import { getSfxVolume } from './sfx';
 import { getChannelNotificationPolicy } from '../hooks/useNotificationSettings';
 import { isChannelInView } from './windowAttention';

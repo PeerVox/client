@@ -1,4 +1,4 @@
-import type { VoiceUserStatus } from '@backspace/shared';
+import type { VoiceUserStatus } from '@peervox/shared';
 import { useVoiceStore } from '../stores/voiceStore';
 
 /**

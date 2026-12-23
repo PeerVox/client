@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DmChannel, MemberWithUser, Role, User } from '@backspace/shared';
+import type { DmChannel, MemberWithUser, Role, User } from '@peervox/shared';
 import { useSpaceStore } from '../stores/spaceStore';
 import { notificationMessageText } from './notificationText';
 

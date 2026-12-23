@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useExploreStore, type TaggedExploreSpace } from '../stores/exploreStore';
-import type { SpaceWithChannelsAndMembers } from '@backspace/shared';
+import type { SpaceWithChannelsAndMembers } from '@peervox/shared';
 import { describeError } from '../i18n/errors';
 
 export interface SpaceJoinControls {

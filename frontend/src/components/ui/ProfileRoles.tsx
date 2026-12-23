@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Role, Space } from '@backspace/shared';
+import type { Role, Space } from '@peervox/shared';
 import { ownerColor } from '../../utils/memberGroups';
 import { useOwnerGroupName } from '../../utils/ownerGroupName';
 import { OwnerCrown } from './OwnerCrown';

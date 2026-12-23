@@ -1,4 +1,4 @@
-import type { MessageWithUser } from '@backspace/shared';
+import type { MessageWithUser } from '@peervox/shared';
 import { getApiForOrigin, getChannelOrigin, isDmChannel } from '../stores/spaceStore';
 import { useChatStore } from '../stores/chatStore';
 import { useUIStore } from '../stores/uiStore';

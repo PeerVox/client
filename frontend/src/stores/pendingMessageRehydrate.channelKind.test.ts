@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { Channel, DmChannel } from '@backspace/shared';
+import type { Channel, DmChannel } from '@peervox/shared';
 
 vi.mock('../audio/AudioManager', () => ({
   AudioManager: {

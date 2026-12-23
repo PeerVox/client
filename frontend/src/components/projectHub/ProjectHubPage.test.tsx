@@ -19,7 +19,7 @@ vi.mock('../../platform/platform', async () => {
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import type { InstanceInfoResponse, User } from '@backspace/shared';
+import type { InstanceInfoResponse, User } from '@peervox/shared';
 import { api } from '../../api/client';
 import { useAuthStore } from '../../stores/authStore';
 import { useExploreStore } from '../../stores/exploreStore';
@@ -107,7 +107,7 @@ function DotProbe() {
 
 function renderPage(props: { links?: ProjectLinks; showTopBar?: boolean } = {}) {
   return render(
-    <MemoryRouter initialEntries={['/backspace']}>
+    <MemoryRouter initialEntries={['/peervox']}>
       <ProjectHubPage {...props} />
       <DotProbe />
     </MemoryRouter>,

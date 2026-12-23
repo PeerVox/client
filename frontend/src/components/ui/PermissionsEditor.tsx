@@ -16,7 +16,7 @@ import {
   viewerCanManageRoleAt,
   viewerCanActOn,
 } from '../../utils/roleHierarchy';
-import type { Role, MemberWithUser } from '@backspace/shared';
+import type { Role, MemberWithUser } from '@peervox/shared';
 
 export type Override = StoredOverride;
 

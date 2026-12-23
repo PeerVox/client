@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MessageWithUser, User } from '@backspace/shared';
+import type { MessageWithUser, User } from '@peervox/shared';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Avatar } from '../ui/Avatar';
 import { formatters } from '../../i18n/formatters';

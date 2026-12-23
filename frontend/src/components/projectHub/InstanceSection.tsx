@@ -1,6 +1,6 @@
 import React, { useId, type JSX } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { InstanceInfoResponse } from '@backspace/shared';
+import type { InstanceInfoResponse } from '@peervox/shared';
 import { SourceCodeLink } from '../ui/SourceCodeLink';
 import { homeHost } from '../../platform/homeInstance';
 

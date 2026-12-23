@@ -48,7 +48,7 @@ function applyDocumentLanguage(language: SupportedLanguage): void {
 
 function notifyDesktop(language: SupportedLanguage): void {
   if (typeof window === 'undefined') return;
-  window.backspace?.setLanguage?.(language);
+  window.peervox?.setLanguage?.(language);
 }
 
 export interface InitI18nOptions {

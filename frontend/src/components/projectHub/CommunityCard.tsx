@@ -5,7 +5,7 @@ import {
   AVATAR_COLORS,
   type DirectoryDocumentSpace,
   type DirectoryEntry,
-} from '@backspace/shared';
+} from '@peervox/shared';
 import { useExploreStore, type TaggedExploreSpace, type TaggedJoinRequest } from '../../stores/exploreStore';
 import { useSpaceStore, type TaggedSpace } from '../../stores/spaceStore';
 import { useUIStore } from '../../stores/uiStore';

@@ -25,7 +25,7 @@
 //                       next to a bio line with shortcodes
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { Embed, InstanceInfoResponse, MemberWithUser, SpaceInviteSystemPayload, User } from '@backspace/shared';
+import type { Embed, InstanceInfoResponse, MemberWithUser, SpaceInviteSystemPayload, User } from '@peervox/shared';
 import { CreateSpaceModal } from '../components/modals/CreateSpace';
 import { UserSettingsModal } from '../components/modals/UserSettings';
 import { useAuthStore } from '../stores/authStore';
@@ -280,10 +280,10 @@ async function main(): Promise<void> {
       state: 'ready',
       shortcuts: { toggleMute: 'Ctrl+Shift+M', pushToTalk: 'Mouse 4' },
     };
-    window.backspace = {
+    window.peervox = {
       getKeybindPortalStatus: () => Promise.resolve(status),
       onKeybindPortalStatus: () => () => {},
-    } as unknown as BackspaceElectronAPI;
+    } as unknown as PeerVoxElectronAPI;
   }
   if (scene === 'register-invite') {
     const info: InstanceInfoResponse = {

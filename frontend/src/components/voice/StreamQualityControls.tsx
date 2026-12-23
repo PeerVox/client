@@ -8,7 +8,7 @@ import { useStreamHostLimits } from '../../utils/streamHostLimits';
 import { hostOf } from '../../utils/identity';
 import { Toggle } from '../ui/Toggle';
 import { isElectron } from '../../platform/platform';
-import { RESOLUTION_LABELS } from '@backspace/shared/src/constants';
+import { RESOLUTION_LABELS } from '@peervox/shared/src/constants';
 import i18n from '../../i18n';
 import { formatters } from '../../i18n/formatters';
 import { SYSTEM_AUDIO_NOTE_I18N_KEYS, systemAudioNote, useOwnAudioInSystemAudio } from '../../utils/systemAudioNote';
@@ -124,7 +124,7 @@ export function StreamQualityControls() {
   const config = useVoiceStore((s) => s.screenShareConfig);
   const setConfig = useVoiceStore((s) => s.setScreenShareConfig);
   const { origin: hostOrigin, limits } = useStreamHostLimits();
-  const electronPlatform = isElectron() ? window.backspace?.platform : null;
+  const electronPlatform = isElectron() ? window.peervox?.platform : null;
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
   const liveAudio = useVoiceStore((s) => s.screenShareAudio);
   const audioSwitch = systemAudioSwitch(isScreenSharing, liveAudio, config.shareAudio);

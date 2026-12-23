@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { stickerUrl } from '@backspace/shared/src/stickers';
+import { stickerUrl } from '@peervox/shared/src/stickers';
 import { useOpenImagePreview } from './messageImagePreview';
 
 export function StickerMessage({ token }: { token: string }) {

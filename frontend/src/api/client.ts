@@ -1,5 +1,5 @@
-import type { PersonalSticker } from '@backspace/shared/src/stickers';
-import { isErrorCode, type ErrorCode, type ErrorDetails } from '@backspace/shared/src/errors';
+import type { PersonalSticker } from '@peervox/shared/src/stickers';
+import { isErrorCode, type ErrorCode, type ErrorDetails } from '@peervox/shared/src/errors';
 import type {
   DmSidebarPinsState,
   PushConfigResponse,
@@ -88,8 +88,8 @@ import type {
   ReattachResponse,
   TelemetryPayload,
   TelemetryStatus,
-} from '@backspace/shared';
-import { MESSAGE_PAGING_AFTER, MESSAGE_PAGING_HEADER } from '@backspace/shared';
+} from '@peervox/shared';
+import { MESSAGE_PAGING_AFTER, MESSAGE_PAGING_HEADER } from '@peervox/shared';
 import { clearSessionToken, getSessionToken } from '../platform/sessionToken';
 
 export type { FederationPeer, FederationOrphanedAccount, FederationResetEvent, FederationResetEventsResponse, ApprovalRequest, PeeringSubscription, PeeringNotification };
@@ -228,7 +228,7 @@ export class RateLimitError extends HttpError {
   }
 }
 
-export class BackspaceApiClient {
+export class PeerVoxApiClient {
   readonly auth: {
     register: (data: RegisterRequest) => Promise<AuthResponse>;
     login: (data: LoginRequest) => Promise<AuthResponse>;
@@ -1051,7 +1051,7 @@ export class BackspaceApiClient {
       deleteUser: (userId) =>
         request<{ success: boolean }>('DELETE', `/admin/users/${userId}`),
       // `refresh` bypasses the server's six-hour cache for an explicit
-      // "Check again" click. It cannot bypass BACKSPACE_UPDATE_CHECK.
+      // "Check again" click. It cannot bypass PEERVOX_UPDATE_CHECK.
       updateStatus: (refresh = false) =>
         request<InstanceUpdateStatus>(
           'GET',
@@ -1076,14 +1076,14 @@ function handleUnauthorized(): void {
   }
 }
 
-export const api = new BackspaceApiClient(
+export const api = new PeerVoxApiClient(
   '/api',
   () => getSessionToken(),
   handleUnauthorized,
 );
 
-export function createApiClient(origin: string, getToken: () => string | null, onUnauthorized?: () => void): BackspaceApiClient {
+export function createApiClient(origin: string, getToken: () => string | null, onUnauthorized?: () => void): PeerVoxApiClient {
   const baseUrl = origin ? `${origin}/api` : '/api';
-  return new BackspaceApiClient(baseUrl, getToken, onUnauthorized);
+  return new PeerVoxApiClient(baseUrl, getToken, onUnauthorized);
 }
 

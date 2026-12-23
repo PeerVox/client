@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { User } from '@backspace/shared';
+import type { User } from '@peervox/shared';
 import { getApiForOrigin } from '../utils/crossStoreResolvers';
 import { normalizeUserAssets } from '../utils/assetUrls';
 import { useSpaceStore } from './spaceStore';

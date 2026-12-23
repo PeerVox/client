@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Role } from '@backspace/shared';
+import type { Role } from '@peervox/shared';
 import { filterRoleMentionCandidates, isRoleCandidate, ROLE_MENTION_CANDIDATE_LIMIT } from './roleMentionCandidates';
 
 const SPACE = 'space';

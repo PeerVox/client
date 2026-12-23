@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MessageWithUser } from '@backspace/shared';
+import type { MessageWithUser } from '@peervox/shared';
 
 const channelsApi = { pins: vi.fn(), pin: vi.fn(), unpin: vi.fn(), ackPins: vi.fn() };
 const dmApi = { pins: vi.fn(), pin: vi.fn(), unpin: vi.fn(), ackPins: vi.fn() };

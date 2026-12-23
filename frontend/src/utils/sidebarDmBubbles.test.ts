@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { DmChannel } from '@backspace/shared';
+import type { DmChannel } from '@peervox/shared';
 import { sidebarDmBubbleList } from './sidebarDmBubbles';
 
 const dm = (id: string, federatedId: string | null = null) => ({ id, federatedId }) as DmChannel;

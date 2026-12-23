@@ -20,7 +20,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { TransferOwnershipModal } from '../modals/TransferOwnershipModal';
 import { NotificationSettingsModal, type NotificationSettingsModalTarget } from '../notifications/NotificationSettingsModal';
-import type { SpaceLayoutItem, SpaceFolder } from '@backspace/shared';
+import type { SpaceLayoutItem, SpaceFolder } from '@peervox/shared';
 
 import { getSpaceGradient } from '../../utils/gradients';
 import { isElectron } from '../../platform/platform';
@@ -1101,7 +1101,7 @@ export function SpaceSidebar() {
         name={t('spaces:sidebar.directMessages')}
         // The Backspace page is reached from the DM sidebar, so `@me` stays
         // lit there; `showDms` alone is only set on the `@me` route.
-        active={showDms || activeHomeNavItem(location.pathname, currentChannelId) === 'backspace'}
+        active={showDms || activeHomeNavItem(location.pathname, currentChannelId) === 'peervox'}
         onClick={handleDmClick}
         type="dm"
       />

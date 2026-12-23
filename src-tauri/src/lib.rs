@@ -235,7 +235,7 @@ pub fn run() {
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, _shortcut, event| {
                 let _ = app.emit(
-                    "backspace://keybind-action",
+                    "peervox://keybind-action",
                     serde_json::json!({
                         "actionId": "pushToTalk",
                         "pressed": event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed
@@ -250,12 +250,12 @@ pub fn run() {
         None,
     ));
     // Mise à jour automatique (manifeste signé) + relance après installation.
-    // La clé publique vient de BACKSPACE_UPDATE_PUBKEY (build.rs) ; les endpoints
+    // La clé publique vient de PEERVOX_UPDATE_PUBKEY (build.rs) ; les endpoints
     // par canal sont fournis par `updater::update_check`.
     #[cfg(desktop)]
     let builder = {
         let mut updater = tauri_plugin_updater::Builder::new();
-        if let Some(key) = option_env!("BACKSPACE_UPDATE_PUBKEY").filter(|key| !key.is_empty()) {
+        if let Some(key) = option_env!("PEERVOX_UPDATE_PUBKEY").filter(|key| !key.is_empty()) {
             updater = updater.pubkey(key);
         }
         builder
@@ -297,7 +297,7 @@ pub fn run() {
                     }
                     if payload.contains_key("channelId") {
                         let _ = click_app.emit(
-                            "backspace://notification-click",
+                            "peervox://notification-click",
                             serde_json::Value::Object(payload),
                         );
                     }

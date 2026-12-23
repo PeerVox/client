@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { InstanceAdminSettings, InstanceStreamingLimits } from '@backspace/shared';
+import type { InstanceAdminSettings, InstanceStreamingLimits } from '@peervox/shared';
 import { HttpError } from '../../api/client';
 import { InstanceDiscoveryHint } from './InstanceDiscoveryHint';
 import { useExploreStore } from '../../stores/exploreStore';

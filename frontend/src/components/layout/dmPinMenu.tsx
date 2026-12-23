@@ -1,4 +1,4 @@
-import { DM_SIDEBAR_PIN_LIMIT, type DmChannel } from '@backspace/shared';
+import { DM_SIDEBAR_PIN_LIMIT, type DmChannel } from '@peervox/shared';
 import type { ContextMenuItem } from '../../stores/contextMenuStore';
 import { isDmPinned, useDmSidebarPinStore } from '../../stores/dmSidebarPinStore';
 import { useUIStore } from '../../stores/uiStore';

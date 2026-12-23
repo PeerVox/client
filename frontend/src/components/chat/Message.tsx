@@ -5,7 +5,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from
 import { Trans, useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { formatters, useFormatters } from '../../i18n/formatters';
-import type { MessageWithUser, Embed, Reaction, User } from '@backspace/shared';
+import type { MessageWithUser, Embed, Reaction, User } from '@peervox/shared';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { InlineMessageText } from './InlineMessageText';
 import { Avatar } from '../ui/Avatar';
@@ -29,7 +29,7 @@ import { isDeletedPartnerDm } from '../../utils/dmFormatters';
 import { isFederationGlobeApplicable, isMine, spaceMemberName } from '../../utils/identity';
 import { useCanonicalUserView } from '../../utils/userViewLookup';
 import { useSelfIdInChannel } from '../../utils/channelUser';
-import { mentionsReader } from '@backspace/shared/src/messageAlerts';
+import { mentionsReader } from '@peervox/shared/src/messageAlerts';
 import {
   isPendingMessage,
   usePendingMessageStore,
