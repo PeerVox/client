@@ -1,0 +1,741 @@
+name: Release
+
+# Portage GitHub de .gitea/workflows/rc-matrix.yml. Un tag de version construit
+# et publie ; le lancement manuel construit sans rien publier.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Nom des fichiers : le tag (ex. Backspace-v1.0.0-rc.16-win-x64.exe).
+  BUILD_ID: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
+  # Adresse des manifestes de mise à jour compilée dans l'application ; vide = valeur de build.rs.
+  BACKSPACE_UPDATE_BASE_URL: ${{ vars.BACKSPACE_UPDATE_BASE_URL }}
+  CARGO_BUILD_JOBS: '4'
+  NODE_VERSION: '22'
+  PNPM_VERSION: 10.34.3
+  TAURI_CLI_VERSION: 2.13.1
+
+jobs:
+  linux-x64:
+    name: Linux x64 quality gates + DEB/RPM/AppImage
+    runs-on: ubuntu-latest
+    # Les runners `ubuntu-latest` mélangent Alpine et Debian : le conteneur
+    # garantit Debian 12 (glibc, apt, WebKitGTK) quel que soit le runner.
+    container:
+      image: node:22-bookworm
+    timeout-minutes: 150
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Cache Linux package downloads
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/.cache/ci-packages
+          key: linux-sysdeps-${{ runner.os }}-${{ runner.arch }}-release-debian12-v2
+
+      - name: Cache Cargo and pnpm dependencies
+        id: cache-deps
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/pnpm/store
+            ~/.npm
+          key: linux-x64-deps-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+
+      - name: Require Debian or Ubuntu GNU host and install Tauri build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v apt-get >/dev/null; then
+            echo 'Le packaging Tauri Linux requiert ici un runner Debian/Ubuntu x64; le runner sélectionné est Alpine ou sans apt.' >&2
+            exit 1
+          fi
+          mkdir -p "$HOME/.cache/ci-packages/apt/archives/partial"
+          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update
+          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$HOME/.cache/ci-packages/apt/archives" install --no-install-recommends -y \
+            build-essential cmake perl curl file pkg-config libssl-dev libdbus-1-dev \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm xdg-utils \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
+
+      - name: Install Rust and Node toolchains
+        id: toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
+          source "$HOME/.cargo/env"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          echo "toolchain=$(rustc --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+          echo 'CARGO_HOME toolchain ready'
+
+      - name: Set pnpm store path and cache key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/pnpm/store"
+          corepack enable
+          corepack prepare "pnpm@$PNPM_VERSION" --activate
+          pnpm config set store-dir "$HOME/.cache/pnpm/store"
+          echo "pnpm=$PNPM_VERSION; node=$(node --version); rust=$(rustc --version)"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+
+      - name: Lockfile and formatting gates
+        run: |
+          cargo metadata --locked --format-version 1 >/dev/null
+          cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 >/dev/null
+          cargo fmt --all -- --check
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+
+      - name: Frontend tests and build
+        working-directory: frontend
+        run: pnpm vitest run && pnpm build
+
+      - name: Rust test and Clippy gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --workspace --locked
+          cargo test --manifest-path src-tauri/Cargo.toml --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+
+      - name: Cargo audit gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v cargo-audit >/dev/null; then cargo install cargo-audit --locked; fi
+          cargo audit
+
+      - name: Build native Linux bundles and measure duration
+        id: linux-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          started="$(date +%s)"
+          cd src-tauri
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          elapsed=$(( $(date +%s) - started ))
+          echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
+          cd ..
+          mkdir -p dist
+          deb="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -type f -print -quit)"
+          rpm="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -type f -print -quit)"
+          appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
+          test -s "$deb" && test -s "$rpm" && test -s "$appimage"
+          cp "$deb" "dist/Backspace-${BUILD_ID}-linux-x64.deb"
+          cp "$rpm" "dist/Backspace-${BUILD_ID}-linux-x64.rpm"
+          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-x64.AppImage"
+          chmod +x dist/*.AppImage
+          [[ "$(dpkg-deb -f "dist/Backspace-${BUILD_ID}-linux-x64.deb" Architecture)" == amd64 ]]
+          [[ "$(rpm -qp --qf '%{ARCH}' "dist/Backspace-${BUILD_ID}-linux-x64.rpm")" == x86_64 ]]
+          file dist/Backspace-${BUILD_ID}-linux-x64.AppImage | tee dist/architecture-linux-x64.txt
+          grep -Eqi 'x86-64|x86_64' dist/architecture-linux-x64.txt
+          printf 'Construit sur GNU/Linux x64; non testé en exécution sur une machine Linux cible.\n' > dist/STATUS-linux-x64.txt
+          echo "Linux x64 bundle: ${elapsed}s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign generic Linux AppImage for updater
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PUBLIC_KEY:-}" ]; then
+            echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
+            exit 0
+          fi
+          artifact="dist/Backspace-${BUILD_ID}-linux-x64.AppImage"
+          signature_dir="$PWD/signatures"
+          mkdir -p "$signature_dir"
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
+          mv "$artifact.sig" "$signature_dir/linux-x86_64-appimage.sig"
+          basename "$artifact" > "$signature_dir/linux-x86_64-appimage.name"
+
+      - name: Transmit updater signature
+        uses: actions/upload-artifact@v4
+        with:
+          name: signature-linux-x86_64-appimage
+          path: signatures/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload Linux x64 distribution files
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-linux-x64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+
+  linux-arch:
+    name: Linux x64 native Arch (AppImage auto-contenue)
+    runs-on: ubuntu-latest
+    # Conteneur Arch : build natif contre WebKitGTK 4.1 + GStreamer d'Arch,
+    # là où le job Debian 12 produit un binaire incompatible avec GStreamer 1.28.
+    container:
+      image: archlinux:base
+    timeout-minutes: 150
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+      BACKSPACE_BUILD_VARIANT: arch
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+    steps:
+      # archlinux:base n'a pas node : les actions JS (checkout) exigent node.
+      # Installer nodejs/pnpm AVANT le checkout, sinon exit 127.
+      - name: Install Arch toolchain, build dependencies and git
+        shell: bash
+        run: |
+          set -euo pipefail
+          pacman -Sy --noconfirm
+          pacman -S --needed --noconfirm \
+            base-devel rust nodejs npm pnpm curl jq file patchelf git openssh \
+            webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
+            gst-plugins-bad gst-plugins-ugly gst-libav gst-plugin-rsaudiofx \
+            pipewire gst-plugin-pipewire squashfs-tools python-gobject xorg-server-xvfb \
+            openssl pkg-config
+          # gst-plugins-bad fournit libgstwebrtc.so (webrtcbin) — requis par WebKitGTK pour getUserMedia/WebRTC.
+          test -f /usr/lib/gstreamer-1.0/libgstwebrtc.so || { echo "ERREUR: libgstwebrtc.so (webrtcbin) absent après installation gst-plugins-bad"; exit 1; }
+          gst-inspect-1.0 webrtcbin >/dev/null 2>&1 && echo "webrtcbin OK (gst-inspect)" || echo "attention: gst-inspect webrtcbin non vérifiable (registry)"
+          rustc --version
+          node --version
+          git --version
+          pkg-config --modversion webkit2gtk-4.1
+          pkg-config --modversion gstreamer-1.0
+
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Install frontend dependencies and build web assets
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Build native Arch AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          started="$(date +%s)"
+          cd src-tauri
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          cd ..
+          mkdir -p dist
+          appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
+          test -s "$appimage"
+          cp "$appimage" "dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          chmod +x "dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          file "dist/Backspace-${BUILD_ID}-linux-arch.AppImage" | tee dist/architecture-linux-arch.txt
+          grep -Eqi 'x86-64|x86_64' dist/architecture-linux-arch.txt
+          printf 'Construit nativement sur Arch Linux (WebKitGTK 4.1 + GStreamer Arch) ; AppImage auto-contenue.\n' > dist/STATUS-linux-arch.txt
+          elapsed=$(( $(date +%s) - started ))
+          echo "Arch AppImage: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify bundled GStreamer (webrtcbin + scanner path) and fix AppRun hook
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage="dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          appimage_abs="$(pwd)/$appimage"
+          tmp="$(mktemp -d)"
+          # Extraire l'AppImage pour inspecter/corriger le hook GStreamer.
+          # --appimage-extract ne monte pas (pas besoin de FUSE) : marche en conteneur.
+          ( cd "$tmp" && "$appimage_abs" --appimage-extract >/dev/null )
+          root="$tmp/squashfs-root"
+          test -d "$root" || { echo "ERREUR: extraction AppImage échouée"; exit 1; }
+
+          # 1) webrtcbin embarqué ?
+          if [ ! -f "$root/usr/lib/gstreamer-1.0/libgstwebrtc.so" ]; then
+            echo "ERREUR: libgstwebrtc.so (webrtcbin) absent du bundle — getUserMedia/WebRTC échouera"
+            exit 1
+          fi
+          test -f /usr/lib/gstreamer-1.0/libgstrsaudiofx.so \
+            || { echo "ERREUR: gst-plugin-rsaudiofx installé mais libgstrsaudiofx.so absent"; exit 1; }
+          gst-inspect-1.0 audiornnoise >/dev/null \
+            || { echo "ERREUR: audiornnoise n'est pas disponible sur l'hôte Arch"; exit 1; }
+
+          # Le bundler n'embarque pas encore rsaudiofx. Copier le plugin Arch
+          # construit contre le même GStreamer, puis seulement ses dépendances
+          # dynamiques qui manquent réellement dans l'AppImage.
+          plugin_src=/usr/lib/gstreamer-1.0/libgstrsaudiofx.so
+          plugin_dst="$root/usr/lib/gstreamer-1.0/libgstrsaudiofx.so"
+          cp -L "$plugin_src" "$plugin_dst"
+          while read -r soname resolved; do
+            case "$soname" in
+              libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libresolv.so.*|ld-linux*.so.*) continue ;;
+            esac
+            if [ -n "$(find "$root/usr" \( -type f -o -type l \) -name "$soname" -print -quit)" ]; then
+              continue
+            fi
+            echo "Ajout dépendance AppImage absente: $soname ($resolved)"
+            cp -L "$resolved" "$root/usr/lib/$soname"
+          done < <(ldd "$plugin_src" | awk '$2 == "=>" && $3 ~ /^\// { print $1, $3 }')
+          missing_deps="$(LD_LIBRARY_PATH="$root/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$plugin_dst" | grep 'not found' || true)"
+          test -z "$missing_deps" || { echo -e "ERREUR: dépendances rsaudiofx absentes:\n$missing_deps"; exit 1; }
+          # 2) scanner/ptp-helper où le hook les attend ?
+          hook="$root/apprun-hooks/linuxdeploy-plugin-gstreamer.sh"
+          echo "hook avant patch:"
+          grep -E 'GST_PLUGIN_SCANNER_1_0|GST_PTP_HELPER_1_0' "$hook" || true
+          # Le fork Tauri devine le dossier helpers via le chemin multiarch Debian ;
+          # sur Arch il est vide → le hook pointe sur un scanner inexistant.
+          # On réécrit le hook vers l'emplacement réel (usr/lib/gstreamer-1.0).
+          real_scanner="$root/usr/lib/gstreamer-1.0/gst-plugin-scanner"
+          [ -f "$real_scanner" ] || { echo "ERREUR: gst-plugin-scanner absent du bundle"; exit 1; }
+          sed -i \
+            -e 's|usr/lib/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner|usr/lib/gstreamer-1.0/gst-plugin-scanner|' \
+            -e 's|usr/lib/gstreamer1.0/gstreamer-1.0/gst-ptp-helper|usr/lib/gstreamer-1.0/gst-ptp-helper|' \
+            "$hook"
+          grep -q 'usr/lib/gstreamer-1.0/gst-plugin-scanner' "$hook" \
+            || { echo "ERREUR: patch du hook échoué"; exit 1; }
+          echo "hook après patch:"
+          grep -E 'GST_PLUGIN_SCANNER_1_0|GST_PTP_HELPER_1_0' "$hook" || true
+
+          # 3) Repack avec appimagetool (hook corrigé), puis remplacer l'AppImage.
+          curl -fsSL -o "$tmp/appimagetool" https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$tmp/appimagetool"
+          # --appimage-extract-and-run : évite le montage FUSE (indispo en conteneur).
+          "$tmp/appimagetool" --appimage-extract-and-run "$root" "$tmp/Backspace-fixed.AppImage" \
+            || { echo "ERREUR: repack appimagetool échoué"; exit 1; }
+          test -s "$tmp/Backspace-fixed.AppImage"
+          mv "$tmp/Backspace-fixed.AppImage" "$appimage"
+          chmod +x "$appimage"
+
+          # Vérifier l'ARTÉFACT FINAL avec le scanner et les plugins extraits du
+          # bundle. Le GST_PLUGIN_PATH utilisateur est neutralisé ; le registre
+          # reste temporaire et ne peut pas masquer un plugin absent.
+          final_tmp="$tmp/final-check"
+          mkdir -p "$final_tmp"
+          ( cd "$final_tmp" && "$appimage_abs" --appimage-extract >/dev/null )
+          final_root="$final_tmp/squashfs-root"
+          final_plugin_dir="$final_root/usr/lib/gstreamer-1.0"
+          final_scanner="$final_plugin_dir/gst-plugin-scanner"
+          test -x "$final_scanner" || { echo "ERREUR: scanner GStreamer embarqué absent/inexécutable"; exit 1; }
+
+          # Identifier précisément la WebKitGTK que l'AppImage embarque. Le
+          # build-id doit être identique au .so du paquet Arch utilisé au build.
+          webkit_pkg_version="$(pacman -Q webkit2gtk-4.1 | awk '{print $2}')"
+          host_webkit="$(readlink -f /usr/lib/libwebkit2gtk-4.1.so.0)"
+          bundled_webkit="$(find "$final_root/usr/lib" -maxdepth 1 -name 'libwebkit2gtk-4.1.so.0*' -print -quit)"
+          test -n "$bundled_webkit" || { echo "ERREUR: libwebkit2gtk-4.1 absent de l'AppImage finale"; exit 1; }
+          host_webkit_build_id="$(readelf -n "$host_webkit" | awk '/Build ID:/ && !done {print $3; done=1}')"
+          bundled_webkit_build_id="$(readelf -n "$bundled_webkit" | awk '/Build ID:/ && !done {print $3; done=1}')"
+          test -n "$host_webkit_build_id" && test "$host_webkit_build_id" = "$bundled_webkit_build_id" \
+            || { echo "ERREUR: build-id WebKitGTK embarqué différent du paquet Arch du job"; exit 1; }
+          webkit_source_version="$(strings "$bundled_webkit" | grep -oE 'webkitgtk-2\.[0-9]+\.[0-9]+' | sed -n '1p' | cut -d- -f2)"
+          test -n "$webkit_source_version" \
+            || { echo "ERREUR: version source WebKitGTK introuvable dans l'artefact"; exit 1; }
+          echo "WebKitGTK Arch package=$webkit_pkg_version ; AppImage source=$webkit_source_version ; build-id=$bundled_webkit_build_id"
+          printf 'package=%s\nembedded_source=%s\nbuild_id=%s\n' \
+            "$webkit_pkg_version" "$webkit_source_version" "$bundled_webkit_build_id" \
+            > dist/webkit-turn-test.txt
+
+          # Reproduire le cas du test upstream WebKit 320931 dans un vrai
+          # WebKitWebView, avec l'URL TURN valide ?transport=udp. Le harness hôte
+          # utilise le même WebKitGTK binaire (build-id vérifié ci-dessus).
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 GDK_BACKEND=x11 \
+            xvfb-run -a -s '-screen 0 1280x800x24' python3 - <<'PY' > "$final_tmp/turn-result.json"
+          import gi
+          gi.require_version("Gtk", "3.0")
+          gi.require_version("WebKit2", "4.1")
+          from gi.repository import Gtk, GLib, WebKit2
+
+          loop = GLib.MainLoop()
+          state = {"started": False}
+          script = """(() => {
+            try {
+              const pc = new RTCPeerConnection({iceServers: [{
+                username: 'test', credential: 'test',
+                urls: ['turn:turn.example.invalid:3478?transport=udp']
+              }]});
+              pc.close();
+              return JSON.stringify({status: 'accepted'});
+            } catch (error) {
+              return JSON.stringify({status: 'rejected', name: error.name, message: error.message});
+            }
+          })()"""
+
+          def finished(view, result, _data):
+              try:
+                  print(view.evaluate_javascript_finish(result).to_string())
+              except Exception as error:
+                  print(__import__('json').dumps({"status": "harness-error", "message": str(error)}))
+              loop.quit()
+
+          def loaded(view, event):
+              if event == WebKit2.LoadEvent.FINISHED and not state["started"]:
+                  state["started"] = True
+                  view.evaluate_javascript(script, -1, None, None, None, finished, None)
+
+          window = Gtk.Window()
+          view = WebKit2.WebView()
+          window.add(view)
+          view.connect("load-changed", loaded)
+          window.show_all()
+          GLib.timeout_add_seconds(10, lambda: (loop.quit(), False)[1])
+          view.load_html("<!doctype html><title>TURN regression test</title>", "https://localhost/")
+          loop.run()
+          PY
+          turn_result="$(cat "$final_tmp/turn-result.json")"
+          turn_status="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("status", "invalid"))' <<< "$turn_result")"
+          case "$turn_status" in
+            accepted)
+              echo 'TURN query test: accepted (bug not reproduced; fixed behavior observed)' | tee -a dist/webkit-turn-test.txt
+              ;;
+            rejected)
+              turn_error="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("name", ""))' <<< "$turn_result")"
+              turn_message="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("message", ""))' <<< "$turn_result")"
+              if [[ "$turn_error" == SyntaxError && "$turn_message" == *'Invalid TURN URL query string'* ]]; then
+                echo "TURN query test: BUG 320931 reproduit par WebKitGTK $webkit_source_version ($turn_error: $turn_message)" | tee -a dist/webkit-turn-test.txt
+              else
+                echo "ERREUR: rejet TURN inattendu: $turn_result"; exit 1
+              fi
+              ;;
+            *)
+              echo "ERREUR: harness WebKitGTK TURN non concluant: $turn_result"; exit 1
+              ;;
+          esac
+
+          bundle_lib_path="$(find "$final_root/usr" -type d \( -name lib -o -name lib64 \) -print | paste -sd: -)"
+          gst_env=(env
+            "GST_PLUGIN_SYSTEM_PATH_1_0=$final_plugin_dir"
+            "GST_PLUGIN_PATH_1_0="
+            "GST_PLUGIN_SCANNER_1_0=$final_scanner"
+            "GST_REGISTRY=$final_tmp/gst-registry.bin"
+            "LD_LIBRARY_PATH=$bundle_lib_path")
+          gst_tool="$(command -v gst-inspect-1.0)"
+          host_gst_version="$(pkg-config --modversion gstreamer-1.0)"
+          bundled_gst_version="$("${gst_env[@]}" "$gst_tool" --version | sed -n 's/^GStreamer //p' | sed -n '1p')"
+          test -n "$bundled_gst_version" || { echo "ERREUR: version GStreamer embarquée illisible"; exit 1; }
+          host_gst_api="${host_gst_version%.*}"
+          bundled_gst_api="${bundled_gst_version%.*}"
+          echo "GStreamer hôte=$host_gst_version ; runtime AppImage=$bundled_gst_version"
+          test "$host_gst_api" = "$bundled_gst_api" \
+            || { echo "ERREUR: divergence mineure GStreamer ($host_gst_api != $bundled_gst_api)"; exit 1; }
+
+          # Liste de contrôle WebRTC/média issue de la demande RC27. Les logs
+          # GST_DEBUG de RC26 ne sont pas présents dans le dépôt et ne permettent
+          # pas de réduire/ajuster cette liste ici.
+          required_plugins=(pipewire webrtc dtls srtp rtpmanager opus vpx pulseaudio audioconvert audioresample app playback videoconvert videoscale rsaudiofx)
+          for plugin in "${required_plugins[@]}"; do
+            details="$("${gst_env[@]}" "$gst_tool" "$plugin")" \
+              || { echo "ERREUR: plugin GStreamer absent/inchargeable dans l'AppImage: $plugin"; exit 1; }
+            plugin_version="$(printf '%s\n' "$details" | sed -n 's/^[[:space:]]*Version[[:space:]]*//p' | sed -n '1p')"
+            # pipewiresrc (partage d'écran) suit la numérotation de PipeWire.
+            if [[ "$plugin" != pipewire && "$plugin_version" =~ ^1\.[0-9]+\.[0-9]+ ]]; then
+              plugin_api="$(printf '%s' "$plugin_version" | awk -F. '{print $1 "." $2}')"
+              test "$plugin_api" = "$bundled_gst_api" \
+                || { echo "ERREUR: $plugin construit pour GStreamer $plugin_version, runtime $bundled_gst_version"; exit 1; }
+            elif [[ "$plugin" != rsaudiofx && "$plugin" != pipewire ]]; then
+              echo "ERREUR: version GStreamer non reconnue pour $plugin: ${plugin_version:-absente}"
+              exit 1
+            fi
+            echo "Plugin GStreamer AppImage OK: $plugin (plugin version ${plugin_version:-indépendante})"
+          done
+          "${gst_env[@]}" "$gst_tool" audiornnoise >/dev/null \
+            || { echo "ERREUR: élément audiornnoise absent/inchargeable dans l'AppImage"; exit 1; }
+          echo "Élément GStreamer AppImage OK: audiornnoise (rsaudiofx)"
+
+          file "$appimage" | tee dist/architecture-linux-arch.txt
+          grep -Eqi 'x86-64|x86_64' dist/architecture-linux-arch.txt
+          printf 'Construit nativement sur Arch Linux (WebKitGTK 4.1 + GStreamer Arch) ; AppImage auto-contenue ; hook GStreamer corrigé (scanner path) ; plugins WebRTC/média requis vérifiés dans le runtime embarqué.\n' > dist/STATUS-linux-arch.txt
+          echo "AppImage Arch vérifiée + hook corrigé : runtime GStreamer $bundled_gst_version, plugins WebRTC/média requis et audiornnoise chargés depuis le bundle" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$tmp"
+
+      - name: Sign final Arch AppImage for updater
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PUBLIC_KEY:-}" ]; then
+            echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
+            exit 0
+          fi
+          artifact="dist/Backspace-${BUILD_ID}-linux-arch.AppImage"
+          signature_dir="$PWD/signatures"
+          mkdir -p "$signature_dir"
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
+          mv "$artifact.sig" "$signature_dir/linux-x86_64-appimage-arch.sig"
+          basename "$artifact" > "$signature_dir/linux-x86_64-appimage-arch.name"
+
+      - name: Transmit updater signature
+        uses: actions/upload-artifact@v4
+        with:
+          name: signature-linux-x86_64-appimage-arch
+          path: signatures/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload Arch distribution files
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-linux-arch
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+
+  windows-x64-portable:
+    name: Windows x64 portable EXE (xwin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Cache Cargo, pnpm, xwin SDK and tools
+        id: cache-deps
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/pnpm/store
+            ~/.npm
+            ~/.cache/cargo-xwin
+            ~/.cargo/bin/cargo-xwin
+          key: windows-x64-deps-${{ runner.os }}-${{ runner.arch }}-stable-release-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+
+      - name: Install Rust, target and Node
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
+          source "$HOME/.cargo/env"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustup target add "$TARGET"
+          node --version || true
+
+      - name: Install pnpm and Windows cross-compilation dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          if command -v apk >/dev/null 2>&1; then
+            $SUDO apk add --no-cache build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev nodejs npm python3 file
+          else
+            $SUDO apt-get update
+            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
+          fi
+          if ! command -v pnpm >/dev/null 2>&1; then
+            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
+          fi
+          pnpm config set store-dir "$HOME/.cache/pnpm/store"
+          bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
+          echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
+
+      - name: Install and build frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend build
+
+      - name: Install cargo-xwin
+        run: if ! command -v cargo-xwin >/dev/null; then cargo install cargo-xwin --locked --jobs 4; fi
+
+      - name: Build and verify portable EXE
+        id: windows-build
+        shell: bash
+        run: |
+          set -euo pipefail
+          started="$(date +%s)"
+          cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked --features devtools
+          elapsed=$(( $(date +%s) - started ))
+          exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          test -s "$exe"
+          file "$exe" | tee /tmp/backspace-win-x64-file.txt
+          grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' /tmp/backspace-win-x64-file.txt
+          mkdir -p dist
+          cp "$exe" "dist/Backspace-${BUILD_ID}-win-x64.exe"
+          printf 'Construit par xwin; non exécuté sur Windows/WebView2 réel.\n' > dist/STATUS-win-x64.txt
+          echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
+          echo "Windows x64 portable: ${elapsed}s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload portable Windows x64 EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-windows-x64-portable
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+
+  windows-nsis-x64:
+    name: Windows x64 NSIS per-user installer (cross from Linux)
+    runs-on: ubuntu-latest
+    container:
+      # Debian 13 : NSIS >= 3.09 (Win\RestartManager.nsh absent de la 3.08 de Debian 12)
+      image: node:22-trixie
+    timeout-minutes: 150
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Cache Cargo, pnpm, xwin SDK and tools
+        id: cache-deps
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/pnpm/store
+            ~/.cache/cargo-xwin
+            ~/.cargo/bin/cargo-xwin
+          key: windows-nsis-x64-${{ runner.os }}-${{ runner.arch }}-stable-${{ hashFiles('Cargo.lock', 'src-tauri/Cargo.lock', 'rust-toolchain.toml', 'frontend/pnpm-lock.yaml') }}
+
+      - name: Install NSIS, LLVM, Rust target and pnpm
+        shell: bash
+        run: |
+          set -euo pipefail
+          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
+          $SUDO apt-get update
+          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y nsis clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
+          makensis -VERSION
+          if ! command -v rustup >/dev/null 2>&1; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
+          . "$HOME/.cargo/env"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "$TARGET"
+          bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
+          echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
+          if ! command -v pnpm >/dev/null 2>&1; then
+            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
+          fi
+          pnpm config set store-dir "$HOME/.cache/pnpm/store"
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend build
+
+      - name: Install cargo-xwin
+        run: if ! command -v cargo-xwin >/dev/null; then cargo install cargo-xwin --locked --jobs 4; fi
+
+      - name: Build NSIS setup executable and validate payload architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          started="$(date +%s)"
+          cd src-tauri
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          cd ..
+          app="src-tauri/target/$TARGET/release/backspace-tauri.exe"
+          setup="$(find "src-tauri/target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"
+          test -s "$app" && test -s "$setup"
+          mkdir -p dist
+          file "$app" | tee dist/architecture-win-x64-nsis.txt
+          grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' dist/architecture-win-x64-nsis.txt
+          file "$setup" | tee dist/architecture-win-x64-setup.txt
+          cp "$setup" "dist/Backspace-${BUILD_ID}-win-x64-setup.exe"
+          printf 'NSIS per-user setup construit depuis Linux (cargo-xwin); installation/exécution sur Windows réel non testée.\n' > dist/STATUS-win-x64-nsis.txt
+          echo "Windows NSIS x64 (cross): $(( $(date +%s) - started ))s; actions cache hit: ${{ steps.cache-deps.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign NSIS installer for updater
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PUBLIC_KEY:-}" ]; then
+            echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
+            exit 0
+          fi
+          artifact="dist/Backspace-${BUILD_ID}-win-x64-setup.exe"
+          signature_dir="$PWD/signatures"
+          mkdir -p "$signature_dir"
+          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
+          mv "$artifact.sig" "$signature_dir/windows-x86_64-nsis.sig"
+          basename "$artifact" > "$signature_dir/windows-x86_64-nsis.name"
+
+      - name: Transmit updater signature
+        uses: actions/upload-artifact@v4
+        with:
+          name: signature-windows-x86_64-nsis
+          path: signatures/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload Windows x64 NSIS installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-windows-x64-nsis
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Release GitHub et manifeste de mise à jour
+    if: github.ref_type == 'tag'
+    needs: [linux-x64, linux-arch, windows-x64-portable, windows-nsis-x64]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download distribution files
+        uses: actions/download-artifact@v4
+        with:
+          pattern: distribution-*
+          path: dist
+          merge-multiple: true
+
+      - name: Download updater signatures
+        uses: actions/download-artifact@v4
+        with:
+          pattern: signature-*
+          path: signatures
+          merge-multiple: true
+
+      - name: Publish release and update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/gh-publish-release.sh "$GITHUB_REF_NAME" dist signatures
