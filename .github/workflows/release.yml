@@ -16,6 +16,16 @@ env:
   BUILD_ID: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
   # Adresse des manifestes de mise à jour compilée dans l'application ; vide = valeur de build.rs.
   BACKSPACE_UPDATE_BASE_URL: ${{ vars.BACKSPACE_UPDATE_BASE_URL }}
+  # Cache de compilation partagé (Ceph sur le réseau du runner). Sans les secrets
+  # AWS_*, sccache retombe sur un cache local, perdu à la fin du job.
+  SCCACHE_BUCKET: rust-ci-sccache
+  SCCACHE_ENDPOINT: 10.0.45.38:7481
+  CEPH_ENDPOINT_URL: http://10.0.45.38:7481
+  SCCACHE_REGION: us-east-1
+  SCCACHE_S3_USE_SSL: 'false'
+  SCCACHE_CACHE_SIZE: 2G
+  # La compilation incrémentale n'est pas mise en cache par sccache.
+  CARGO_INCREMENTAL: '0'
   CARGO_BUILD_JOBS: '4'
   NODE_VERSION: '22'
   PNPM_VERSION: 10.34.3
@@ -24,7 +34,7 @@ env:
 jobs:
   linux-x64:
     name: Linux x64 quality gates + DEB/RPM/AppImage
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, peervox]
     # Les runners `ubuntu-latest` mélangent Alpine et Debian : le conteneur
     # garantit Debian 12 (glibc, apt, WebKitGTK) quel que soit le runner.
     container:
@@ -104,6 +114,22 @@ jobs:
         run: pnpm install --frozen-lockfile
 
 
+      - name: Select sccache namespace and start verified backend
+        id: sccache
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          CACHE_PROBE: 'false'
+          CACHE_NAMESPACE: release
+        run: |
+          set -euo pipefail
+          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
+          if [[ "$CACHE_PROBE" == true ]]; then prefix="backspace-clientrs/cache-probe/$CACHE_NAMESPACE/linux-x64/$lockhash/"; else prefix="backspace-clientrs/rc-matrix/linux-x64/$lockhash/"; fi
+          echo "SCCACHE_S3_KEY_PREFIX=$prefix" >> "$GITHUB_ENV"
+          export SCCACHE_S3_KEY_PREFIX="$prefix"
+          bash scripts/ci-sccache-start.sh
+
       - name: Lockfile and formatting gates
         run: |
           cargo metadata --locked --format-version 1 >/dev/null
@@ -119,10 +145,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --workspace --locked
-          cargo test --manifest-path src-tauri/Cargo.toml --locked
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+          bash scripts/ci-cargo-sccache-fallback.sh cargo test --workspace --locked
+          bash scripts/ci-cargo-sccache-fallback.sh cargo test --manifest-path src-tauri/Cargo.toml --locked
+          bash scripts/ci-cargo-sccache-fallback.sh cargo clippy --workspace --all-targets --locked -- -D warnings
+          bash scripts/ci-cargo-sccache-fallback.sh cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
 
       - name: Cargo audit gate
         shell: bash
@@ -138,7 +164,7 @@ jobs:
           set -euo pipefail
           started="$(date +%s)"
           cd src-tauri
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           elapsed=$(( $(date +%s) - started ))
           echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
           cd ..
@@ -195,7 +221,7 @@ jobs:
 
   linux-arch:
     name: Linux x64 native Arch (AppImage auto-contenue)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, peervox]
     # Conteneur Arch : build natif contre WebKitGTK 4.1 + GStreamer d'Arch,
     # là où le job Debian 12 produit un binaire incompatible avec GStreamer 1.28.
     container:
@@ -239,6 +265,22 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
+
+      - name: Select sccache namespace and start verified backend
+        id: sccache
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          CACHE_PROBE: 'false'
+          CACHE_NAMESPACE: release
+        run: |
+          set -euo pipefail
+          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
+          if [[ "$CACHE_PROBE" == true ]]; then prefix="backspace-clientrs/cache-probe/$CACHE_NAMESPACE/linux-arch/$lockhash/"; else prefix="backspace-clientrs/rc-matrix/linux-arch/$lockhash/"; fi
+          echo "SCCACHE_S3_KEY_PREFIX=$prefix" >> "$GITHUB_ENV"
+          export SCCACHE_S3_KEY_PREFIX="$prefix"
+          bash scripts/ci-sccache-start.sh
 
       - name: Build native Arch AppImage
         shell: bash
@@ -505,7 +547,7 @@ jobs:
 
   windows-x64-portable:
     name: Windows x64 portable EXE (xwin)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, peervox]
     timeout-minutes: 150
     env:
       TARGET: x86_64-pc-windows-msvc
@@ -544,6 +586,11 @@ jobs:
           rustup target add "$TARGET"
           node --version || true
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
       - name: Install pnpm and Windows cross-compilation dependencies
         shell: bash
         run: |
@@ -569,8 +616,24 @@ jobs:
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
 
+      - name: Start verified sccache backend
+        id: sccache
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          CACHE_PROBE: 'false'
+          CACHE_NAMESPACE: release
+        run: |
+          set -euo pipefail
+          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
+          if [[ "$CACHE_PROBE" == true ]]; then prefix="backspace-clientrs/cache-probe/$CACHE_NAMESPACE/windows-x64/$lockhash/"; else prefix="backspace-clientrs/rc-matrix/windows-x64/$lockhash/"; fi
+          echo "SCCACHE_S3_KEY_PREFIX=$prefix" >> "$GITHUB_ENV"
+          export SCCACHE_S3_KEY_PREFIX="$prefix"
+          bash scripts/ci-sccache-start.sh
+
       - name: Install cargo-xwin
-        run: if ! command -v cargo-xwin >/dev/null; then cargo install cargo-xwin --locked --jobs 4; fi
+        run: if ! command -v cargo-xwin >/dev/null; then bash scripts/ci-cargo-sccache-fallback.sh cargo install cargo-xwin --locked --jobs 4; fi
 
       - name: Build and verify portable EXE
         id: windows-build
@@ -578,7 +641,7 @@ jobs:
         run: |
           set -euo pipefail
           started="$(date +%s)"
-          cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked --features devtools
+          bash scripts/ci-cargo-sccache-fallback.sh cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked --features devtools
           elapsed=$(( $(date +%s) - started ))
           exe="src-tauri/target/$TARGET/release/backspace-tauri.exe"
           test -s "$exe"
@@ -600,7 +663,7 @@ jobs:
 
   windows-nsis-x64:
     name: Windows x64 NSIS per-user installer (cross from Linux)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, peervox]
     container:
       # Debian 13 : NSIS >= 3.09 (Win\RestartManager.nsh absent de la 3.08 de Debian 12)
       image: node:22-trixie
@@ -652,8 +715,20 @@ jobs:
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
 
+      - name: Start verified sccache backend
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
+          export SCCACHE_S3_KEY_PREFIX="backspace-clientrs/rc-matrix/windows-nsis-x64/$lockhash/"
+          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
+          bash scripts/ci-sccache-start.sh
+
       - name: Install cargo-xwin
-        run: if ! command -v cargo-xwin >/dev/null; then cargo install cargo-xwin --locked --jobs 4; fi
+        run: if ! command -v cargo-xwin >/dev/null; then bash scripts/ci-cargo-sccache-fallback.sh cargo install cargo-xwin --locked --jobs 4; fi
 
       - name: Build NSIS setup executable and validate payload architecture
         shell: bash
@@ -661,7 +736,7 @@ jobs:
           set -euo pipefail
           started="$(date +%s)"
           cd src-tauri
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           cd ..
           app="src-tauri/target/$TARGET/release/backspace-tauri.exe"
           setup="$(find "src-tauri/target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"
