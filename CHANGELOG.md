@@ -3,6 +3,11 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.42]
+
+### Chaîne de build
+- Builds GitHub sur les runners GitHub, sans cache pour le moment ; place disque libérée avant l'empaquetage.
+
 ## [1.0.0-rc.41]
 
 ### Chaîne de build
