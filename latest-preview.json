@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0-rc.42",
+  "notes": "PeerVox 1.0.0-rc.42",
+  "pub_date": "2026-12-23T16:44:43Z",
+  "platforms": {
+    "linux-x86_64-appimage": {
+      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.42/PeerVox-v1.0.0-rc.42-linux-x64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZGFhelF6aFE2RnpuVXVLWWpiWjVNMnRjYU1HempvazRUemowbTdGL29Ibml2QXBHQm5HK2xkbE5EZ3dudUdXL0Z4MSttd0doQ1dHRHRLUG1JMnRZNFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQ0MjI0CWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDItbGludXgteDY0LkFwcEltYWdlCXZlcnNpb246MS4wLjAtcmMuNDIKQzVPanVUaHJjdkRXWUxKZjVXTm9mS1lZN2FLUVFnazl1NllvSFUvRHRUcDZDa2x4WW94bXRjS09vdjNGa3MxbjJRd2VvV0JPWWYrcDRmY0U2cVpRQXc9PQo="
+    },
+    "linux-x86_64-appimage-arch": {
+      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.42/PeerVox-v1.0.0-rc.42-linux-arch.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZFh2OU9lUkIyZE05STdwR2dQemVJVHBIa3RvQ1VDVTRSaENDZjhiVWdpelJ4TTVVSlpGaE5FVy8vTy93WFE3YUtIc0dpeE91K3pMaSs3em9FSVk2WXdvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQzMjAyCWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDItbGludXgtYXJjaC5BcHBJbWFnZQl2ZXJzaW9uOjEuMC4wLXJjLjQyCmZOQmZwL0xaMHp6UkVqbTI3R1I1Snh6L2ZzWHlobXZxMGhOS0FpNklDdXZIejNDQTZOeGN3L1U3dWRFSW91RXdtWk1PVWtLbGczK1hFckhMbmp4R0JRPT0K"
+    },
+    "windows-x86_64-nsis": {
+      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.42/PeerVox-v1.0.0-rc.42-win-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZGY3eC9KTjROQ1loRWJtK282VklmUWM1SEF3cE1KWVVPYkFhUTVyRHFBTnl1amFlOWJnZngwUkNvMmNyekpqdlFuaUF6bWpQWlNKeS8zRVM4emNUaUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDQyNzk2CWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDItd2luLXg2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMC1yYy40MgpQcFZJczdHNExIbTVqS0J2RU16aEJSQU43WDM4WCt1dmVlL0pqTlBseHowMThPYWkwVWVJdFhVVDd1dHJzRFptc1ZyNXVNZXQwUURqZmdhK2k4L3lDUT09Cg=="
+    }
+  }
+}
