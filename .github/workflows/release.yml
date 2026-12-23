@@ -26,6 +26,9 @@ env:
   SCCACHE_CACHE_SIZE: 2G
   # La compilation incrémentale n'est pas mise en cache par sccache.
   CARGO_INCREMENTAL: '0'
+  # Sans symboles de débogage, `target/` des tests et de Clippy est bien plus petit.
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
   CARGO_BUILD_JOBS: '4'
   NODE_VERSION: '22'
   PNPM_VERSION: 10.34.3
@@ -218,6 +221,13 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 3
+
+      - name: Free build disk space
+        if: always()
+        shell: bash
+        run: |
+          cargo clean || true
+          cargo clean --manifest-path src-tauri/Cargo.toml || true
 
   linux-arch:
     name: Linux x64 native Arch (AppImage auto-contenue)
@@ -545,6 +555,13 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      - name: Free build disk space
+        if: always()
+        shell: bash
+        run: |
+          cargo clean || true
+          cargo clean --manifest-path src-tauri/Cargo.toml || true
+
   windows-x64-portable:
     name: Windows x64 portable EXE (xwin)
     runs-on: [self-hosted, peervox]
@@ -660,6 +677,13 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 3
+
+      - name: Free build disk space
+        if: always()
+        shell: bash
+        run: |
+          cargo clean || true
+          cargo clean --manifest-path src-tauri/Cargo.toml || true
 
   windows-nsis-x64:
     name: Windows x64 NSIS per-user installer (cross from Linux)
@@ -782,6 +806,13 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 3
+
+      - name: Free build disk space
+        if: always()
+        shell: bash
+        run: |
+          cargo clean || true
+          cargo clean --manifest-path src-tauri/Cargo.toml || true
 
   publish:
     name: Release GitHub et manifeste de mise à jour
