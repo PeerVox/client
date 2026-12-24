@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use bs_core::update::Version;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, Webview};
 use url::Url;
@@ -16,7 +17,6 @@ use url::Url;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const CHANNEL_FILE: &str = "update_channel";
-const DEFAULT_CHANNEL: &str = "stable";
 
 /// Événement émis pendant le téléchargement (`updater-download`).
 #[derive(Debug, Clone, Serialize)]
@@ -41,12 +41,36 @@ fn parse_channel(raw: &str) -> Result<&'static str, String> {
     }
 }
 
+/// Sans choix enregistré, une préversion (rc) suit les préversions.
+fn default_channel(current: &str) -> &'static str {
+    if Version::parse(current).is_some_and(|v| v.is_prerelease()) {
+        "preview"
+    } else {
+        "stable"
+    }
+}
+
+/// Le canal `preview` reçoit aussi la version finale : on garde la plus récente
+/// des deux manifestes. Un manifeste stable illisible (pas encore de version
+/// stable) n'empêche pas de proposer la préversion, et inversement.
+fn newest<T>(
+    channel: Result<Option<T>, String>,
+    stable: Result<Option<T>, String>,
+    version: impl Fn(&T) -> Option<Version>,
+) -> Result<Option<T>, String> {
+    match (channel, stable) {
+        (Ok(Some(a)), Ok(Some(b))) => Ok(Some(if version(&b) > version(&a) { b } else { a })),
+        (Ok(Some(found)), _) | (_, Ok(Some(found))) => Ok(Some(found)),
+        (channel, _) => channel,
+    }
+}
+
 fn read_channel<R: Runtime>(app: &AppHandle<R>) -> &'static str {
     channel_file(app)
         .ok()
         .and_then(|path| fs::read_to_string(path).ok())
         .and_then(|raw| parse_channel(&raw).ok())
-        .unwrap_or(DEFAULT_CHANNEL)
+        .unwrap_or_else(|| default_channel(&app.package_info().version.to_string()))
 }
 
 /// URL du manifeste du canal, fournie à la compilation (aucune URL en dur).
@@ -97,20 +121,13 @@ async fn check_inner<R: Runtime>(
     webview: &Webview<R>,
     channel: &str,
 ) -> Result<serde_json::Value, String> {
-    let endpoint = channel_endpoint(channel)?;
-    let mut builder = webview.updater_builder();
-    // L'AppImage Arch a sa propre entrée dans le manifeste : sans cette cible,
-    // elle serait remplacée par l'AppImage générique.
-    if option_env!("PEERVOX_BUILD_VARIANT") == Some("arch") {
-        builder = builder.target("linux-x86_64-appimage-arch");
-    }
-    let updater = builder
-        .endpoints(vec![endpoint])
-        .map_err(|e| e.to_string())?
-        .build()
-        .map_err(|e| e.to_string())?;
     let current = webview.app_handle().package_info().version.to_string();
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+    let mut found = check_manifest(webview, channel).await;
+    if channel == "preview" {
+        let stable = check_manifest(webview, "stable").await;
+        found = newest(found, stable, |update| Version::parse(&update.version));
+    }
+    let Some(update) = found? else {
         return Ok(serde_json::json!({
             "rid": null,
             "currentVersion": current,
@@ -137,6 +154,26 @@ async fn check_inner<R: Runtime>(
     let rid = webview.resources_table().add(update);
     payload["rid"] = serde_json::json!(rid);
     Ok(payload)
+}
+
+#[cfg(desktop)]
+async fn check_manifest<R: Runtime>(
+    webview: &Webview<R>,
+    channel: &str,
+) -> Result<Option<Update>, String> {
+    let endpoint = channel_endpoint(channel)?;
+    let mut builder = webview.updater_builder();
+    // L'AppImage Arch a sa propre entrée dans le manifeste : sans cette cible,
+    // elle serait remplacée par l'AppImage générique.
+    if option_env!("PEERVOX_BUILD_VARIANT") == Some("arch") {
+        builder = builder.target("linux-x86_64-appimage-arch");
+    }
+    let updater = builder
+        .endpoints(vec![endpoint])
+        .map_err(|e| e.to_string())?
+        .build()
+        .map_err(|e| e.to_string())?;
+    updater.check().await.map_err(|e| e.to_string())
 }
 
 #[cfg(not(desktop))]
@@ -199,6 +236,27 @@ mod tests {
         assert_eq!(parse_channel(" preview\n"), Ok("preview"));
         assert!(parse_channel("nightly").is_err());
         assert!(parse_channel("").is_err());
+    }
+
+    #[test]
+    fn une_rc_suit_les_preversions_par_defaut() {
+        assert_eq!(default_channel("1.0.0-rc.45"), "preview");
+        assert_eq!(default_channel("1.0.0"), "stable");
+    }
+
+    #[test]
+    fn preview_propose_la_plus_recente_des_deux() {
+        let pick = |a: Result<Option<&'static str>, String>, b| newest(a, b, |v| Version::parse(v));
+        let rc = || Ok(Some("1.0.0-rc.46"));
+        assert_eq!(pick(rc(), Ok(Some("1.0.0"))), Ok(Some("1.0.0")));
+        assert_eq!(pick(rc(), Ok(Some("0.9.0"))), Ok(Some("1.0.0-rc.46")));
+        assert_eq!(pick(rc(), Err("404".into())), Ok(Some("1.0.0-rc.46")));
+        assert_eq!(
+            pick(Err("404".into()), Ok(Some("1.0.0"))),
+            Ok(Some("1.0.0"))
+        );
+        assert_eq!(pick(Ok(None), Err("404".into())), Ok(None));
+        assert_eq!(pick(Err("réseau".into()), Ok(None)), Err("réseau".into()));
     }
 
     #[test]

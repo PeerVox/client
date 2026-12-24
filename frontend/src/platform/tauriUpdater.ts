@@ -112,6 +112,32 @@ export async function checkForUpdates(channel?: UpdateChannel): Promise<UpdateCh
   }
 }
 
+const FIRST_CHECK_MS = 10_000;
+const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
+
+/** Vérification sans demande de l'utilisateur : un échec ne change rien à l'affichage. */
+async function checkInBackground(): Promise<void> {
+  const status = snapshot.status;
+  const rid = pendingRid;
+  if (status.phase === 'checking' || status.phase === 'downloading' || awaitingRestart) return;
+  try {
+    await checkForUpdates();
+  } catch {
+    pendingRid = rid;
+    publish(status);
+  }
+}
+
+/** Comme le client Electron : 10 s après le démarrage, puis toutes les 4 heures. */
+export function startAutoChecks(): () => void {
+  const first = setTimeout(() => void checkInBackground(), FIRST_CHECK_MS);
+  const every = setInterval(() => void checkInBackground(), CHECK_EVERY_MS);
+  return () => {
+    clearTimeout(first);
+    clearInterval(every);
+  };
+}
+
 /** Vrai si le client est en session vocale directe (voiceStore chargé à la demande : pas de cycle d'import). */
 async function inVoiceSession(): Promise<boolean> {
   const { useVoiceStore, hasVoiceSession } = await import('../stores/voiceStore');

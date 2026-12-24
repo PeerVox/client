@@ -121,4 +121,29 @@ describe('tauriUpdater', () => {
     expect(seen).toHaveBeenCalledTimes(1);
     stop();
   });
+
+  it('vérifie seul 10 s après le démarrage puis toutes les 4 h, sans afficher les échecs', async () => {
+    vi.useFakeTimers();
+    try {
+      const { updater } = await load();
+      invoke.mockImplementation(async (cmd: string) =>
+        cmd === 'update_get_channel' ? 'preview' : { rid: 7, currentVersion: '1.0.0-rc.1', version: '1.0.0' });
+      const stop = updater.startAutoChecks();
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(invoke).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(updater.getSnapshot().status).toEqual({ phase: 'ready', version: '1.0.0' });
+
+      invoke.mockRejectedValue('hors ligne');
+      await vi.advanceTimersByTimeAsync(4 * 60 * 60 * 1000);
+      expect(updater.getSnapshot().status).toEqual({ phase: 'ready', version: '1.0.0' });
+
+      stop();
+      invoke.mockClear();
+      await vi.advanceTimersByTimeAsync(8 * 60 * 60 * 1000);
+      expect(invoke).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

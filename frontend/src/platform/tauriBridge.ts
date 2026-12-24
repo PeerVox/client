@@ -200,6 +200,7 @@ export function installTauriBridge(): void {
   if (!isTauri()) return;
   if (window.peervox) return;
   window.peervox = buildBridge();
+  tauriUpdater.startAutoChecks();
 }
 
 export interface NativeUser {
