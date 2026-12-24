@@ -3,6 +3,12 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.44]
+
+### Installation et mise à jour
+- Installeur Linux en une commande (`install.sh`).
+- La mise à jour intégrée lit les manifestes sur GitHub. Elle ne fonctionne qu'une fois le dépôt public.
+
 ## [1.0.0-rc.43]
 
 ### Synchronisation avec PeerVox/PeerVox

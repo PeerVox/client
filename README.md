@@ -39,6 +39,8 @@ Options, à placer après `bash -s --` :
 
 Le dossier `/opt/peervox` appartient à l'utilisateur qui installe, pour que la mise à jour intégrée puisse remplacer l'AppImage.
 
+À partir de la rc.44, l'application se met à jour seule depuis GitHub, **une fois le dépôt public**. Tant qu'il est privé, relancez le script.
+
 ## Principes
 
 - Client natif Rust performant, sécurisé, maintenable, visuellement moderne.

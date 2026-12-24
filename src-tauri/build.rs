@@ -1,5 +1,5 @@
 const DEFAULT_UPDATE_BASE_URL: &str =
-    "https://git.thelasky.fr/thelasky/backspace-clientrs/raw/branch/update-manifests/";
+    "https://raw.githubusercontent.com/PeerVox/client/update-manifests/";
 
 /// Compile `gst/bsmidfix.c` (Linux). Sans compilateur ou en-têtes GStreamer, un
 /// fichier vide est produit et le shell démarre sans le correctif (compilation de
@@ -49,7 +49,7 @@ fn main() {
         .ok()
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| {
-            println!("cargo:warning=PEERVOX_UPDATE_BASE_URL absent; utilisation de l'URL Gitea par défaut");
+            println!("cargo:warning=PEERVOX_UPDATE_BASE_URL absent; utilisation de l'URL GitHub par défaut");
             DEFAULT_UPDATE_BASE_URL.to_owned()
         });
     let update_base = format!("{}/", update_base.trim_end_matches('/'));
