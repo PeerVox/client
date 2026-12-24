@@ -40,10 +40,10 @@ bs-protocol = { path = "../crates/protocol", package = "peervox-protocol" }
 bs-transport = { path = "../crates/transport", package = "peervox-transport" }
 bs-core = { path = "../crates/core", package = "peervox-core" }
 bs-secrets = { path = "../crates/secrets", package = "peervox-secrets" }
-tauri-plugin-notification = "=2.6.0"
-tauri-plugin-opener = "=2.5.3"
-tauri-plugin-global-shortcut = "=2.3.1"
-tauri-plugin-autostart = "=2.5.1"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-global-shortcut = "=2.4.1"
+tauri-plugin-autostart = "=2.7.0"
 # Mises à jour natives : manifeste statique signé (minisign) + relance après installation.
 # MSRV 1.90 (edition 2024 côté plugin) : d'où le rust-version du shell relevé à 1.90.
 tauri-plugin-updater = "=2.14.1"
