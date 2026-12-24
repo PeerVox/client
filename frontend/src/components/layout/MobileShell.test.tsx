@@ -68,7 +68,7 @@ describe('MobileShell: shell height', () => {
     // browser `100lvh` would extend the shell under the URL bar and bottom
     // toolbar, hiding the bottom nav; `100dvh` fits the visible region.
     const { container } = render(<MemoryRouter initialEntries={['/channels/@me']}><MobileShell /></MemoryRouter>);
-    expect(container.firstElementChild).toHaveStyle({ height: 'calc(100*var(--app-dvh))' });
+    expect((container.firstElementChild as HTMLElement).style.height).toBe('calc(100*var(--app-dvh))');
   });
 
   it('fits the standalone app window and reserves the top safe area', () => {
@@ -85,7 +85,9 @@ describe('MobileShell: shell height', () => {
     }));
     const { container } = render(<MemoryRouter initialEntries={['/channels/@me']}><MobileShell /></MemoryRouter>);
     expect(container.firstElementChild).toHaveClass('box-border');
-    expect(container.firstElementChild).toHaveStyle({ height: '100%', paddingTop: 'var(--safe-top)' });
+    const shell = container.firstElementChild as HTMLElement;
+    expect(shell.style.height).toBe('100%');
+    expect(shell.style.paddingTop).toBe('var(--safe-top)');
   });
 
   it.each([
@@ -101,7 +103,7 @@ describe('MobileShell: shell height', () => {
 
     render(<MemoryRouter initialEntries={['/channels/@me']}><MobileShell /></MemoryRouter>);
 
-    expect(screen.getByRole('navigation')).toHaveStyle({ paddingBottom });
+    expect(screen.getByRole('navigation').style.paddingBottom).toBe(paddingBottom);
   });
 });
 

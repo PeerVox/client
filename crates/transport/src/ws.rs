@@ -14,6 +14,9 @@ use tokio_tungstenite::{
 };
 use tokio_util::sync::CancellationToken;
 
+/// Une connexion restée « prête » aussi longtemps remet le délai de reconnexion à zéro.
+const STABLE_AFTER: Duration = Duration::from_secs(30);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnState {
     Connecting,
@@ -107,12 +110,14 @@ async fn supervise(
         } else {
             ConnState::Reconnecting { attempt }
         });
+        let started = Instant::now();
         let result = run_connection(&cfg, &token, &state, &events, &mut outbound, &cancel).await;
         if let Some(reason) = result {
             let _ = state.send(ConnState::Closed(CloseReason::AuthFailed(reason)));
             return;
         }
-        attempt = attempt.saturating_add(1);
+        let stable = *state.borrow() == ConnState::Ready && started.elapsed() >= STABLE_AFTER;
+        attempt = next_attempt(attempt, stable);
         let delay = next_delay(attempt - 1);
         tokio::select! {
             _ = cancel.cancelled() => {
@@ -122,6 +127,25 @@ async fn supervise(
             _ = tokio::time::sleep(delay) => {}
         }
     }
+}
+
+/// Sans remise à zéro, quelques coupures dans la journée suffisent pour que
+/// chaque reconnexion attende ensuite le délai maximal.
+pub(crate) fn next_attempt(previous: u32, was_stable: bool) -> u32 {
+    if was_stable {
+        1
+    } else {
+        previous.saturating_add(1)
+    }
+}
+
+/// `false` si l'envoi échoue ou reste bloqué : un réseau figé ne doit pas
+/// suspendre la boucle qui surveille la connexion.
+async fn send<S>(ws: &mut S, message: Message, limit: Duration) -> bool
+where
+    S: futures_util::Sink<Message> + Unpin,
+{
+    matches!(timeout(limit, ws.send(message)).await, Ok(Ok(())))
 }
 
 async fn run_connection(
@@ -134,9 +158,9 @@ async fn run_connection(
 ) -> Option<String> {
     let (mut ws, _) = tokio::select! {
         _ = cancel.cancelled() => return None,
-        r = connect_async(cfg.url.as_str()) => match r {
-            Ok(v) => v,
-            Err(_) => return None,
+        r = timeout(cfg.auth_timeout, connect_async(cfg.url.as_str())) => match r {
+            Ok(Ok(v)) => v,
+            _ => return None,
         }
     };
     let _ = state.send(ConnState::Authenticating);
@@ -145,7 +169,7 @@ async fn run_connection(
         client: Some(cfg.client_kind),
     };
     let text = serde_json::to_string(&auth).ok()?;
-    if ws.send(Message::Text(text.into())).await.is_err() {
+    if !send(&mut ws, Message::Text(text.into()), cfg.auth_timeout).await {
         return None;
     }
     let first = tokio::select! {
@@ -187,7 +211,7 @@ async fn run_connection(
             _ = cancel.cancelled() => return None,
             Some(ev) = outbound.recv() => {
                 if let Ok(text) = serde_json::to_string(&ev) {
-                    if ws.send(Message::Text(text.into())).await.is_err() {
+                    if !send(&mut ws, Message::Text(text.into()), cfg.auth_timeout).await {
                         return None;
                     }
                 }
@@ -198,7 +222,7 @@ async fn run_connection(
                 }
                 let ping = serde_json::to_string(&ClientEvent::Ping)
                     .unwrap_or_else(|_| "{\"type\":\"ping\"}".into());
-                if ws.send(Message::Text(ping.into())).await.is_err() {
+                if !send(&mut ws, Message::Text(ping.into()), cfg.auth_timeout).await {
                     return None;
                 }
             }
@@ -221,7 +245,7 @@ async fn run_connection(
                 }
                 Some(Ok(Message::Ping(v))) => {
                     last_seen = Instant::now();
-                    if ws.send(Message::Pong(v)).await.is_err() {
+                    if !send(&mut ws, Message::Pong(v), cfg.auth_timeout).await {
                         return None;
                     }
                 }

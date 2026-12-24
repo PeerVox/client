@@ -1,0 +1,57 @@
+# Alertes et correctifs de sécurité : à activer dans Settings → Code security
+# (« Dependabot alerts » et « Dependabot security updates »). Les correctifs de
+# sécurité arrivent dès l'alerte ; le calendrier ci-dessous ne règle que les
+# montées de version ordinaires.
+#
+# Les mineures et correctifs sont regroupés. Une majeure garde sa propre pull
+# request, donc sa propre branche, pour voir ce qui casse avant de fusionner.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/src-tauri"]
+    schedule:
+      interval: monthly
+    # Laisse une semaine aux versions neuves avant de les proposer. Les
+    # correctifs de sécurité ne sont pas retardés.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      cargo-mineures:
+        update-types: [minor, patch]
+      cargo-securite:
+        applies-to: security-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    # Laisse une semaine aux versions neuves avant de les proposer. Les
+    # correctifs de sécurité ne sont pas retardés.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      # Ces deux paquets montent ensemble.
+      i18n:
+        patterns: [i18next, react-i18next]
+      npm-mineures:
+        update-types: [minor, patch]
+      npm-securite:
+        applies-to: security-updates
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Laisse une semaine aux versions neuves avant de les proposer. Les
+    # correctifs de sécurité ne sont pas retardés.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      # upload-artifact et download-artifact doivent monter ensemble.
+      actions:
+        patterns: ["*"]

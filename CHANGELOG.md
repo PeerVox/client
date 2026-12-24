@@ -3,6 +3,22 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.45]
+
+### Mise à jour automatique
+- Le client cherche les mises à jour seul : 10 s après le démarrage, puis toutes les 4 h.
+- Une version rc suit les rc suivantes, puis passe à la version stable.
+
+### Stabilité et taille
+- Connexion temps réel : plus de blocage à l'ouverture ou à l'envoi ; le délai de reconnexion redescend après une connexion stable.
+- Binaire compilé avec LTO, environ un quart plus petit.
+
+### Sécurité et CI
+- Dependabot, contrôle des pull requests, audit de `src-tauri` et blocage sur les vulnérabilités critiques npm.
+
+### Synchronisation avec PeerVox/PeerVox
+- Branche `rc` (97b23035) : noms des versions nightly reconnus.
+
 ## [1.0.0-rc.44]
 
 ### Installation et mise à jour

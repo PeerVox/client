@@ -139,7 +139,13 @@ jobs:
         run: |
           set -euo pipefail
           if ! command -v cargo-audit >/dev/null; then cargo install cargo-audit --locked; fi
+          # Les deux Cargo.lock : src-tauri est l'application livrée.
           cargo audit
+          (cd src-tauri && cargo audit)
+
+      - name: Npm audit gate (critical)
+        working-directory: frontend
+        run: pnpm audit --audit-level critical
 
       - name: Build native Linux bundles and measure duration
         id: linux-build

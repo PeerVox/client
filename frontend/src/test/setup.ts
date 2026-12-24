@@ -140,3 +140,17 @@ await initI18n({ browserLanguages: ['en'] });
 // main.tsx loads the emoji shortcode names before the first render; do the
 // same, so components render text the way the app shows it.
 await loadEmojiShortcodeNames();
+
+// L'environnement jsdom de Vitest 4 lit un champ interne des Blob que jsdom 31
+// a renommé : URL.createObjectURL lève alors une TypeError.
+const createObjectURL = URL.createObjectURL?.bind(URL);
+if (createObjectURL) {
+  let fallbackId = 0;
+  URL.createObjectURL = (source: Blob | MediaSource): string => {
+    try {
+      return createObjectURL(source);
+    } catch {
+      return `blob:jsdom/${++fallbackId}`;
+    }
+  };
+}
