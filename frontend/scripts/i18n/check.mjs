@@ -458,7 +458,7 @@ let typescript = null;
 function ts() {
   if (typescript) return typescript;
   const requireFromWeb = createRequire(path.join(repoRootOfThisFile, 'packages/web/package.json'));
-  typescript = requireFromWeb('typescript');
+  typescript = requireFromWeb('typescript-api');
   return typescript;
 }
 
