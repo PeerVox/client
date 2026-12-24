@@ -1,5 +1,10 @@
 # PeerVox Client
 
+[![CI](https://github.com/PeerVox/client/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PeerVox/client/actions/workflows/ci.yml)
+[![Release](https://github.com/PeerVox/client/actions/workflows/release.yml/badge.svg)](https://github.com/PeerVox/client/actions/workflows/release.yml)
+[![Dependabot](https://img.shields.io/badge/Dependabot-activ%C3%A9-025E8C?logo=dependabot&logoColor=white)](https://github.com/PeerVox/client/security/dependabot)
+[![Code quality](https://img.shields.io/badge/Code%20quality-activ%C3%A9-2ea44f?logo=github&logoColor=white)](https://github.com/PeerVox/client/security/quality)
+
 Réimplémentation native en **Rust** du client [Backspace](https://github.com/TheZwiss/backspace), de Jannis Braun — plateforme de communication auto-hébergée (texte, voix, vidéo, fédération).
 
 - **Dépôt :** https://github.com/PeerVox/client
