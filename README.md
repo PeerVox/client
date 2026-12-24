@@ -3,11 +3,41 @@
 Réimplémentation native en **Rust** du client [Backspace](https://github.com/TheZwiss/backspace), de Jannis Braun — plateforme de communication auto-hébergée (texte, voix, vidéo, fédération).
 
 - **Dépôt :** https://github.com/PeerVox/client
-- **Source upstream (référence) :** https://github.com/TheZwiss/backspace
+- **Dépôt principal (amont) :** https://github.com/PeerVox/PeerVox
+- **Projet d'origine :** https://github.com/TheZwiss/backspace
 - **Commit upstream de référence :** `c3290e3c8c1077dbaefc71d215113406096eaafe` (v1.12.0, 2026-11-25)
 - **Version modifiée :** PeerVox est dérivé de Backspace ; il n'est pas la version officielle.
 - **Licence :** AGPL-3.0-only (compatible upstream — mentions upstream respectées)
 - **Plateformes cibles :** Windows, Linux, macOS
+
+## Installation (Linux x86_64)
+
+Tant que le dépôt est privé, il faut être connecté avec le [CLI GitHub](https://cli.github.com) (`gh auth login`) :
+
+```sh
+gh api -H 'Accept: application/vnd.github.raw' repos/PeerVox/client/contents/install.sh | bash
+```
+
+Quand le dépôt sera public :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PeerVox/client/main/install.sh | bash
+```
+
+Le script propose la version et le format (AppImage, deb ou rpm), vérifie l'empreinte SHA-256 publiée par GitHub et installe l'AppImage dans `/opt/peervox` (avec `sudo`). Sous Arch, il choisit l'AppImage Arch.
+
+Options, à placer après `bash -s --` :
+
+| Option | Effet |
+|---|---|
+| `--version v1.0.0-rc.43` | installe une version précise |
+| `--format appimage\|deb\|rpm` | choisit le format |
+| `--user` | installe dans `~/.local`, sans `sudo` |
+| `--list` | liste les versions |
+| `--uninstall` | retire l'installation AppImage |
+| `--yes` | ne pose aucune question |
+
+Le dossier `/opt/peervox` appartient à l'utilisateur qui installe, pour que la mise à jour intégrée puisse remplacer l'AppImage.
 
 ## Principes
 
