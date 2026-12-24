@@ -10,7 +10,12 @@ updates:
   - package-ecosystem: cargo
     directories: ["/", "/src-tauri"]
     schedule:
-      interval: weekly
+      interval: monthly
+    # Laisse une semaine aux versions neuves avant de les proposer. Les
+    # correctifs de sécurité ne sont pas retardés.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
     groups:
       cargo-mineures:
         update-types: [minor, patch]
@@ -21,8 +26,16 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: weekly
+      interval: monthly
+    # Laisse une semaine aux versions neuves avant de les proposer. Les
+    # correctifs de sécurité ne sont pas retardés.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
     groups:
+      # Ces deux paquets montent ensemble.
+      i18n:
+        patterns: [i18next, react-i18next]
       npm-mineures:
         update-types: [minor, patch]
       npm-securite:
@@ -32,7 +45,13 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    # Laisse une semaine aux versions neuves avant de les proposer. Les
+    # correctifs de sécurité ne sont pas retardés.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
     groups:
-      actions-mineures:
-        update-types: [minor, patch]
+      # upload-artifact et download-artifact doivent monter ensemble.
+      actions:
+        patterns: ["*"]
