@@ -141,3 +141,37 @@ async fn ws_delivers_events_and_sends_outbound_ack() {
     );
     h.cancel.cancel();
 }
+
+#[test]
+fn reconnect_delay_restarts_after_a_stable_connection() {
+    use crate::ws::next_attempt;
+    assert_eq!(next_attempt(0, false), 1);
+    assert_eq!(next_attempt(7, false), 8);
+    assert_eq!(next_attempt(7, true), 1);
+}
+
+/// Le serveur accepte la connexion TCP mais ne répond jamais : le client doit
+/// abandonner et réessayer au lieu de rester bloqué.
+#[tokio::test]
+async fn ws_gives_up_on_a_silent_handshake() {
+    use crate::ws::spawn_ws;
+    use bs_protocol::Secret;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let url = url::Url::parse(&format!("ws://127.0.0.1:{port}/ws")).unwrap();
+    let mut config = WsConfig::new(url);
+    config.auth_timeout = Duration::from_millis(200);
+    let mut handle = spawn_ws(config, Secret::new("tok".into()));
+
+    let retried = tokio::time::timeout(
+        Duration::from_secs(5),
+        handle
+            .state
+            .wait_for(|state| matches!(state, ConnState::Reconnecting { .. })),
+    )
+    .await;
+    assert!(retried.is_ok(), "aucune nouvelle tentative");
+    handle.cancel.cancel();
+    drop(listener);
+}
