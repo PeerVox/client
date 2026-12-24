@@ -24,6 +24,8 @@ env:
   SCCACHE_REGION: us-east-1
   SCCACHE_S3_USE_SSL: 'false'
   SCCACHE_CACHE_SIZE: 2G
+  # Sinon le serveur s'arrête après 10 min sans compilation et redémarre sans identifiants.
+  SCCACHE_IDLE_TIMEOUT: '0'
   # La compilation incrémentale n'est pas mise en cache par sccache.
   CARGO_INCREMENTAL: '0'
   # Sans symboles de débogage, `target/` des tests et de Clippy est bien plus petit.

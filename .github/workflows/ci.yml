@@ -20,11 +20,21 @@ env:
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
   PNPM_VERSION: 10.34.3
+  # Cache de compilation partagé (Ceph sur le réseau des runners).
+  SCCACHE_BUCKET: rust-ci-sccache
+  SCCACHE_ENDPOINT: 10.0.45.38:7481
+  SCCACHE_REGION: us-east-1
+  SCCACHE_S3_USE_SSL: 'false'
+  SCCACHE_CACHE_SIZE: 2G
+  # Sinon le serveur s'arrête après 10 min sans compilation et redémarre sans identifiants.
+  SCCACHE_IDLE_TIMEOUT: '0'
 
 jobs:
   checks:
     name: Tests, Clippy et audit
-    runs-on: ubuntu-latest
+    # Runners auto-hébergés, sauf pour le code qu'on n'a pas écrit (forks et
+    # Dependabot) : celui-là ne doit ni tourner chez nous ni écrire dans le cache.
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON('["self-hosted","peervox"]') }}
     container:
       image: node:22-bookworm
     timeout-minutes: 90
@@ -47,6 +57,19 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           corepack enable
           corepack prepare "pnpm@$PNPM_VERSION" --activate
+
+      - name: Start sccache
+        id: sccache
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
+          export SCCACHE_S3_KEY_PREFIX="peervox-client/ci/linux-x64/$lockhash/"
+          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
+          bash scripts/ci-sccache-start.sh
 
       - name: Frontend tests, build and audit
         working-directory: frontend
@@ -74,3 +97,12 @@ jobs:
           cargo install cargo-audit --locked
           cargo audit
           (cd src-tauri && cargo audit)
+
+      - name: Sccache statistics and disk cleanup
+        if: always()
+        shell: bash
+        run: |
+          sccache --show-stats || true
+          sccache --stop-server || true
+          cargo clean || true
+          cargo clean --manifest-path src-tauri/Cargo.toml || true
