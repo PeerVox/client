@@ -163,8 +163,13 @@ main() {
   esac
 
   chmod +x "$file"
-  (cd "$TMP" && "$file" --appimage-extract '*.png' >/dev/null 2>&1) || true
-  local icon; icon="$(find "$TMP/squashfs-root" -maxdepth 1 -name '*.png' -print -quit 2>/dev/null || true)"
+  # L'icône à la racine de l'AppImage est un lien : on extrait les vrais fichiers.
+  (cd "$TMP" && "$file" --appimage-extract 'usr/share/icons/hicolor/*/apps/*.png' >/dev/null 2>&1) || true
+  local icon=''
+  if [ -d "$TMP/squashfs-root" ]; then
+    icon="$(find "$TMP/squashfs-root" -type f -name '*.png' -printf '%s %p\n' | sort -rn | sed -n '1s/^[0-9]* //p')"
+  fi
+  [ -n "$icon" ] || say 'Attention : icône introuvable, le menu utilisera une icône par défaut.'
 
   cat >"$TMP/peervox.desktop" <<EOF
 [Desktop Entry]
@@ -181,7 +186,7 @@ EOF
   as_owner "$bin" mkdir -p "$bin"
   as_owner "$apps" mkdir -p "$apps"
   as_owner "$dir" install -m 755 "$file" "$dir/PeerVox.AppImage"
-  if [ -n "$icon" ]; then as_owner "$dir" install -m 644 "$(readlink -f "$icon")" "$dir/peervox.png"; fi
+  if [ -n "$icon" ]; then as_owner "$dir" install -m 644 "$icon" "$dir/peervox.png"; fi
   printf '%s\n' "$version" >"$TMP/VERSION"
   as_owner "$dir" install -m 644 "$TMP/VERSION" "$dir/VERSION"
   as_owner "$apps" install -m 644 "$TMP/peervox.desktop" "$apps/peervox.desktop"
