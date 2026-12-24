@@ -173,7 +173,7 @@ jobs:
           basename "$artifact" > "$signature_dir/linux-x86_64-appimage.name"
 
       - name: Transmit updater signature
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: signature-linux-x86_64-appimage
           path: signatures/
@@ -182,7 +182,7 @@ jobs:
 
       - name: Upload Linux x64 distribution files
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: distribution-linux-x64
           path: dist/*
@@ -484,7 +484,7 @@ jobs:
           basename "$artifact" > "$signature_dir/linux-x86_64-appimage-arch.name"
 
       - name: Transmit updater signature
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: signature-linux-x86_64-appimage-arch
           path: signatures/
@@ -492,7 +492,7 @@ jobs:
           retention-days: 3
 
       - name: Upload Arch distribution files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: distribution-linux-arch
           path: dist/*
@@ -573,7 +573,7 @@ jobs:
           echo "Windows x64 portable: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload portable Windows x64 EXE
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: distribution-windows-x64-portable
           path: dist/*
@@ -662,7 +662,7 @@ jobs:
           basename "$artifact" > "$signature_dir/windows-x86_64-nsis.name"
 
       - name: Transmit updater signature
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: signature-windows-x86_64-nsis
           path: signatures/
@@ -670,7 +670,7 @@ jobs:
           retention-days: 3
 
       - name: Upload Windows x64 NSIS installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: distribution-windows-x64-nsis
           path: dist/*
