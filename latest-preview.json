@@ -1,19 +1,19 @@
 {
-  "version": "1.0.0-rc.43",
-  "notes": "PeerVox 1.0.0-rc.43",
-  "pub_date": "2026-12-24T10:07:21Z",
+  "version": "1.0.0-rc.44",
+  "notes": "PeerVox 1.0.0-rc.44",
+  "pub_date": "2026-12-24T12:54:14Z",
   "platforms": {
     "linux-x86_64-appimage": {
-      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.43/PeerVox-v1.0.0-rc.43-linux-x64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZFJHaE5Lb2JxQ3ZXeXhwT2RYcS9QWnhQSGp2WjROTjF3c05DbTNtQWtQUms2Q2RxMUorRHFESldGOU9GdVNleE5FRVM3TVFLMC9SekZDZXpkY1J3WlFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTA2Nzg2CWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDMtbGludXgteDY0LkFwcEltYWdlCXZlcnNpb246MS4wLjAtcmMuNDMKeFloQTdtVlp2a2xnYjFzU2JGVThrT1BPRkZPNFlKL1lnZ0UrekpjS1JTQW5tVm9QRTR1WW4wWHV6WTNWbHQ3cE9yU21xUHB6dk9JTXZIM3UrSjRZQVE9PQo="
+      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.44/PeerVox-v1.0.0-rc.44-linux-x64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZGFOZllVa1JxMUVxR2JWVWh6YnRnWUxDTlMvdUVvZU1yMmlGK1ZCRldUejhITVAvbHRUU0ZvakkxdlhwbStOb2svVi9YWWNQZ2lIRWRRUmR4RHVablFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTE2Nzk4CWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDQtbGludXgteDY0LkFwcEltYWdlCXZlcnNpb246MS4wLjAtcmMuNDQKTU13akhmeDQ1cVBBcm51d2FqZWc1a0paa05wdXRoTzU4akZ4N3pWM3J6bjhFRTlvdWIzNFZqSnE5Mi9KaXpwUkpaMEd0bHY2dmRnSTFXK2F0Q3RDREE9PQo="
     },
     "linux-x86_64-appimage-arch": {
-      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.43/PeerVox-v1.0.0-rc.43-linux-arch.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZFRDVW4zaWQ3SFQvd2h4QjdpSVc4Z1FiU2dOOG5nc3JhdUE5L3B4Zy9xek9hYjdvSUV6aXlIY09iR3BNQmJrQ0tOaDgvRHRyOW9VQ0hrVVNXenZLZ0FjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTA1MzQ1CWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDMtbGludXgtYXJjaC5BcHBJbWFnZQl2ZXJzaW9uOjEuMC4wLXJjLjQzCmhEWU5pZmFjYzhQK0JGR251UmpNbHJ2MkcvdzJDTkxDWStNdmtOQkZKckt0LzhnQVY1dDRYSklqb2tXQlR3YXI2bTY2akMxSVd1VDd4Z3FqOG1ka0RnPT0K"
+      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.44/PeerVox-v1.0.0-rc.44-linux-arch.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZGNBRVBmYWdxdDJIcTV5STBSYnZWOVVjbDZhSjJFV3g5Q1QwQ0lNMDhNUUNvcmVTUy9LVGx3R0hQaXhOdnRxcmV6dGhMNmpxZ1pmdVFCaUlWM2R6WmdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTE1NjAwCWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDQtbGludXgtYXJjaC5BcHBJbWFnZQl2ZXJzaW9uOjEuMC4wLXJjLjQ0CmJsNDVtT3FOYUdvRUFqKzY4emVwTEszZjR0TEhPblFnWWdxWmRXWjJ0VlZhcHhSUzlMTnlmUzV6aUpWZHpiSlYxOEhqeE8zME5NL3pBNlBhVDE4M0RnPT0K"
     },
     "windows-x86_64-nsis": {
-      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.43/PeerVox-v1.0.0-rc.43-win-x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZGRCUnFMbHVISU9ORmM3Q2FWeGZLdUg1YkpodXpkWDlibEgxLzBZWVpwUzlpK3VsU1I2eTVOcVZUdU0rSkszN0Z0ZEZKNWh0U29vaXF4eHZjUlpIVkFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTA1MDQ0CWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDMtd2luLXg2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMC1yYy40Mwo1aDA0VllYRFJTUndQeHg2cEMxWi9BS3dqUjYwYko4RzZYMHBGOWsxeTB4am1RYmdySUd1blhCWVdEbDlub3g2alo5Y3BiSkhNVjh4MGVOS1JUb2ZCZz09Cg=="
+      "url": "https://github.com/PeerVox/client/releases/download/v1.0.0-rc.44/PeerVox-v1.0.0-rc.44-win-x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcDkwOE9sZTRYZGMvRTBvalZiak1IZjRPN1ZiSUhhV29ncEV4ZXhWUW1OYnpuVUV3UDFZWDNwSWdMVXlnWEt1bVFTRUdmcENCY1ZsRWJGUE5WQi9zY080cklhN1F1OFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTE1Nzg2CWZpbGU6UGVlclZveC12MS4wLjAtcmMuNDQtd2luLXg2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMC1yYy40NAo3ZFVmRE0vMlFPd000OFd0SWRYNW15a3B3UVZUQzAvRUM2N2hMaGY2NXl5eFNudFdZNnVyTmhhY2FtYkQ5NTlqbFFvQnVZNkRWVVlOSklvbkh1VmVBQT09Cg=="
     }
   }
 }
