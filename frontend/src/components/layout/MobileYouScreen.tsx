@@ -13,7 +13,7 @@ import { HubUpdateDot } from '../projectHub/HubUpdateDot';
 
 /**
  * A row on the You screen. `badge` is drawn at the trailing edge, before the
- * chevron; a badge must name itself (the Backspace row passes `HubUpdateDot`,
+ * chevron; a badge must name itself (the PeerVox row passes `HubUpdateDot`,
  * which carries its own label).
  */
 interface ActionRow {

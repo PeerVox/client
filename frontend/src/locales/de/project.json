@@ -15,8 +15,8 @@
     "action": "Versionshinweise lesen"
   },
   "community": {
-    "title": "Der Backspace-Community beitreten",
-    "body": "Sprich mit den Leuten, die Backspace entwickeln, stell Fragen und gib Feedback.",
+    "title": "Der PeerVox-Community beitreten",
+    "body": "Sprich mit den Leuten, die PeerVox entwickeln, stell Fragen und gib Feedback.",
     "join": "Beitreten",
     "open": "Öffnen",
     "pending": "Anfrage gesendet",
@@ -28,11 +28,6 @@
     "title": "Das Projekt unterstützen",
     "body": "Hilft, die Entwicklerlizenzen für die App-Stores und die übrigen Kosten des Projekts zu bezahlen.",
     "action": "Auf Ko-fi unterstützen"
-  },
-  "insights": {
-    "title": "Insights",
-    "body": "Öffentliche Zahlen zu Downloads, Instanzen und Aktivität.",
-    "action": "Insights öffnen"
   },
   "report": {
     "title": "Fehler melden oder Funktion vorschlagen",
@@ -57,6 +52,7 @@
     "license": "Lizenz (AGPL-3.0)",
     "security": "Sicherheitsproblem melden",
     "contributors": "Mitwirkende",
-    "source": "Quellcode auf GitHub"
+    "source": "Quellcode auf GitHub",
+    "basedOn": "Basiert auf Backspace von Jannis Braun."
   }
 }

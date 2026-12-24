@@ -6,7 +6,6 @@ import { AppLayout } from './components/layout/AppLayout';
 import { TitleBarStrip } from './components/layout/TitleBarStrip';
 import { JoinPage } from './components/JoinPage';
 import { SwAutoUpdate } from './components/ui/SwUpdatePrompt';
-import { TelemetryAsk } from './components/telemetry/TelemetryAsk';
 import { ScreenShareSetup } from './components/voice/ScreenShareSetup';
 import { useAuthStore } from './stores/authStore';
 import { titleBarMode } from './platform/platform';
@@ -62,7 +61,6 @@ export function App() {
       {barMode === 'electron' && <TitleBarStrip />}
       <div className={showTitleBar ? 'flex-1 min-h-0' : 'contents'}>
         <SwAutoUpdate />
-        <TelemetryAsk />
         <ScreenShareSetup />
         <Routes>
           <Route
@@ -109,6 +107,8 @@ export function App() {
               </ProtectedRoute>
             }
           />
+          {/* The page's address before the project was renamed. */}
+          <Route path="/backspace" element={<Navigate to="/peervox" replace />} />
           <Route path="/" element={<Navigate to="/channels/@me" replace />} />
           <Route path="*" element={<Navigate to="/channels/@me" replace />} />
         </Routes>

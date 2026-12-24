@@ -7,7 +7,7 @@ import {
 } from './systemAudioNote';
 
 describe('systemAudioNote', () => {
-  it('warns before System Audio is on where the OS captures Backspace too', () => {
+  it('warns before System Audio is on where the OS captures PeerVox too', () => {
     for (const checked of [false, true]) {
       expect(systemAudioNote('win32', 'included', checked)).toEqual({ key: 'includedWindows', tone: 'warning' });
       expect(systemAudioNote('darwin', 'included', checked)).toEqual({ key: 'includedMac', tone: 'warning' });
@@ -16,7 +16,7 @@ describe('systemAudioNote', () => {
     }
   });
 
-  it('says Backspace is left out once System Audio is on where the OS can', () => {
+  it('says PeerVox is left out once System Audio is on where the OS can', () => {
     expect(systemAudioNote('win32', 'excluded', true)).toEqual({ key: 'excluded', tone: 'info' });
     expect(systemAudioNote('darwin', 'excluded', true)).toEqual({ key: 'excludedMac', tone: 'info' });
     expect(systemAudioNote('win32', 'excluded', false)).toBeNull();
@@ -37,7 +37,7 @@ describe('systemAudioNote', () => {
 
 describe('useOwnAudioInSystemAudio', () => {
   // On Linux the main process answers `excluded` only to a client that opens its
-  // PipeWire source; the loopback an older client uses carries Backspace's playback.
+  // PipeWire source; the loopback an older client uses carries PeerVox's playback.
   beforeEach(() => { resetSystemAudioCapabilityForTests(); });
   afterEach(() => {
     delete (window as { peervox?: PeerVoxElectronAPI }).peervox;

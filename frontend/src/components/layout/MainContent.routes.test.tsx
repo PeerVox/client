@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 describe('MainContent home pages', () => {
-  it('renders the Backspace page on /peervox', () => {
+  it('renders the PeerVox page on /peervox', () => {
     renderAt('/peervox');
     expect(screen.getByTestId('page')).toHaveTextContent('peervox');
   });
@@ -54,7 +54,7 @@ describe('MainContent home pages', () => {
     expect(screen.getByTestId('page')).toHaveTextContent('friends');
   });
 
-  it('renders the Backspace page on /peervox before the previous space is cleared', () => {
+  it('renders the PeerVox page on /peervox before the previous space is cleared', () => {
     // The route effect that clears the space runs after the first render.
     useSpaceStore.setState({ currentSpaceId: 'space-1' });
     renderAt('/peervox');

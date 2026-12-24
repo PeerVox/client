@@ -288,7 +288,7 @@ type Phase =
   | { kind: 'home'; space: TaggedExploreSpace };
 
 /**
- * "Join the Backspace community": joins the project's community space, on
+ * "Join the PeerVox community": joins the project's community space, on
  * whichever instance `target` names.
  *
  * Privacy: nothing contacts the community instance until the user clicks

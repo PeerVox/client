@@ -21,7 +21,7 @@
         },
         "global": {
           "label": "Allow global listing",
-          "description": "Each space can then be manually listed in the global Backspace directory from its own Discovery settings."
+          "description": "Each space can then be manually listed in the global PeerVox directory from its own Discovery settings."
         }
       },
       "unconfigured": "This instance is not configured to reach a directory, so nothing here can be listed globally."
@@ -58,7 +58,7 @@
     "supportCard": {
       "label": "PeerVox page",
       "toggleLabel": "Show the Support card",
-      "toggleDescription": "Shows a card on the Backspace page that links to the project's Ko-fi page. Turning it off hides only that card."
+      "toggleDescription": "Shows a card on the PeerVox page that links to the project's Ko-fi page. Turning it off hides only that card."
     },
     "gif": {
       "label": "GIF Search",
@@ -461,8 +461,7 @@
       "streaming": "Streaming",
       "storage": "Storage",
       "updates": "Updates",
-      "users": "Users",
-      "telemetry": "Say hi"
+      "users": "Users"
     }
   }
 }

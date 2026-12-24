@@ -8,6 +8,9 @@ import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from './spaceSt
 import { useAuthStore } from './authStore';
 import { defaultShareAudio } from '../platform/platform';
 import { resumeAfkMedia } from '../utils/voiceActions';
+import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
+import { NOTHING_HIDDEN, type OwnViewHidden } from '../utils/ownView';
+import { EMPTY_ARRANGEMENT, type TileArrangement, type VoiceLayout } from '../utils/tileArrangement';
 
 export interface ScreenShareConfig {
   height: number | 'native';
@@ -137,10 +140,24 @@ export interface VoiceState {
   setConnectionQuality: (q: VoiceConnectionQuality, identity?: string) => void;
   inputVolume: number;  // 0-200 (100 = default)
   outputVolume: number; // 0-200 (100 = default)
+  /** Global volume for remote screen-share audio only; independent of
+   * `outputVolume` (voice + sound effects). 0-200 (100 = default). */
+  streamOutputVolume: number;
+  setStreamOutputVolume: (volume: number) => void;
   inputDeviceId: string;
   outputDeviceId: string;
+  /**
+   * Output device for remote screen-share audio only. `STREAM_OUTPUT_FOLLOW_VOICE`
+   * (the default) follows `outputDeviceId`; `'default'` is the system default;
+   * any other value is a concrete device id independent of the voice output.
+   */
+  streamOutputDeviceId: string;
   cameraDeviceId: string | null; // null = auto-select on next camera enable
   focusedParticipantId: string | null;
+  /** How the call surface lays out its tiles on desktop. Persisted. */
+  voiceLayout: VoiceLayout;
+  /** Where the user put the tiles in this call; forgotten when the call ends. */
+  tileArrangement: TileArrangement;
   screenShareConfig: ScreenShareConfig;
   /**
    * The source shared last time, so the setup screen can stage it again
@@ -180,6 +197,12 @@ export interface VoiceState {
   setVoiceJoinConfirmEnabled: (enabled: boolean) => void;
   voiceJoinClickDelayMs: number;             // double-click window, VOICE_JOIN_CLICK_DELAY_{MIN,MAX}_MS, default 250
   setVoiceJoinClickDelayMs: (ms: number) => void;
+  /** Which of their own tiles the user hides on this device. Never sent. */
+  ownViewHidden: OwnViewHidden;
+  setOwnViewHidden: (patch: Partial<OwnViewHidden>) => void;
+  /** Keep `ownViewHidden` for the next calls. Off (default), it is cleared on leaving voice. */
+  ownViewRemembered: boolean;
+  setOwnViewRemembered: (remembered: boolean) => void;
   streamAttenuationEnabled: boolean;        // global toggle, default true
   streamAttenuationStrength: number;        // 0-100, default 50
   setStreamVolume: (userId: string, volume: number) => void;
@@ -212,6 +235,7 @@ export interface VoiceState {
   setOutputVolume: (volume: number) => void;
   setInputDevice: (deviceId: string) => void;
   setOutputDevice: (deviceId: string) => void;
+  setStreamOutputDevice: (deviceId: string) => void;
   setCameraDeviceId: (deviceId: string | null) => void;
   pruneStaleDevices: () => Promise<void>;
   pttActive: boolean;
@@ -223,6 +247,8 @@ export interface VoiceState {
   toggleDeafen: () => void;
   toggleAfk: () => void;
   setFocusedParticipant: (id: string | null) => void;
+  setVoiceLayout: (layout: VoiceLayout) => void;
+  setTileArrangement: (arrangement: Partial<TileArrangement>) => void;
   setScreenShareConfig: (config: Partial<ScreenShareConfig>) => void;
   setLastScreenShareSourceId: (sourceId: string | null) => void;
   noiseSuppression: boolean;
@@ -332,6 +358,11 @@ function resumePausedAfkMedia(): void {
   }
 }
 
+/** The `ownViewHidden` part of the state once the user left voice: kept only when they asked for it. */
+function ownViewAfterLeaving(state: Pick<VoiceState, 'ownViewHidden' | 'ownViewRemembered'>): Pick<VoiceState, 'ownViewHidden'> {
+  return { ownViewHidden: state.ownViewRemembered ? state.ownViewHidden : NOTHING_HIDDEN };
+}
+
 export const useVoiceStore = create<VoiceState>()(
   persist(
     (set, get) => ({
@@ -357,10 +388,14 @@ export const useVoiceStore = create<VoiceState>()(
       connectionQualities: new Map(),
       inputVolume: 100,
       outputVolume: 100,
+      streamOutputVolume: 100,
       inputDeviceId: 'default',
       outputDeviceId: 'default',
+      streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
       cameraDeviceId: null,
       focusedParticipantId: null,
+      voiceLayout: 'stage',
+      tileArrangement: EMPTY_ARRANGEMENT,
       screenShareConfig: { height: 720, fps: 60, mode: 'gaming', customBitrateKbps: null, shareAudio: defaultShareAudio(), codec: 'vp9' },
       lastScreenShareSourceId: null,
       participantVolumes: new Map(),
@@ -392,6 +427,10 @@ export const useVoiceStore = create<VoiceState>()(
       setVoiceJoinConfirmEnabled: (enabled) => set({ voiceJoinConfirmEnabled: enabled }),
       voiceJoinClickDelayMs: VOICE_JOIN_CLICK_DELAY_DEFAULT_MS,
       setVoiceJoinClickDelayMs: (ms) => set({ voiceJoinClickDelayMs: clampVoiceJoinClickDelay(ms) }),
+      ownViewHidden: NOTHING_HIDDEN,
+      setOwnViewHidden: (patch) => set((state) => ({ ownViewHidden: { ...state.ownViewHidden, ...patch } })),
+      ownViewRemembered: false,
+      setOwnViewRemembered: (remembered) => set({ ownViewRemembered: remembered }),
 
       // Stream widget state
       streamVolumes: new Map(),
@@ -515,7 +554,13 @@ export const useVoiceStore = create<VoiceState>()(
 
       setIncomingCall: (call) => set({ incomingCall: call }),
       setOutgoingCall: (call) => set({ outgoingCall: call }),
-      setActiveDmCall: (call) => set({ activeDmCall: call }),
+      setActiveDmCall: (call) => set((state) => ({
+        activeDmCall: call,
+        // Hanging up a DM call does not go through `leaveVoice`.
+        ...(call === null && state.activeDmCall !== null && ownViewAfterLeaving(state)),
+        // Tile keys belong to one room; another call starts unarranged.
+        ...(call?.dmChannelId !== state.activeDmCall?.dmChannelId && { tileArrangement: EMPTY_ARRANGEMENT }),
+      })),
 
       setVoiceUsers: (channelId, userIds) => {
         set((state) => {
@@ -569,6 +614,8 @@ export const useVoiceStore = create<VoiceState>()(
         ...(!channelId && { ...state.afkPreviousAudio, afkPreviousAudio: null }),
         currentVoiceChannelId: channelId,
         activeDmCall: null,
+        // Tile keys belong to one room; another channel starts unarranged.
+        ...(channelId !== state.currentVoiceChannelId && { tileArrangement: EMPTY_ARRANGEMENT }),
       })),
 
       setParticipants: (participants) => set({ participants }),
@@ -595,10 +642,14 @@ export const useVoiceStore = create<VoiceState>()(
         AudioManager.getInstance().setInputVolume(volume);
       },
       setOutputVolume: (volume) => set({ outputVolume: volume }),
-      
+
+      setStreamOutputVolume: (volume) => set({ streamOutputVolume: volume }),
+
       setInputDevice: (deviceId) => set({ inputDeviceId: deviceId }),
 
       setOutputDevice: (deviceId) => set({ outputDeviceId: deviceId }),
+
+      setStreamOutputDevice: (deviceId) => set({ streamOutputDeviceId: deviceId }),
 
       setCameraDeviceId: (deviceId) => set({ cameraDeviceId: deviceId }),
 
@@ -625,6 +676,11 @@ export const useVoiceStore = create<VoiceState>()(
           }
           if (audioOutIds.size > 0 && s.outputDeviceId !== 'default' && !audioOutIds.has(s.outputDeviceId)) {
             next.outputDeviceId = 'default';
+          }
+          if (audioOutIds.size > 0 && s.streamOutputDeviceId !== 'default'
+            && s.streamOutputDeviceId !== STREAM_OUTPUT_FOLLOW_VOICE
+            && !audioOutIds.has(s.streamOutputDeviceId)) {
+            next.streamOutputDeviceId = STREAM_OUTPUT_FOLLOW_VOICE;
           }
           if (videoInIds.size > 0 && s.cameraDeviceId !== null && !videoInIds.has(s.cameraDeviceId)) {
             next.cameraDeviceId = null;
@@ -690,6 +746,10 @@ export const useVoiceStore = create<VoiceState>()(
       toggleScreenShare: () => set((state) => ({ isScreenSharing: !state.isScreenSharing })),
 
       setFocusedParticipant: (id) => set({ focusedParticipantId: id }),
+      setVoiceLayout: (layout) => set({ voiceLayout: layout }),
+      setTileArrangement: (arrangement) => set((state) => ({
+        tileArrangement: { ...state.tileArrangement, ...arrangement },
+      })),
       setLastScreenShareSourceId: (sourceId) => set({ lastScreenShareSourceId: sourceId }),
       setScreenShareConfig: (config) => set((state) => ({
         screenShareConfig: { ...state.screenShareConfig, ...config },
@@ -768,7 +828,8 @@ export const useVoiceStore = create<VoiceState>()(
         voiceUserStates: new Map(),
       }),
 
-      resetSession: () => set({
+      resetSession: () => set((state) => ({
+        ...ownViewAfterLeaving(state),
         // Connection state
         voiceUsers: new Map(),
         voiceChannelElapsedSeconds: new Map(),
@@ -783,6 +844,7 @@ export const useVoiceStore = create<VoiceState>()(
         connectionQuality: 'unknown',
         connectionQualities: new Map(),
         focusedParticipantId: null,
+        tileArrangement: EMPTY_ARRANGEMENT,
         // Call state
         incomingCall: null,
         outgoingCall: null,
@@ -804,7 +866,7 @@ export const useVoiceStore = create<VoiceState>()(
         permissionMutedUserIds: new Set(),
         // Mic permission gate
         micPermissionDenied: false,
-      }),
+      })),
 
       clearVoiceUsersForOrigin: (origin: string) => {
         const { channelOriginMap } = useSpaceStore.getState();
@@ -855,6 +917,7 @@ export const useVoiceStore = create<VoiceState>()(
             connectionQuality: 'unknown',
             connectionQualities: new Map(),
             focusedParticipantId: null,
+            tileArrangement: EMPTY_ARRANGEMENT,
             activeDmCall: null,
             outgoingCall: null,
             deafenedUserIds: new Set(),
@@ -866,6 +929,7 @@ export const useVoiceStore = create<VoiceState>()(
             streamWatchers: new Map(),
             voiceUsers,
             voiceChannelElapsedSeconds,
+            ...ownViewAfterLeaving(state),
             // Reset mic permission flag on leave so the next join attempts a
             // fresh getUserMedia (the user may have granted permission via
             // OS settings while disconnected).
@@ -886,7 +950,8 @@ export const useVoiceStore = create<VoiceState>()(
       // Force disconnect: clear local connection state but do NOT touch voiceUsers.
       // Used for involuntary disconnects (identity collision, server shutdown, etc.)
       // where the server is the authority on who's actually in voice.
-      handleForceDisconnect: () => set({
+      handleForceDisconnect: () => set((state) => ({
+        ...ownViewAfterLeaving(state),
           currentVoiceChannelId: null,
           ...get().afkPreviousAudio,
           afkPreviousAudio: null,
@@ -901,6 +966,7 @@ export const useVoiceStore = create<VoiceState>()(
           connectionQuality: 'unknown',
           connectionQualities: new Map(),
           focusedParticipantId: null,
+          tileArrangement: EMPTY_ARRANGEMENT,
           activeDmCall: null,
           outgoingCall: null,
           deafenedUserIds: new Set(),
@@ -911,7 +977,7 @@ export const useVoiceStore = create<VoiceState>()(
           unwatchedCameras: new Set(),
           streamWatchers: new Map(),
           micPermissionDenied: false,
-      }),
+      })),
 
       reset: () => set({
         voiceUsers: new Map(),
@@ -932,10 +998,13 @@ export const useVoiceStore = create<VoiceState>()(
         connectionQualities: new Map(),
         inputVolume: 100,
         outputVolume: 100,
+        streamOutputVolume: 100,
         inputDeviceId: 'default',
         outputDeviceId: 'default',
+        streamOutputDeviceId: STREAM_OUTPUT_FOLLOW_VOICE,
         cameraDeviceId: null,
         focusedParticipantId: null,
+        tileArrangement: EMPTY_ARRANGEMENT,
         participantVolumes: new Map(),
         participantMutes: new Map(),
         incomingCall: null,
@@ -951,6 +1020,8 @@ export const useVoiceStore = create<VoiceState>()(
         spaceMutedUserIds: new Set(),
         spaceDeafenedUserIds: new Set(),
         permissionMutedUserIds: new Set(),
+        ownViewHidden: NOTHING_HIDDEN,
+        ownViewRemembered: false,
         micPermissionDenied: false,
       }),
     }),
@@ -1036,8 +1107,10 @@ export const useVoiceStore = create<VoiceState>()(
         isDeafened: state.afkPreviousAudio?.isDeafened ?? state.isDeafened,
         inputVolume: state.inputVolume,
         outputVolume: state.outputVolume,
+        streamOutputVolume: state.streamOutputVolume,
         inputDeviceId: state.inputDeviceId,
         outputDeviceId: state.outputDeviceId,
+        streamOutputDeviceId: state.streamOutputDeviceId,
         cameraDeviceId: state.cameraDeviceId,
         screenShareConfig: state.screenShareConfig,
         lastScreenShareSourceId: state.lastScreenShareSourceId,
@@ -1051,6 +1124,9 @@ export const useVoiceStore = create<VoiceState>()(
         pipEnabled: state.pipEnabled,
         voiceJoinConfirmEnabled: state.voiceJoinConfirmEnabled,
         voiceJoinClickDelayMs: state.voiceJoinClickDelayMs,
+        ownViewHidden: state.ownViewRemembered ? state.ownViewHidden : NOTHING_HIDDEN,
+        ownViewRemembered: state.ownViewRemembered,
+        voiceLayout: state.voiceLayout,
         streamAttenuationEnabled: state.streamAttenuationEnabled,
         streamAttenuationStrength: state.streamAttenuationStrength,
         // Per-user preferences (Map → plain object for JSON)

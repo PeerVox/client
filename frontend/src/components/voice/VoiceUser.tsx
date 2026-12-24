@@ -2,10 +2,12 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProfileAvatar } from '../ui/ProfileAvatar';
 import { useVoiceStore } from '../../stores/voiceStore';
-import { useContextMenuStore } from '../../stores/contextMenuStore';
+import { useContextMenuStore, type ContextMenuItem } from '../../stores/contextMenuStore';
 import { buildParticipantMenuItems } from './voiceMenuItems';
 import { VoiceStatusBadges, useVoiceStatusBadges } from './VoiceStatusBadges';
 import { useVoiceParticipantMeta } from '../../hooks/useVoiceParticipantMeta';
+import { pointAnchor } from '../../hooks/useFloatingPosition';
+import { resolveChannelPerson, usePersonMenu } from '../ui/usePersonMenu';
 import type { UserTile } from '../../hooks/useLiveKit';
 
 interface VoiceUserProps {
@@ -13,9 +15,11 @@ interface VoiceUserProps {
   large?: boolean;
   edgeToEdge?: boolean;
   chromeVisible?: boolean;
+  /** Offered at the top of the tile's context menu by a layout that can move it. */
+  layoutMenuItem?: ContextMenuItem;
 }
 
-export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = true }: VoiceUserProps) {
+export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = true, layoutMenuItem }: VoiceUserProps) {
   const { t } = useTranslation(['voice', 'common']);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -25,6 +29,7 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
   const badges = useVoiceStatusBadges(participant);
 
   const openContextMenu = useContextMenuStore((s) => s.open);
+  const buildPersonItems = usePersonMenu();
 
   const [, forceUpdate] = useState(0);
 
@@ -62,15 +67,22 @@ export function VoiceUser({ tile, large, edgeToEdge = false, chromeVisible = tru
   // Context Menu
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
-      if (isLocal || !currentVoiceChannelId) return;
+      const items: ContextMenuItem[] = [];
+      if (layoutMenuItem) items.push(layoutMenuItem, { key: 'layout-sep', type: 'separator' });
+      if (!isLocal) {
+        items.push(...buildPersonItems(
+          resolveChannelPerson(currentVoiceChannelId, participant.userId, { user, origin: userOrigin }),
+          pointAnchor(e.clientX, e.clientY),
+        ));
+        // In a DM call the participant's items are about the person only.
+        if (currentVoiceChannelId) items.push(...buildParticipantMenuItems(participant.userId, currentVoiceChannelId));
+      }
+      if (items.length === 0) return;
       e.preventDefault();
       e.stopPropagation();
-      openContextMenu(
-        { x: e.clientX, y: e.clientY },
-        buildParticipantMenuItems(participant.userId, currentVoiceChannelId),
-      );
+      openContextMenu({ x: e.clientX, y: e.clientY }, items);
     },
-    [isLocal, currentVoiceChannelId, participant.userId, openContextMenu],
+    [isLocal, currentVoiceChannelId, participant.userId, user, userOrigin, openContextMenu, buildPersonItems, layoutMenuItem],
   );
 
   return (

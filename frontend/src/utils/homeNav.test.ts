@@ -6,7 +6,7 @@ describe('activeHomeNavItem', () => {
     expect(activeHomeNavItem('/explore', null)).toBe('explore');
   });
 
-  it('selects Backspace on /peervox', () => {
+  it('selects PeerVox on /peervox', () => {
     expect(activeHomeNavItem('/peervox', null)).toBe('peervox');
   });
 
@@ -28,7 +28,7 @@ describe('activeHomeNavItem', () => {
   });
 
   it('does not treat a path that only starts with a page name as that page', () => {
-    expect(activeHomeNavItem('/backspace-old', null)).toBe('friends');
+    expect(activeHomeNavItem('/peervox-old', null)).toBe('friends');
     expect(activeHomeNavItem('/explorer', null)).toBe('friends');
   });
 });

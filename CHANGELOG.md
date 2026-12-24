@@ -3,6 +3,12 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [Non publié]
+
+### Synchronisation avec PeerVox/PeerVox
+- Client web synchronisé avec le dépôt principal (main, 2eb8dd3e) ; nouvelle procédure `scripts/sync-upstream.py`.
+- Icônes de l'application au logo PeerVox.
+
 ## [1.0.0-rc.42]
 
 ### Chaîne de build

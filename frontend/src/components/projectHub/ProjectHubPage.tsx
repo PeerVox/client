@@ -26,16 +26,6 @@ function SupportIcon() {
   );
 }
 
-function InsightsIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 20V10" />
-      <path d="M12 20V4" />
-      <path d="M6 20v-6" />
-    </svg>
-  );
-}
-
 function HostIcon() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -109,8 +99,8 @@ function useArrivalSnapshot(live: { state: HubUpdateState; version: string | nul
 // ─── Page ───────────────────────────────────────────────────────────────────
 
 /**
- * The Backspace page: what the project is, what changed, and where to go for
- * the community, funding, numbers, reports, self-hosting and the desktop app,
+ * The PeerVox page: what the project is, what changed, and where to go for
+ * the community, funding, reports, self-hosting and the desktop app,
  * then which instance the user is on.
  *
  * Used by the desktop route `/peervox` and by the mobile screen, which
@@ -176,10 +166,6 @@ export function ProjectHubPage(props: { links?: ProjectLinks; showTopBar?: boole
               </HubCard>
             )}
 
-            <HubCard accent="sky" icon={<InsightsIcon />} title={t('insights.title')} body={t('insights.body')}>
-              <HubLinkAction href={links.insights}>{t('insights.action')}</HubLinkAction>
-            </HubCard>
-
             <ReportCard version={live.version} />
 
             <HubCard accent="coral" icon={<HostIcon />} title={t('host.title')} body={t('host.body')}>
@@ -214,6 +200,7 @@ export function ProjectHubPage(props: { links?: ProjectLinks; showTopBar?: boole
             <a href={links.repository} target="_blank" rel="noopener noreferrer" className="text-txt-tertiary hover:text-txt-secondary transition-colors">
               {t('footer.source')}
             </a>
+            <span className="w-full text-txt-tertiary">{t('footer.basedOn')}</span>
           </footer>
         </div>
       </div>

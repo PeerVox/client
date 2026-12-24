@@ -41,6 +41,17 @@
     "showMembers": "Mostrar membros",
     "hideMembers": "Ocultar membros"
   },
+  "layout": {
+    "title": "Layout da chamada",
+    "grid": "Grade",
+    "stage": "Palco",
+    "stageSide": "Palco, faixa à direita",
+    "moveToStage": "Mostrar em tamanho grande",
+    "moveToStrip": "Mover para a faixa",
+    "emptyStage": "Arraste um bloco para cá para mostrá-lo em tamanho grande",
+    "backToStage": "Voltar à visualização em palco",
+    "returnToStageHint": "Clique para voltar à visualização em palco"
+  },
   "connectionInfo": {
     "title": "Informações da conexão",
     "notConnected": "Não conectado",
@@ -218,6 +229,14 @@
     "connectionInfo": "Informações da conexão",
     "noiseSuppressionOff": "Desativar supressão de ruído com IA",
     "noiseSuppressionOn": "Ativar supressão de ruído com IA"
+  },
+  "ownView": {
+    "title": "Minha visualização",
+    "localOnly": "Só você vê esta mudança. Os outros continuam vendo você.",
+    "hideTile": "Ocultar meu bloco",
+    "hideScreen": "Ocultar o bloco do meu compartilhamento de tela",
+    "remember": "Lembrar para a próxima vez",
+    "notSharing": "Você não está compartilhando a tela"
   },
   "status": {
     "dmCall": "Chamada em DM",

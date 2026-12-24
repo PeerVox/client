@@ -8,6 +8,8 @@ import { MobileScreenStack } from './MobileScreenStack';
 import { MobileBottomNav } from './MobileBottomNav';
 import { useSwipeGesture } from '../../hooks/useSwipeGesture';
 import { useVisualViewportInset } from '../../hooks/useVisualViewportInset';
+import { isStandalonePWA } from '../../platform/standalone';
+import { layoutPixels } from '../../platform/interfaceScale';
 
 import { MobileSpacesScreen } from './MobileSpacesScreen';
 import { MobileDmsScreen } from './MobileDmsScreen';
@@ -28,7 +30,6 @@ import { ExplorePage } from '../chat/ExplorePage';
 import {
   GeneralPanel,
   UpdatesPanel,
-  TelemetryPanel,
   RegistrationPanel,
   FederationPanel,
   StreamingPanel,
@@ -57,11 +58,11 @@ function MobileFederationPanelWrapper() {
 }
 
 /**
- * The Backspace page as a pushed screen: the screen header in place of the
+ * The PeerVox page as a pushed screen: the screen header in place of the
  * page's own top bar. `links` defaults to the real constant, as on the page;
  * the design workbench passes filled-in values.
  */
-export function MobilePeerVoxScreen({ links }: { links?: ProjectLinks }) {
+export function MobileProjectHubScreen({ links }: { links?: ProjectLinks }) {
   const { t } = useTranslation('project');
   return (
     <div className="flex flex-col h-full bg-surface-base">
@@ -124,17 +125,11 @@ export const mobileScreenMap: Readonly<Record<string, (params?: Record<string, s
       <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><UsersPanel /></SettingsPanelSuspense></div>
     </div>
   ),
-  'settings-instance-telemetry': () => (
-    <div className="flex flex-col h-full bg-surface-base">
-      <MobileScreenHeader title={i18n.t('settings:instance.tabs.telemetry')} rightActions={<TransferIndicator />} />
-      <div className="flex-1 overflow-y-auto p-4"><SettingsPanelSuspense><TelemetryPanel /></SettingsPanelSuspense></div>
-    </div>
-  ),
   'members': (params) => <MobileMembersScreen params={params} />,
   'group-dm-info': (params) => <MobileGroupDmInfo params={params} />,
   'voice-full': () => <MobileVoiceFullScreen />,
   'explore': () => <ExplorePage mobile />,
-  'peervox': () => <MobilePeerVoxScreen />,
+  'peervox': () => <MobileProjectHubScreen />,
 };
 
 export function MobileShell() {
@@ -156,19 +151,34 @@ export function MobileShell() {
     you: <MobileYouScreen />,
   };
 
-  // Size the shell to the visual viewport when the iOS soft keyboard is open
-  // so a `position: absolute; bottom: 0` child (the chat composer) lands on
-  // the keyboard's top edge — independent of how reliably the
-  // `visualViewport.resize` event fires in standalone PWA mode. When the
-  // keyboard is closed we use `100dvh` so the shell extends through the
-  // home-indicator safe area as designed. See `useVisualViewportInset` for
-  // the iOS-PWA-specific fallback (focusin polling) that updates `height`
-  // even when no `resize` event ever lands.
-  const { keyboardOpen, height: vvHeight } = useVisualViewportInset();
-  const shellHeight = keyboardOpen && vvHeight !== null ? `${vvHeight}px` : 'calc(100*var(--app-dvh))';
+  // The keyboard branch keeps the composer flush with the visual viewport.
+  // A standalone app fills #root, which tracks the space WebKit gives the
+  // page even when the large viewport extends past the app window. In a tab,
+  // the dynamic viewport accounts for the browser toolbars.
+  const { keyboardOpen, textInputFocused, height: vvHeight } = useVisualViewportInset();
+  const standalone = isStandalonePWA();
+  const shellHeight = keyboardOpen && vvHeight !== null
+    ? `${vvHeight}px`
+    : standalone ? '100%' : 'calc(100*var(--app-dvh))';
+
+  let tabBottomInset = 'var(--safe-bottom)';
+  if (standalone && /iPhone/.test(navigator.userAgent) && !textInputFocused && window.innerHeight > window.innerWidth) {
+    const layoutHeight = layoutPixels(window.innerHeight);
+    const viewportHeight = window.visualViewport?.scale === 1 && vvHeight !== null
+      ? Math.min(layoutHeight, vvHeight)
+      : layoutHeight;
+    const missingHeight = layoutPixels(window.screen.height) - viewportHeight;
+    if (missingHeight > 1) {
+      // Older iOS Home Screen installs can lose the status-bar height below
+      // the viewport while still reporting both insets. Credit that space
+      // toward the tab bar's bottom inset, capped at the reported top inset.
+      // With a native status bar and a zero top inset, this credits nothing.
+      tabBottomInset = `max(0px, var(--safe-bottom) - min(var(--safe-top), ${missingHeight}px))`;
+    }
+  }
 
   return (
-    <div className="flex flex-col" style={{ height: shellHeight }}>
+    <div className="flex flex-col box-border" style={{ height: shellHeight, paddingTop: 'var(--safe-top)' }}>
       <MobileScreenStack
         rootScreen={rootScreens[mobileScreen]}
         screenMap={mobileScreenMap}
@@ -178,7 +188,7 @@ export function MobileShell() {
       {(currentVoiceChannelId || activeDmCall) && <MobileVoiceMiniBar />}
 
       {/* Bottom nav — MobileBottomNav hides itself when stack is non-empty */}
-      <MobileBottomNav />
+      <MobileBottomNav bottomInset={tabBottomInset} />
     </div>
   );
 }

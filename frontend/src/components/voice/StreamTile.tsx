@@ -17,6 +17,8 @@ import { buildParticipantMenuItems } from './voiceMenuItems';
 import { VoiceStatusBadges, useVoiceStatusBadges } from './VoiceStatusBadges';
 import { StreamWatchersBadge } from './StreamWatchersBadge';
 import { useVoiceParticipantMeta } from '../../hooks/useVoiceParticipantMeta';
+import { pointAnchor } from '../../hooks/useFloatingPosition';
+import { resolveChannelPerson, usePersonMenu } from '../ui/usePersonMenu';
 import type { StreamTile as StreamTileType } from '../../hooks/useLiveKit';
 import type { TrackStatsSnapshot } from '../../hooks/useTrackStats';
 import {
@@ -29,6 +31,8 @@ interface StreamTileProps {
   large?: boolean;
   edgeToEdge?: boolean;
   chromeVisible?: boolean;
+  /** Offered at the top of the tile's context menu by a layout that can move it. */
+  layoutMenuItem?: ContextMenuItem;
   stats: TrackStatsSnapshot | null;
   /**
    * VoiceGrid shows a fullscreen button in this tile's top-right corner (in
@@ -213,7 +217,7 @@ function handleViewerWatchToggle(sharer: StreamWatchTarget, watching: boolean): 
   void room.localParticipant.publishData(payload, { reliable: true });
 }
 
-export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = true, stats, hasFullscreenAction = false }: StreamTileProps) {
+export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = true, stats, hasFullscreenAction = false, layoutMenuItem }: StreamTileProps) {
   const { t } = useTranslation(['voice', 'common']);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -245,6 +249,7 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
   const [qualityBadge, setQualityBadge] = useState<{ height: number; fps: number | null } | null>(null);
 
   const openContextMenu = useContextMenuStore((s) => s.open);
+  const buildPersonItems = usePersonMenu();
 
   const screenStat = stats?.videoTracks.find((track) =>
     track.source === 'screen_share'
@@ -442,9 +447,21 @@ export function StreamTile({ tile, large, edgeToEdge = false, chromeVisible = tr
         );
       }
 
+      // Who is sharing comes first, as in every other voice menu.
+      if (!isLocal) {
+        items.unshift(...buildPersonItems(
+          resolveChannelPerson(currentVoiceChannelId, userId, { user, origin: userOrigin }),
+          pointAnchor(e.clientX, e.clientY),
+        ));
+      }
+
+      if (layoutMenuItem) {
+        items.unshift(layoutMenuItem, { key: 'layout-sep', type: 'separator' });
+      }
+
       openContextMenu({ x: e.clientX, y: e.clientY }, items);
     },
-    [isLocal, isPaused, isAfk, userId, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, t],
+    [isLocal, isPaused, isAfk, userId, user, userOrigin, participant.identity, representsParticipant, currentVoiceChannelId, openContextMenu, buildPersonItems, t, layoutMenuItem],
   );
 
   const handleWatch = useCallback(() => {

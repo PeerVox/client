@@ -21,7 +21,7 @@ import { useInstanceStore, type ConnectedInstance } from '../../stores/instanceS
 import { api, HttpError, type PeerVoxApiClient } from '../../api/client';
 import { describeError } from '../../i18n/errors';
 
-const SWITCH = 'List in the global Backspace directory';
+const SWITCH = 'List in the global PeerVox directory';
 const ADMIN_OFF = 'Your instance administrator has to allow global listing.';
 // The same fact in the administrator's own voice, with the way out of it.
 const ADMIN_OFF_SELF = 'Global listing is not allowed on this instance.';
@@ -113,8 +113,8 @@ function remoteInstance(origin: string, getStreaming: () => Promise<InstanceStre
     origin,
     label: new URL(origin).host,
     token: 'tok',
-    user: { id: 'remote-user', username: 'jannis@home.test', displayName: 'Jannis' } as ConnectedInstance['user'],
-    username: 'jannis@home.test',
+    user: { id: 'remote-user', username: 'jasper@home.test', displayName: 'Jasper' } as ConnectedInstance['user'],
+    username: 'jasper@home.test',
     status: 'connected',
     api: { settings: { getStreaming } } as unknown as PeerVoxApiClient,
   };
@@ -126,8 +126,8 @@ function connectRemote(origin: string, answer: Promise<InstanceStreamingLimits>)
     origin,
     label: new URL(origin).host,
     token: 'tok',
-    user: { id: 'remote-user', username: 'jannis@home.test', displayName: 'Jannis' } as ConnectedInstance['user'],
-    username: 'jannis@home.test',
+    user: { id: 'remote-user', username: 'jasper@home.test', displayName: 'Jasper' } as ConnectedInstance['user'],
+    username: 'jasper@home.test',
     status: 'connected',
     api: { settings: { getStreaming } } as unknown as PeerVoxApiClient,
   };
