@@ -192,6 +192,7 @@ fn blob(root: &Path, renames: &Renames, rev: &str, path: &str) -> Result<Blob> {
 
 struct Renames {
     window: Regex,
+    cast: Regex,
     events: Regex,
 }
 
@@ -199,6 +200,10 @@ impl Renames {
     fn new() -> Self {
         Self {
             window: Regex::new(r"\b(window|w)(\??)\.backspace\b").expect("motif valide"),
+            cast: Regex::new(
+                r"(\(window as )\{ backspace(\??: \w+ \}\)\??)\.backspace\b",
+            )
+            .expect("motif valide"),
             events: Regex::new(
                 r"backspace://(window-maximized|notification-click|keybind-action|session-restored|session-restore-unavailable|session-ready|session-event)",
             )
@@ -222,7 +227,10 @@ impl Renames {
                 format!("{}{}.peervox", &found[1], &found[2])
             }
         });
-        let text = text.replace("Window['backspace']", "Window['peervox']");
+        let text = self.cast.replace_all(&text, "${1}{ peervox${2}.peervox");
+        let text = text
+            .replace("Window['backspace']", "Window['peervox']")
+            .replace("(window, 'backspace'", "(window, 'peervox'");
         self.events.replace_all(&text, "peervox://$1").into_owned()
     }
 }
@@ -254,6 +262,14 @@ mod tests {
                 "w.backspace-test.thelasky.fr",
             ),
             ("import '@backspace/shared'", "import '@peervox/shared'"),
+            (
+                "delete (window as { backspace?: unknown }).backspace;",
+                "delete (window as { peervox?: unknown }).peervox;",
+            ),
+            (
+                "defineProperty(window, 'backspace', {",
+                "defineProperty(window, 'peervox', {",
+            ),
             ("backspace://session-ready", "peervox://session-ready"),
             ("backspace://invite/x", "backspace://invite/x"),
         ] {
