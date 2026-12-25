@@ -3,6 +3,15 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.46]
+
+### Dépendances
+- Vite 8.4.5, Tokio 1.55, greffons Tauri, i18next 27, jsdom 31, TypeScript 7.
+- Vulnérabilités modérées de `glob` et `minimatch` corrigées.
+
+### CI
+- CI et builds sur les runners auto-hébergés, avec cache de compilation sccache.
+
 ## [1.0.0-rc.45]
 
 ### Mise à jour automatique
