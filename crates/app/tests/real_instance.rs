@@ -1,5 +1,5 @@
 //! Tests destructifs et opt-in contre une instance Backspace de test.
-//! Lancer avec `scripts/integration-test.sh`; les identifiants ne sont jamais affichés.
+//! Lancer avec `cargo xtask integration-test`; les identifiants ne sont jamais affichés.
 
 use bs_protocol::{
     ChosenStatus, ClientEvent, CreateDmRequest, LiveKitTarget, LoginRequest, Secret,
