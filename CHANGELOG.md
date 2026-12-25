@@ -3,15 +3,15 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
-## [Non publié]
+## [1.0.0-rc.47]
 
-### Reprises de PeerVox/PeerVox
+### Application
 - Jetons des instances distantes rangés dans le trousseau du système, et non plus en clair ; les anciens y sont déplacés à la première lecture. Sans trousseau, ils ne vivent que le temps de la session.
 - Le service worker de la version web n'est plus utilisé dans l'application : il pouvait resservir l'ancienne interface après une mise à jour.
-- Partage d'écran : choix des applications dont le son est transmis. Réservé pour l'instant à la version Electron, masqué ici faute de moteur natif.
+- Linux : module GStreamer (voix multiples) réécrit de C en Rust, avec un test WebRTC à deux voix.
+- Partage d'écran : le choix des applications dont le son est transmis est repris de PeerVox/PeerVox, mais masqué ici faute de moteur natif.
 
-### Portage en Rust
-- Module GStreamer (voix multiples sous Linux) réécrit de C en Rust, avec un test WebRTC à deux voix.
+### Outils
 - Nouvel outil `cargo xtask` : cache de compilation, signature, publication, synchronisation avec PeerVox/PeerVox. Il remplace les scripts Python, PowerShell et shell utilisés par GitHub Actions ou à la main.
 - Correction et contrôle de l'AppImage Arch portés du shell et de Python vers `cargo xtask arch-appimage` ; `appimagetool`, téléchargé sans empreinte, n'est plus utilisé.
 
@@ -19,12 +19,13 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 - Le cache sccache survit aux montées de dépendances et sert à tous les jobs de release.
 - Un test ou un lint en échec n'est plus relancé deux fois ; seule une panne de sccache l'est.
 - L'EXE portable et l'installeur Windows viennent d'une seule compilation.
-- Workflows Gitea et leurs cinq scripts shell retirés : GitHub Actions les remplace.
-- `cargo-audit` et `cargo-xwin` sont téléchargés (empreinte épinglée) au lieu d'être compilés.
 - Un tag passe les mêmes contrôles qu'une pull request, en parallèle des paquets.
+- `cargo-audit` et `cargo-xwin` sont téléchargés (empreinte épinglée) au lieu d'être compilés.
+- Workflows Gitea et leurs cinq scripts shell retirés : GitHub Actions les remplace.
 
 ### Dépendances
-- LiveKit 0.15 (fonctionnalité `sdk`, non livrée) ; actions GitHub checkout 7, upload-artifact 7, download-artifact 8.
+- react-i18next 18, Vitest 5, sha2 0.11, LiveKit 0.15 (fonctionnalité `sdk`, non livrée) ; actions GitHub checkout 7, upload-artifact 7, download-artifact 8.
+- `overrides` pnpm déplacés dans `frontend/pnpm-workspace.yaml`, où Dependabot les lit : ses pull requests npm ne sont plus refusées à l'installation.
 
 ## [1.0.0-rc.46]
 
