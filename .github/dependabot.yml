@@ -8,7 +8,7 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directories: ["/", "/src-tauri"]
+    directories: ["/", "/src-tauri", "/src-tauri/gst"]
     schedule:
       interval: monthly
     # Laisse une semaine aux versions neuves avant de les proposer. Les

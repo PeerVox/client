@@ -12,8 +12,8 @@ Vulkan) pour la fenêtre Iced.
     ./target/release/peervox --version
 
 Le binaire est `target/release/peervox`. Le SDK LiveKit (voix/vidéo réelles) est derrière la
-fonctionnalité optionnelle `sdk` de `crates/media` : elle exige `clang` et n'a **jamais été
-compilée** ; sans elle, aucune connexion audio/vidéo réelle n'est établie.
+fonctionnalité optionnelle `sdk` de `crates/media` : elle exige `clang` 21 ou plus et sa
+compilation est vérifiée, pas son exécution ; sans elle, aucune connexion audio/vidéo réelle n'est établie.
 
 ## Archives précompilées
 

@@ -7,11 +7,12 @@ import { DEFAULT_STREAMING_LIMITS } from '../../stores/settingsStore';
 import { useStreamHostLimits } from '../../utils/streamHostLimits';
 import { hostOf } from '../../utils/identity';
 import { Toggle } from '../ui/Toggle';
-import { isElectron } from '../../platform/platform';
+import { isElectron, isTauriShell } from '../../platform/platform';
 import { RESOLUTION_LABELS } from '@peervox/shared/src/constants';
 import i18n from '../../i18n';
 import { formatters } from '../../i18n/formatters';
 import { SYSTEM_AUDIO_NOTE_I18N_KEYS, systemAudioNote, useOwnAudioInSystemAudio } from '../../utils/systemAudioNote';
+import { SystemAudioAppPicker } from './SystemAudioAppPicker';
 
 /**
  * The stream quality controls (resolution, frame rate, content mode, codec,
@@ -33,6 +34,11 @@ const MODES: { value: ScreenShareConfig['mode']; labelKey: 'voice:streamSettings
 const CODEC_OPTIONS = [
   { value: 'vp9' as const, labelKey: 'voice:streamSettings.codecOption.vp9' as const },
   { value: 'h264' as const, labelKey: 'voice:streamSettings.codecOption.h264' as const },
+];
+
+const AUDIO_SCOPE_OPTIONS: { value: ScreenShareConfig['audioScope']; labelKey: 'voice:streamSettings.audioScopeAll' | 'voice:streamSettings.audioScopeApps' }[] = [
+  { value: 'all', labelKey: 'voice:streamSettings.audioScopeAll' },
+  { value: 'apps', labelKey: 'voice:streamSettings.audioScopeApps' },
 ];
 
 /** Whole Mbps when the value is round, otherwise one decimal; the number goes through the locale. */
@@ -324,6 +330,31 @@ export function StreamQualityControls() {
             ariaLabel={t('voice:streamSettings.systemAudio')}
           />
         </div>
+        {/* Tauri : pas de moteur natif par application, un choix ici serait sans effet. */}
+        {!isTauriShell() && (audioSwitch.checked || (config.shareAudio && config.audioScope === 'apps')) && (
+          <div className="mt-3">
+            <div className="text-[11px] text-txt-tertiary font-semibold uppercase tracking-wider mb-1.5">
+              {t('voice:streamSettings.audioSource')}
+            </div>
+            <div className="flex gap-1.5">
+              {AUDIO_SCOPE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  onClick={() => setConfig({ audioScope: option.value })}
+                  aria-pressed={config.audioScope === option.value}
+                  className={`${pillBase} ${config.audioScope === option.value ? pillSelected : pillUnselected}`}
+                >
+                  {t(option.labelKey)}
+                </button>
+              ))}
+            </div>
+            {config.audioScope === 'apps' && (
+              <div className="mt-2.5">
+                <SystemAudioAppPicker />
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

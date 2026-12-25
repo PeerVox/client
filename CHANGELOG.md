@@ -3,6 +3,28 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [Non publié]
+
+### Reprises de PeerVox/PeerVox
+- Jetons des instances distantes rangés dans le trousseau du système, et non plus en clair ; les anciens y sont déplacés à la première lecture. Sans trousseau, ils ne vivent que le temps de la session.
+- Le service worker de la version web n'est plus utilisé dans l'application : il pouvait resservir l'ancienne interface après une mise à jour.
+- Partage d'écran : choix des applications dont le son est transmis. Réservé pour l'instant à la version Electron, masqué ici faute de moteur natif.
+
+### Portage en Rust
+- Module GStreamer (voix multiples sous Linux) réécrit de C en Rust, avec un test WebRTC à deux voix.
+- Nouvel outil `cargo xtask` : cache de compilation, signature, publication, synchronisation avec PeerVox/PeerVox. Il remplace les scripts Python, PowerShell et shell utilisés par GitHub Actions ou à la main.
+- Correction et contrôle de l'AppImage Arch portés du shell et de Python vers `cargo xtask arch-appimage` ; `appimagetool`, téléchargé sans empreinte, n'est plus utilisé.
+
+### CI
+- Le cache sccache survit aux montées de dépendances et sert à tous les jobs de release.
+- Un test ou un lint en échec n'est plus relancé deux fois ; seule une panne de sccache l'est.
+- L'EXE portable et l'installeur Windows viennent d'une seule compilation.
+- `cargo-audit` et `cargo-xwin` sont téléchargés (empreinte épinglée) au lieu d'être compilés.
+- Un tag passe les mêmes contrôles qu'une pull request, en parallèle des paquets.
+
+### Dépendances
+- LiveKit 0.15 (fonctionnalité `sdk`, non livrée) ; actions GitHub checkout 7, upload-artifact 7, download-artifact 8.
+
 ## [1.0.0-rc.46]
 
 ### Dépendances

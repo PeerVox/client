@@ -355,8 +355,8 @@ export function RegisterPage() {
         return urlInviteToken ?? undefined;
       })();
 
-      // Step 1: Register via API — store token in localStorage for API auth,
-      // but NOT in Zustand yet so AuthRedirect doesn't fire prematurely
+      // Step 1: Register via API — store token in the secure token store
+      // for API auth, but NOT in Zustand yet so AuthRedirect doesn't fire prematurely
       const response = await api.auth.register({
         username: username.trim(),
         password,

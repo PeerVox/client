@@ -229,6 +229,26 @@ pub async fn token_delete(origin: String) -> Result<(), String> {
     delete_token(origin).await
 }
 
+#[tauri::command]
+pub async fn vault_available() -> bool {
+    ensure_keyring().await.is_ok()
+}
+
+#[tauri::command]
+pub async fn vault_load(key: String) -> Result<Option<String>, String> {
+    crate::vault::load(key).await
+}
+
+#[tauri::command]
+pub async fn vault_store(key: String, value: String) -> Result<(), String> {
+    crate::vault::store(key, value).await
+}
+
+#[tauri::command]
+pub async fn vault_delete(key: String) -> Result<(), String> {
+    crate::vault::delete(key).await
+}
+
 pub async fn restore_at_startup(app: AppHandle, state: Arc<BackendState>) {
     let Some(origin) = super::state::load_saved_origin(&state).await else {
         return;

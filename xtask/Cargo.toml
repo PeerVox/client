@@ -1,0 +1,19 @@
+[package]
+name = "xtask"
+description = "Outils de build, de CI et de maintenance du dépôt"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+license.workspace = true
+
+# Compilé au début de chaque job, avant que le cache ne soit actif : peu de dépendances.
+[dependencies]
+anyhow.workspace = true
+regex = "1"
+semver = "1"
+serde_json.workspace = true
+sha2 = "0.10"
+
+# `dist` ne doit pas empaqueter cet outil.
+[package.metadata.dist]
+dist = false

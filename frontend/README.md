@@ -1,7 +1,7 @@
 # frontend/ — client web upstream embarqué dans Tauri 2
 
 **Amont principal : https://github.com/PeerVox/PeerVox.** Le commit synchronisé est noté dans
-`UPSTREAM` ; pour suivre les changements côté client, voir `../scripts/sync-upstream.py`.
+`UPSTREAM` ; pour suivre les changements côté client, lancer `cargo xtask sync-upstream` (mode d'emploi : `../xtask/src/sync.rs`).
 
 Historique : copie de `packages/web` (+ `packages/shared` dans `shared/`) du dépôt d'origine
 Backspace v1.12.0 (`c3290e3c`), licence AGPL-3.0-only. Marque, logo et icônes :

@@ -1,26 +1,29 @@
 const DEFAULT_UPDATE_BASE_URL: &str =
     "https://raw.githubusercontent.com/PeerVox/client/update-manifests/";
 
-/// Compile `gst/bsmidfix.c` (Linux). Sans compilateur ou en-têtes GStreamer, un
-/// fichier vide est produit et le shell démarre sans le correctif (compilation de
-/// développement uniquement : une compilation release échoue).
+/// Compile le module GStreamer `gst/` (Linux), embarqué ensuite dans l'application. Sans
+/// en-têtes GStreamer, un fichier vide est produit et le shell démarre sans le correctif
+/// (compilation de développement uniquement : une compilation release échoue).
 fn build_gst_fix() {
-    println!("cargo:rerun-if-changed=gst/bsmidfix.c");
+    println!("cargo:rerun-if-changed=gst/src");
+    println!("cargo:rerun-if-changed=gst/Cargo.toml");
+    println!("cargo:rerun-if-changed=gst/Cargo.lock");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
         return;
     }
-    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"))
-        .join("libgstbsmidfix.so");
-    let built = std::process::Command::new("sh")
-        .arg("-c")
-        .arg(
-            "${CC:-cc} -shared -fPIC -O2 gst/bsmidfix.c -o \"$1\" \
-             $(pkg-config --cflags --libs gstreamer-1.0 gstreamer-sdp-1.0 gstreamer-webrtc-1.0)",
-        )
-        .arg("sh")
-        .arg(&out)
+    const MODULE: &str = "libgstbsmidfix.so";
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    // Dossier de build séparé : celui du shell est verrouillé pendant ce script.
+    let target = out.join("gst-target");
+    let built = std::process::Command::new(std::env::var("CARGO").expect("CARGO"))
+        .args(["build", "--release", "--locked"])
+        .args(["--manifest-path", "gst/Cargo.toml", "--target-dir"])
+        .arg(&target)
+        // Posé par `cargo clippy` : le module doit être compilé, pas analysé.
+        .env_remove("RUSTC_WORKSPACE_WRAPPER")
         .status()
-        .is_ok_and(|status| status.success());
+        .is_ok_and(|status| status.success())
+        && std::fs::copy(target.join("release").join(MODULE), out.join(MODULE)).is_ok();
     if !built {
         // Une version publiée sans ce module serait muette sous Linux.
         assert!(
@@ -28,7 +31,7 @@ fn build_gst_fix() {
             "correctif GStreamer non compilé (gstreamer-webrtc-1.0 requis)"
         );
         println!("cargo:warning=correctif GStreamer non compilé (gstreamer-webrtc-1.0 requis)");
-        std::fs::write(&out, []).expect("écriture du module vide");
+        std::fs::write(out.join(MODULE), []).expect("écriture du module vide");
     }
 }
 

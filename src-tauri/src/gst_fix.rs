@@ -1,4 +1,4 @@
-//! Active le module GStreamer `gst/bsmidfix.c` pour le processus web de
+//! Active le module GStreamer `gst/` pour le processus web de
 //! WebKitGTK (voix distantes muettes au-delà de la première). Le module est
 //! embarqué dans le binaire : aucun fichier à installer, AppImage comprise.
 

@@ -1,0 +1,26 @@
+[package]
+name = "gst-bsmidfix"
+description = "Correctif d'étiquetage des pistes WebRTC groupées pour WebKitGTK"
+version = "1.0.0"
+publish = false
+edition = "2021"
+license = "AGPL-3.0-only"
+
+# GStreamer cherche `gst_plugin_bsmidfix_get_desc` dans `libgstbsmidfix.so`.
+[lib]
+name = "gstbsmidfix"
+crate-type = ["cdylib"]
+
+[dependencies]
+gst = { package = "gstreamer", version = "0.25" }
+gst-sdp = { package = "gstreamer-sdp", version = "0.25" }
+gst-webrtc = { package = "gstreamer-webrtc", version = "0.25" }
+
+# Compilé à part par `src-tauri/build.rs`, puis embarqué dans l'application.
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
