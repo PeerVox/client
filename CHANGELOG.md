@@ -7,6 +7,7 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 
 ### Reprises de PeerVox/PeerVox
 - Jetons des instances distantes rangés dans le trousseau du système, et non plus en clair ; les anciens y sont déplacés à la première lecture. Sans trousseau, ils ne vivent que le temps de la session.
+- Le service worker de la version web n'est plus utilisé dans l'application : il pouvait resservir l'ancienne interface après une mise à jour.
 - Partage d'écran : choix des applications dont le son est transmis. Réservé pour l'instant à la version Electron, masqué ici faute de moteur natif.
 
 ### Portage en Rust

@@ -13,6 +13,7 @@ import './styles/globals.css';
 import { initializeInterfaceScale } from './platform/interfaceScale';
 import { waitForEmojiShortcodeNames } from './utils/emojiShortcodes';
 import { loadSessionToken } from './platform/sessionToken';
+import { removeAppServiceWorker } from './platform/serviceWorkerCleanup';
 import { useAuthStore } from './stores/authStore';
 import { installDiagnostics } from './platform/diagnostics';
 import { installRtcDiagnostics } from './utils/rtcDiagnostics';
@@ -190,6 +191,7 @@ const EMOJI_NAMES_MAX_WAIT_MS = 1000;
 // Tauri : l'instance configurée doit être connue (et le routage /api, /ws
 // installé) avant le premier rendu ; sans instance, on affiche le sélecteur.
 const booted = bootInstance().then(async (boot) => {
+  if (boot.tauri) void removeAppServiceWorker();
   // Tauri : le jeton vient du trousseau (asynchrone) ; le store a été créé avant.
   if (boot.tauri && boot.instance) {
     const token = await loadSessionToken();

@@ -8,7 +8,7 @@ import { JoinPage } from './components/JoinPage';
 import { SwAutoUpdate } from './components/ui/SwUpdatePrompt';
 import { ScreenShareSetup } from './components/voice/ScreenShareSetup';
 import { useAuthStore } from './stores/authStore';
-import { titleBarMode } from './platform/platform';
+import { isTauriShell, titleBarMode } from './platform/platform';
 import { TitleBar } from './components/layout/TitleBar';
 import { useFullscreenShortcut } from './platform/useFullscreenShortcut';
 import { useDevtoolsShortcut } from './platform/useDevtoolsShortcut';
@@ -60,7 +60,7 @@ export function App() {
       {barMode === 'custom' && <TitleBar />}
       {barMode === 'electron' && <TitleBarStrip />}
       <div className={showTitleBar ? 'flex-1 min-h-0' : 'contents'}>
-        <SwAutoUpdate />
+        {!isTauriShell() && <SwAutoUpdate />}
         <ScreenShareSetup />
         <Routes>
           <Route
