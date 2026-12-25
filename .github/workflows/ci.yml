@@ -6,6 +6,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Appelé par release.yml : un tag passe exactement ces contrôles.
+  workflow_call:
 
 permissions:
   contents: read
@@ -30,8 +32,34 @@ env:
   SCCACHE_IDLE_TIMEOUT: '0'
 
 jobs:
-  checks:
-    name: Tests, Clippy et audit
+  frontend:
+    name: Frontend
+    # Runners auto-hébergés, sauf pour le code qu'on n'a pas écrit (forks et
+    # Dependabot) : celui-là ne doit ni tourner chez nous ni écrire dans le cache.
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON('["self-hosted","peervox"]') }}
+    container:
+      image: node:22-bookworm
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          corepack enable
+          corepack prepare "pnpm@$PNPM_VERSION" --activate
+          pnpm install --frozen-lockfile
+
+      - name: Audit, build and tests
+        run: |
+          pnpm audit --audit-level critical
+          pnpm build
+          pnpm vitest run
+
+  rust:
+    name: Rust
     # Runners auto-hébergés, sauf pour le code qu'on n'a pas écrit (forks et
     # Dependabot) : celui-là ne doit ni tourner chez nous ni écrire dans le cache.
     runs-on: ${{ (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON('["self-hosted","peervox"]') }}
@@ -47,65 +75,62 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
             build-essential cmake perl curl file pkg-config libssl-dev libdbus-1-dev \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice
 
-      - name: Install Rust and pnpm
+      - name: Install Rust and xtask
         shell: bash
         run: |
           set -euo pipefail
           # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
           if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy
+          source "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          corepack enable
-          corepack prepare "pnpm@$PNPM_VERSION" --activate
+          cargo install --debug --locked --path xtask
+          # Tauri exige un dossier d'assets ; le vrai frontend a son propre job.
+          mkdir -p frontend/dist && echo '<!doctype html>' > frontend/dist/index.html
+
+      # Ce qui échoue vite passe avant les longues compilations.
+      - name: Format and audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          xtask install cargo-audit
+          for dir in . src-tauri src-tauri/gst; do
+            (cd "$dir" && cargo fmt --all -- --check && cargo audit)
+          done
 
       - name: Start sccache
-        id: sccache
-        shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: |
-          set -euo pipefail
-          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          export SCCACHE_S3_KEY_PREFIX="peervox-client/ci/linux-x64/$lockhash/"
-          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
-          bash scripts/ci-sccache-start.sh
+        run: xtask sccache ci
 
-      - name: Frontend tests, build and audit
-        working-directory: frontend
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm vitest run
-          pnpm build
-          pnpm audit --audit-level critical
-
-      - name: Rust format, tests and Clippy
+      - name: Tests and Clippy
         shell: bash
         run: |
           set -euo pipefail
-          cargo fmt --all -- --check
-          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-          cargo test --workspace --locked
-          cargo test --manifest-path src-tauri/Cargo.toml --locked
-          cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+          for manifest in Cargo.toml src-tauri/Cargo.toml; do
+            xtask cached -- cargo test --manifest-path "$manifest" --workspace --locked
+            xtask cached -- cargo clippy --manifest-path "$manifest" --workspace --all-targets --locked -- -D warnings
+          done
 
-      - name: Cargo audit
+      # Le module testé est celui que src-tauri/build.rs vient d'embarquer.
+      - name: GStreamer module
         shell: bash
         run: |
           set -euo pipefail
-          cargo install cargo-audit --locked
-          cargo audit
-          (cd src-tauri && cargo audit)
+          module="$(find src-tauri/target/debug/build -path '*/out/libgstbsmidfix.so' -size +0 -print -quit)"
+          test -n "$module"
+          BSMIDFIX_PLUGIN_DIR="$PWD/$(dirname "$module")"
+          export BSMIDFIX_PLUGIN_DIR
+          xtask cached --dir src-tauri/gst -- cargo test --locked
+          xtask cached --dir src-tauri/gst -- cargo clippy --all-targets --locked -- -D warnings
 
       - name: Sccache statistics and disk cleanup
         if: always()
         shell: bash
         run: |
           sccache --show-stats || true
-          # `cargo clean` appelle rustc via sccache : arrêter le serveur ensuite.
-          cargo clean || true
-          cargo clean --manifest-path src-tauri/Cargo.toml || true
-          sccache --stop-server || true
+          rm -rf target src-tauri/target src-tauri/gst/target

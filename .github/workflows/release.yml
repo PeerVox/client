@@ -1,7 +1,6 @@
 name: Release
 
-# Portage GitHub de .gitea/workflows/rc-matrix.yml. Un tag de version construit
-# et publie ; le lancement manuel construit sans rien publier.
+# Un tag de version vérifie, construit et publie ; le lancement manuel ne publie rien.
 on:
   push:
     tags:
@@ -20,7 +19,6 @@ env:
   # AWS_*, sccache retombe sur un cache local, perdu à la fin du job.
   SCCACHE_BUCKET: rust-ci-sccache
   SCCACHE_ENDPOINT: 10.0.45.38:7481
-  CEPH_ENDPOINT_URL: http://10.0.45.38:7481
   SCCACHE_REGION: us-east-1
   SCCACHE_S3_USE_SSL: 'false'
   SCCACHE_CACHE_SIZE: 2G
@@ -28,20 +26,21 @@ env:
   SCCACHE_IDLE_TIMEOUT: '0'
   # La compilation incrémentale n'est pas mise en cache par sccache.
   CARGO_INCREMENTAL: '0'
-  # Sans symboles de débogage, `target/` des tests et de Clippy est bien plus petit.
-  CARGO_PROFILE_DEV_DEBUG: '0'
-  CARGO_PROFILE_TEST_DEBUG: '0'
   CARGO_BUILD_JOBS: '4'
-  NODE_VERSION: '22'
   PNPM_VERSION: 10.34.3
   TAURI_CLI_VERSION: 2.13.1
 
 jobs:
+  # Mêmes contrôles que sur main, en parallèle des paquets ; `publish` les attend.
+  checks:
+    name: Contrôles
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
   linux-x64:
-    name: Linux x64 quality gates + DEB/RPM/AppImage
+    name: Linux x64 DEB/RPM/AppImage
     runs-on: [self-hosted, peervox]
-    # Les runners `ubuntu-latest` mélangent Alpine et Debian : le conteneur
-    # garantit Debian 12 (glibc, apt, WebKitGTK) quel que soit le runner.
+    # Debian 12 : la glibc la plus ancienne prise en charge par les paquets.
     container:
       image: node:22-bookworm
     timeout-minutes: 150
@@ -53,103 +52,39 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
 
-      - name: Require Debian or Ubuntu GNU host and install Tauri build dependencies
-        shell: bash
+      - name: Install build dependencies
         run: |
-          set -euo pipefail
-          if ! command -v apt-get >/dev/null; then
-            echo 'Le packaging Tauri Linux requiert ici un runner Debian/Ubuntu x64; le runner sélectionné est Alpine ou sans apt.' >&2
-            exit 1
-          fi
-          mkdir -p "$HOME/.cache/ci-packages/apt/archives/partial"
-          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
-          $SUDO apt-get update
-          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o "Dir::Cache::archives=$HOME/.cache/ci-packages/apt/archives" install --no-install-recommends -y \
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
             build-essential cmake perl curl file pkg-config libssl-dev libdbus-1-dev \
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf rpm xdg-utils \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgstreamer-plugins-bad1.0-dev
 
-      - name: Install Rust and Node toolchains
-        id: toolchain
+      - name: Install Rust, pnpm and xtask
         shell: bash
         run: |
           set -euo pipefail
           # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
           if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
-          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           source "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-          rustup default stable
-          echo "toolchain=$(rustc --version | tr ' ' '-')" >> "$GITHUB_OUTPUT"
-          echo 'CARGO_HOME toolchain ready'
-
-      - name: Set pnpm store path and cache key
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.cache/pnpm/store"
+          cargo install --debug --locked --path xtask
           corepack enable
           corepack prepare "pnpm@$PNPM_VERSION" --activate
-          pnpm config set store-dir "$HOME/.cache/pnpm/store"
-          echo "pnpm=$PNPM_VERSION; node=$(node --version); rust=$(rustc --version)"
 
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: pnpm install --frozen-lockfile
+      - name: Build frontend
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend build
 
-
-      - name: Select sccache namespace and start verified backend
-        id: sccache
-        shell: bash
+      - name: Start sccache
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          CACHE_PROBE: 'false'
-          CACHE_NAMESPACE: release
-        run: |
-          set -euo pipefail
-          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          if [[ "$CACHE_PROBE" == true ]]; then prefix="peervox-client/cache-probe/$CACHE_NAMESPACE/linux-x64/$lockhash/"; else prefix="peervox-client/rc-matrix/linux-x64/$lockhash/"; fi
-          echo "SCCACHE_S3_KEY_PREFIX=$prefix" >> "$GITHUB_ENV"
-          export SCCACHE_S3_KEY_PREFIX="$prefix"
-          bash scripts/ci-sccache-start.sh
-
-      - name: Lockfile and formatting gates
-        run: |
-          cargo metadata --locked --format-version 1 >/dev/null
-          cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 >/dev/null
-          cargo fmt --all -- --check
-          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-
-      - name: Frontend tests and build
-        working-directory: frontend
-        run: pnpm vitest run && pnpm build
-
-      - name: Rust test and Clippy gates
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash scripts/ci-cargo-sccache-fallback.sh cargo test --workspace --locked
-          bash scripts/ci-cargo-sccache-fallback.sh cargo test --manifest-path src-tauri/Cargo.toml --locked
-          bash scripts/ci-cargo-sccache-fallback.sh cargo clippy --workspace --all-targets --locked -- -D warnings
-          bash scripts/ci-cargo-sccache-fallback.sh cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
-
-      - name: Cargo audit gate
-        shell: bash
-        run: |
-          set -euo pipefail
-          if ! command -v cargo-audit >/dev/null; then cargo install cargo-audit --locked; fi
-          # Les deux Cargo.lock : src-tauri est l'application livrée.
-          cargo audit
-          (cd src-tauri && cargo audit)
-
-      - name: Npm audit gate (critical)
-        working-directory: frontend
-        run: pnpm audit --audit-level critical
+        run: xtask sccache release
 
       - name: Build native Linux bundles and measure duration
         id: linux-build
@@ -157,11 +92,8 @@ jobs:
         run: |
           set -euo pipefail
           started="$(date +%s)"
-          cd src-tauri
-          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          xtask cached --dir src-tauri -- npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           elapsed=$(( $(date +%s) - started ))
-          echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
-          cd ..
           mkdir -p dist
           deb="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -type f -print -quit)"
           rpm="$(find src-tauri/target/release/bundle/rpm -maxdepth 1 -name '*.rpm' -type f -print -quit)"
@@ -173,28 +105,16 @@ jobs:
           chmod +x dist/*.AppImage
           [[ "$(dpkg-deb -f "dist/PeerVox-${BUILD_ID}-linux-x64.deb" Architecture)" == amd64 ]]
           [[ "$(rpm -qp --qf '%{ARCH}' "dist/PeerVox-${BUILD_ID}-linux-x64.rpm")" == x86_64 ]]
-          file dist/PeerVox-${BUILD_ID}-linux-x64.AppImage | tee dist/architecture-linux-x64.txt
+          file "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage" | tee dist/architecture-linux-x64.txt
           grep -Eqi 'x86-64|x86_64' dist/architecture-linux-x64.txt
           printf 'Construit sur GNU/Linux x64; non testé en exécution sur une machine Linux cible.\n' > dist/STATUS-linux-x64.txt
           echo "Linux x64 bundle: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sign generic Linux AppImage for updater
-        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PUBLIC_KEY:-}" ]; then
-            echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
-            exit 0
-          fi
-          artifact="dist/PeerVox-${BUILD_ID}-linux-x64.AppImage"
-          signature_dir="$PWD/signatures"
-          mkdir -p "$signature_dir"
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
-          mv "$artifact.sig" "$signature_dir/linux-x86_64-appimage.sig"
-          basename "$artifact" > "$signature_dir/linux-x86_64-appimage.name"
+        run: xtask sign "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage" linux-x86_64-appimage
 
       - name: Transmit updater signature
         uses: actions/upload-artifact@v7
@@ -217,8 +137,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          cargo clean || true
-          cargo clean --manifest-path src-tauri/Cargo.toml || true
+          sccache --show-stats || true
+          rm -rf target src-tauri/target
 
   linux-arch:
     name: Linux x64 native Arch (AppImage auto-contenue)
@@ -259,42 +179,33 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
 
-      - name: Install frontend dependencies and build web assets
-        working-directory: frontend
+      - name: Install pnpm and xtask
         run: |
-          # Même version que les autres jobs : le pnpm des dépôts Arch ignore `pnpm.overrides`.
           # Un registre Cargo incomplet hérité d'un job précédent fait échouer le build.
           if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.cargo"; fi
+          # Même version que les autres jobs : le pnpm des dépôts Arch ignore `pnpm.overrides`.
           npm install --global "pnpm@$PNPM_VERSION"
-          pnpm install --frozen-lockfile
-          pnpm build
+          cargo install --debug --locked --path xtask
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Select sccache namespace and start verified backend
-        id: sccache
-        shell: bash
+      - name: Build frontend
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          pnpm --dir frontend build
+
+      - name: Start sccache
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          CACHE_PROBE: 'false'
-          CACHE_NAMESPACE: release
-        run: |
-          set -euo pipefail
-          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          if [[ "$CACHE_PROBE" == true ]]; then prefix="peervox-client/cache-probe/$CACHE_NAMESPACE/linux-arch/$lockhash/"; else prefix="peervox-client/rc-matrix/linux-arch/$lockhash/"; fi
-          echo "SCCACHE_S3_KEY_PREFIX=$prefix" >> "$GITHUB_ENV"
-          export SCCACHE_S3_KEY_PREFIX="$prefix"
-          bash scripts/ci-sccache-start.sh
+        run: xtask sccache release
 
       - name: Build native Arch AppImage
         shell: bash
         run: |
           set -euo pipefail
           started="$(date +%s)"
-          cd src-tauri
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
-          cd ..
+          xtask cached --dir src-tauri -- npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
           mkdir -p dist
           appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
           test -s "$appimage"
@@ -517,22 +428,10 @@ jobs:
           rm -rf "$tmp"
 
       - name: Sign final Arch AppImage for updater
-        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PUBLIC_KEY:-}" ]; then
-            echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
-            exit 0
-          fi
-          artifact="dist/PeerVox-${BUILD_ID}-linux-arch.AppImage"
-          signature_dir="$PWD/signatures"
-          mkdir -p "$signature_dir"
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
-          mv "$artifact.sig" "$signature_dir/linux-x86_64-appimage-arch.sig"
-          basename "$artifact" > "$signature_dir/linux-x86_64-appimage-arch.name"
+        run: xtask sign "dist/PeerVox-${BUILD_ID}-linux-arch.AppImage" linux-x86_64-appimage-arch
 
       - name: Transmit updater signature
         uses: actions/upload-artifact@v7
@@ -554,126 +453,11 @@ jobs:
         if: always()
         shell: bash
         run: |
-          cargo clean || true
-          cargo clean --manifest-path src-tauri/Cargo.toml || true
+          sccache --show-stats || true
+          rm -rf target src-tauri/target
 
-  windows-x64-portable:
-    name: Windows x64 portable EXE (xwin)
-    runs-on: [self-hosted, peervox]
-    # En conteneur comme les autres jobs : sur l'hôte du runner, le checkout ne peut
-    # pas effacer les fichiers laissés en root par les jobs précédents.
-    container:
-      image: node:22-trixie
-    timeout-minutes: 150
-    env:
-      TARGET: x86_64-pc-windows-msvc
-      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-
-      - name: Install Rust, target and Node
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
-          if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
-          if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
-          source "$HOME/.cargo/env"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
-          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-          rustup default stable
-          rustup target add "$TARGET"
-          node --version || true
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Install pnpm and Windows cross-compilation dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
-          if command -v apk >/dev/null 2>&1; then
-            $SUDO apk add --no-cache build-base clang lld llvm cmake nasm perl jq pkgconf openssl-dev nodejs npm python3 file
-          else
-            $SUDO apt-get update
-            $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y build-essential clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
-          fi
-          if ! command -v pnpm >/dev/null 2>&1; then
-            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
-          fi
-          pnpm config set store-dir "$HOME/.cache/pnpm/store"
-          bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
-          echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
-
-      - name: Install and build frontend
-        shell: bash
-        run: |
-          set -euo pipefail
-          pnpm --dir frontend install --frozen-lockfile
-          pnpm --dir frontend build
-
-      - name: Start verified sccache backend
-        id: sccache
-        shell: bash
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          CACHE_PROBE: 'false'
-          CACHE_NAMESPACE: release
-        run: |
-          set -euo pipefail
-          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          if [[ "$CACHE_PROBE" == true ]]; then prefix="peervox-client/cache-probe/$CACHE_NAMESPACE/windows-x64/$lockhash/"; else prefix="peervox-client/rc-matrix/windows-x64/$lockhash/"; fi
-          echo "SCCACHE_S3_KEY_PREFIX=$prefix" >> "$GITHUB_ENV"
-          export SCCACHE_S3_KEY_PREFIX="$prefix"
-          bash scripts/ci-sccache-start.sh
-
-      - name: Install cargo-xwin
-        run: if ! command -v cargo-xwin >/dev/null; then bash scripts/ci-cargo-sccache-fallback.sh cargo install cargo-xwin --locked --jobs 4; fi
-
-      - name: Build and verify portable EXE
-        id: windows-build
-        shell: bash
-        run: |
-          set -euo pipefail
-          started="$(date +%s)"
-          bash scripts/ci-cargo-sccache-fallback.sh cargo xwin build --manifest-path src-tauri/Cargo.toml --target "$TARGET" --release --locked --features devtools
-          elapsed=$(( $(date +%s) - started ))
-          exe="src-tauri/target/$TARGET/release/peervox-tauri.exe"
-          test -s "$exe"
-          file "$exe" | tee /tmp/peervox-win-x64-file.txt
-          grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' /tmp/peervox-win-x64-file.txt
-          mkdir -p dist
-          cp "$exe" "dist/PeerVox-${BUILD_ID}-win-x64.exe"
-          printf 'Construit par xwin; non exécuté sur Windows/WebView2 réel.\n' > dist/STATUS-win-x64.txt
-          echo "seconds=$elapsed" >> "$GITHUB_OUTPUT"
-          echo "Windows x64 portable: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload portable Windows x64 EXE
-        uses: actions/upload-artifact@v7
-        with:
-          name: distribution-windows-x64-portable
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: Free build disk space
-        if: always()
-        shell: bash
-        run: |
-          cargo clean || true
-          cargo clean --manifest-path src-tauri/Cargo.toml || true
-
-  windows-nsis-x64:
-    name: Windows x64 NSIS per-user installer (cross from Linux)
+  windows-x64:
+    name: Windows x64 portable + NSIS (cross from Linux)
     runs-on: [self-hosted, peervox]
     container:
       # Debian 13 : NSIS >= 3.09 (Win\RestartManager.nsh absent de la 3.08 de Debian 12)
@@ -687,85 +471,70 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
 
-      - name: Install NSIS, LLVM, Rust target and pnpm
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
+            build-essential nsis clang lld llvm cmake nasm perl curl file pkg-config libssl-dev
+
+      - name: Install Rust, pnpm, xtask and cargo-xwin
         shell: bash
         run: |
           set -euo pipefail
-          SUDO=''; if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
-          $SUDO apt-get update
-          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y nsis clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
-          makensis -VERSION
           # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
           if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
-          if ! command -v rustup >/dev/null 2>&1; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
-          . "$HOME/.cargo/env"
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          source "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
-          rustup toolchain install stable --profile minimal
-          rustup default stable
           rustup target add "$TARGET"
-          bash scripts/ci-llvm-tools.sh "$HOME/.llvm-tools"
+          cargo install --debug --locked --path xtask
+          xtask install cargo-xwin
+          xtask llvm-tools "$HOME/.llvm-tools"
           echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
-          if ! command -v pnpm >/dev/null 2>&1; then
-            npm install --global "pnpm@$PNPM_VERSION" || { corepack enable && corepack prepare "pnpm@$PNPM_VERSION" --activate; }
-          fi
-          pnpm config set store-dir "$HOME/.cache/pnpm/store"
+          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
+          corepack enable
+          corepack prepare "pnpm@$PNPM_VERSION" --activate
+
+      - name: Build frontend
+        run: |
           pnpm --dir frontend install --frozen-lockfile
           pnpm --dir frontend build
 
-      - name: Start verified sccache backend
-        shell: bash
+      - name: Start sccache
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: |
-          set -euo pipefail
-          lockhash="$(sha256sum Cargo.lock src-tauri/Cargo.lock rust-toolchain.toml | sha256sum | cut -d' ' -f1)"
-          export SCCACHE_S3_KEY_PREFIX="peervox-client/rc-matrix/windows-nsis-x64/$lockhash/"
-          echo "SCCACHE_S3_KEY_PREFIX=$SCCACHE_S3_KEY_PREFIX" >> "$GITHUB_ENV"
-          bash scripts/ci-sccache-start.sh
+        run: xtask sccache release
 
-      - name: Install cargo-xwin
-        run: if ! command -v cargo-xwin >/dev/null; then bash scripts/ci-cargo-sccache-fallback.sh cargo install cargo-xwin --locked --jobs 4; fi
-
-      - name: Build NSIS setup executable and validate payload architecture
+      # L'EXE portable et l'installeur partagent la même compilation. Le portable est
+      # copié avant l'empaquetage, qui marque l'EXE comme installé par NSIS.
+      - name: Build portable EXE and NSIS installer
         shell: bash
         run: |
           set -euo pipefail
           started="$(date +%s)"
-          cd src-tauri
-          bash ../scripts/ci-cargo-sccache-fallback.sh npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --runner cargo-xwin --target "$TARGET" --bundles nsis --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
-          cd ..
-          app="src-tauri/target/$TARGET/release/peervox-tauri.exe"
-          setup="$(find "src-tauri/target/$TARGET/release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"
-          test -s "$app" && test -s "$setup"
+          tauri=(npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION")
+          config='{"build":{"beforeBuildCommand":null}}'
+          release="src-tauri/target/$TARGET/release"
           mkdir -p dist
-          file "$app" | tee dist/architecture-win-x64-nsis.txt
-          grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' dist/architecture-win-x64-nsis.txt
+          xtask cached --dir src-tauri -- "${tauri[@]}" build --runner cargo-xwin --target "$TARGET" --no-bundle --features devtools --ci --config "$config" -- --locked
+          file "$release/peervox-tauri.exe" | tee dist/architecture-win-x64.txt
+          grep -Eqi 'PE32\+.*x86-64|PE32\+.*x86_64' dist/architecture-win-x64.txt
+          cp "$release/peervox-tauri.exe" "dist/PeerVox-${BUILD_ID}-win-x64.exe"
+          (cd src-tauri && "${tauri[@]}" bundle --target "$TARGET" --bundles nsis --features devtools --ci --config "$config")
+          setup="$(find "$release/bundle/nsis" -maxdepth 1 -name '*.exe' -type f -print -quit)"
+          test -s "$setup"
           file "$setup" | tee dist/architecture-win-x64-setup.txt
           cp "$setup" "dist/PeerVox-${BUILD_ID}-win-x64-setup.exe"
-          printf 'NSIS per-user setup construit depuis Linux (cargo-xwin); installation/exécution sur Windows réel non testée.\n' > dist/STATUS-win-x64-nsis.txt
-          echo "Windows NSIS x64 (cross): $(( $(date +%s) - started ))s" >> "$GITHUB_STEP_SUMMARY"
+          printf 'EXE portable et installeur NSIS construits depuis Linux (cargo-xwin) ; non exécutés sur Windows réel.\n' > dist/STATUS-win-x64.txt
+          echo "Windows x64 (portable + NSIS): $(( $(date +%s) - started ))s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sign NSIS installer for updater
-        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -z "${TAURI_SIGNING_PUBLIC_KEY:-}" ]; then
-            echo 'Secrets TAURI_SIGNING_* absents : signature updater ignorée pour ce build (non signé).'
-            exit 0
-          fi
-          artifact="dist/PeerVox-${BUILD_ID}-win-x64-setup.exe"
-          signature_dir="$PWD/signatures"
-          mkdir -p "$signature_dir"
-          npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" signer sign --app-version "${BUILD_ID#v}" "$artifact"
-          mv "$artifact.sig" "$signature_dir/windows-x86_64-nsis.sig"
-          basename "$artifact" > "$signature_dir/windows-x86_64-nsis.name"
+        run: xtask sign "dist/PeerVox-${BUILD_ID}-win-x64-setup.exe" windows-x86_64-nsis
 
       - name: Transmit updater signature
         uses: actions/upload-artifact@v7
@@ -775,10 +544,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      - name: Upload Windows x64 NSIS installer
+      - name: Upload Windows x64 distribution files
         uses: actions/upload-artifact@v7
         with:
-          name: distribution-windows-x64-nsis
+          name: distribution-windows-x64
           path: dist/*
           if-no-files-found: error
           retention-days: 3
@@ -787,13 +556,13 @@ jobs:
         if: always()
         shell: bash
         run: |
-          cargo clean || true
-          cargo clean --manifest-path src-tauri/Cargo.toml || true
+          sccache --show-stats || true
+          rm -rf target src-tauri/target
 
   publish:
     name: Release GitHub et manifeste de mise à jour
     if: github.ref_type == 'tag'
-    needs: [linux-x64, linux-arch, windows-x64-portable, windows-nsis-x64]
+    needs: [checks, linux-x64, linux-arch, windows-x64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -820,4 +589,4 @@ jobs:
       - name: Publish release and update manifest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/gh-publish-release.sh "$GITHUB_REF_NAME" dist signatures
+        run: cargo xtask publish "$GITHUB_REF_NAME" dist signatures
