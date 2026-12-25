@@ -556,6 +556,10 @@ jobs:
   windows-x64-portable:
     name: Windows x64 portable EXE (xwin)
     runs-on: [self-hosted, peervox]
+    # En conteneur comme les autres jobs : sur l'hôte du runner, le checkout ne peut
+    # pas effacer les fichiers laissés en root par les jobs précédents.
+    container:
+      image: node:22-trixie
     timeout-minutes: 150
     env:
       TARGET: x86_64-pc-windows-msvc
