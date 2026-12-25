@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import { initI18n } from '../i18n';
 import { loadEmojiShortcodeNames } from '../utils/emojiShortcodes';
+
+// Une machine chargée dépasse la seconde accordée par défaut à waitFor et findBy.
+configure({ asyncUtilTimeout: 5000 });
 
 // Node 20+ ships a built-in `localStorage`/`sessionStorage` stub on globalThis
 // that has no methods unless `--localstorage-file=PATH` is provided. Vitest's
