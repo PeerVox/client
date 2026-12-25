@@ -19,6 +19,7 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 - Le cache sccache survit aux montées de dépendances et sert à tous les jobs de release.
 - Un test ou un lint en échec n'est plus relancé deux fois ; seule une panne de sccache l'est.
 - L'EXE portable et l'installeur Windows viennent d'une seule compilation.
+- Workflows Gitea et leurs cinq scripts shell retirés : GitHub Actions les remplace.
 - `cargo-audit` et `cargo-xwin` sont téléchargés (empreinte épinglée) au lieu d'être compilés.
 - Un tag passe les mêmes contrôles qu'une pull request, en parallèle des paquets.
 

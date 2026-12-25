@@ -56,7 +56,7 @@ protocole/transport/stores testés contre des serveurs simulés ; **UI** = écra
 | Binaires macOS / Windows | ❌ | Configurés, jamais construits. |
 | Signature des binaires | ❌ | Aucune ; nécessite des certificats (secrets C3) et un choix d'hébergement. |
 | Mise à jour automatique | ❌ | Logique de comparaison de versions seulement (`bs_core::update`) ; pas de flux ni d'installation. |
-| CI de release | ❌ | dist ne cible que GitHub ; dépôt sur Gitea. |
+| CI de release | ✅ (application Tauri) | `.github/workflows/release.yml`. Les archives dist de `peervox-app` restent locales. |
 | Documentation | ✅ | `docs/INSTALL.md`, `docs/USER_GUIDE.md`, `docs/PACKAGING.md`. |
 | Licence AGPL-3.0 | ✅ | `LICENSE`, SPDX, mention d'upstream. |
 
