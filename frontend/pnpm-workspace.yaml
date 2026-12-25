@@ -1,0 +1,5 @@
+# Ici et non dans package.json : les pnpm récents, dont celui de Dependabot, n'y lisent plus
+# cette section et produisaient un lockfile refusé par la CI.
+overrides:
+  workbox-build>glob: ^14.0.6
+  glob>minimatch: ^11.0.8
