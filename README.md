@@ -3,6 +3,7 @@
 [![CI](https://github.com/PeerVox/client/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/PeerVox/client/actions/workflows/ci.yml)
 [![Release](https://github.com/PeerVox/client/actions/workflows/release.yml/badge.svg)](https://github.com/PeerVox/client/actions/workflows/release.yml)
 [![Dependabot](https://img.shields.io/badge/Dependabot-activ%C3%A9-025E8C?logo=dependabot&logoColor=white)](https://github.com/PeerVox/client/security/dependabot)
+[![Portage Rust](https://img.shields.io/badge/Portage%20Rust-95%25-DEA584?logo=rust&logoColor=white)](#portage-en-rust--95-)
 
 Réimplémentation native en **Rust** du client [Backspace](https://github.com/TheZwiss/backspace), de Jannis Braun — plateforme de communication auto-hébergée (texte, voix, vidéo, fédération).
 
@@ -13,6 +14,19 @@ Réimplémentation native en **Rust** du client [Backspace](https://github.com/T
 - **Version modifiée :** PeerVox est dérivé de Backspace ; il n'est pas la version officielle.
 - **Licence :** AGPL-3.0-only (compatible upstream — mentions upstream respectées)
 - **Plateformes cibles :** Windows, Linux, macOS
+
+## Portage en Rust : 95 %
+
+Estimation au 25/12/2026.
+
+| Partie | État |
+|---|---|
+| Couche native : fenêtre, trousseau, mises à jour, correctif GStreamer | ✅ en Rust |
+| Build, CI et publication (`cargo xtask`) | ✅ en Rust |
+| Son par application au partage d'écran, sous Linux | ⏳ à écrire |
+| `install.sh` et quelques petits scripts | conservés tels quels |
+
+L'interface n'entre pas dans ce calcul : elle reste en React, reprise de PeerVox/PeerVox ([ADR-0007](docs/adr/0007-tauri2-et-reutilisation-frontend.md)).
 
 ## Installation (Linux x86_64)
 
