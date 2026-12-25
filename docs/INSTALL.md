@@ -6,8 +6,8 @@ Prérequis : Rust stable (`rust-toolchain.toml`), un compilateur C et `cmake` (l
 compilé avec le projet). Sous Linux, les bibliothèques graphiques usuelles (Wayland ou X11,
 Vulkan) pour la fenêtre Iced.
 
-    git clone ssh://gitea@git.thelasky.fr/thelasky/backspace-clientrs.git
-    cd backspace-clientrs
+    git clone git@github.com:PeerVox/client.git
+    cd client
     cargo build --release -p peervox-app
     ./target/release/peervox --version
 

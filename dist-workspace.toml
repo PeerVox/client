@@ -4,8 +4,7 @@ members = ["cargo:."]
 # Configuration de cargo-dist (https://axodotdev.github.io/cargo-dist/book/).
 [dist]
 cargo-dist-version = "0.34.0"
-# Pas de CI générée : dist ne sait générer que du GitHub Actions et héberger que sur GitHub
-# Releases ; ce dépôt est sur Gitea. Voir docs/PACKAGING.md.
+# Pas de CI générée : les paquets publiés viennent de .github/workflows/release.yml.
 ci = []
 # Pas d'installeurs : ils téléchargent depuis l'hébergeur de releases (GitHub uniquement).
 installers = []

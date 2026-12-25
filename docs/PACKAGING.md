@@ -24,18 +24,16 @@ des exécuteurs de leur OS.
 
 ## Ce qui n'est pas en place, et pourquoi
 
-- **CI de release** : dist ne génère que du GitHub Actions (`ci = ["github"]`) et n'héberge que
-  sur GitHub Releases (`--hosting` n'accepte que `github`). Le dépôt est sur Gitea, d'où
-  `ci = []` et `installers = []` (les installeurs téléchargent depuis l'hébergeur). Il faut soit
-  écrire à la main un workflow Gitea Actions qui lance `dist build` par cible et publie les
-  archives, soit héberger les releases ailleurs. Décision à prendre.
+- **CI de release de dist** : `ci = []` et `installers = []`. Les paquets publiés sont ceux de
+  l'application Tauri, construits par `.github/workflows/release.yml` ; dist ne sert qu'aux archives
+  locales du client `peervox-app`.
 - **Signature** : aucune. dist ne signe pas avec une clé maison : il sait faire des attestations
   GitHub (hébergement GitHub), la signature macOS (certificat Apple Developer) et Windows (service
   SSL.com), toutes avec des secrets de CI. Seules les sommes SHA-256 sont publiées. Les clés et
   certificats sont des secrets de classe C3 : ils ne passent jamais par Claude.
 - **Mise à jour automatique** : non branchée. L'outil officiel de dist (`axoupdater`) lit un
-  reçu laissé par les installeurs dist, donc dépend de l'hébergement GitHub. Pour Gitea :
-  récupérer `GET /api/v1/repos/{owner}/{repo}/releases/latest` (format supposé, non vérifié
+  reçu laissé par les installeurs dist, donc demande ces installeurs. Sans eux :
+  récupérer `GET https://api.github.com/repos/{owner}/{repo}/releases/latest` (format supposé, non vérifié
   contre un serveur réel), passer le JSON à `Release::from_json`, comparer avec `check_update`,
   puis proposer le lien de téléchargement (mode `Manual`). Installer automatiquement impose de
   vérifier la somme SHA-256 de l'archive avant de remplacer le binaire.
