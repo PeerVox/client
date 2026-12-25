@@ -5,9 +5,14 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 
 ## [Non publié]
 
+### Reprises de PeerVox/PeerVox
+- Jetons des instances distantes rangés dans le trousseau du système, et non plus en clair ; les anciens y sont déplacés à la première lecture. Sans trousseau, ils ne vivent que le temps de la session.
+- Partage d'écran : choix des applications dont le son est transmis. Réservé pour l'instant à la version Electron, masqué ici faute de moteur natif.
+
 ### Portage en Rust
 - Module GStreamer (voix multiples sous Linux) réécrit de C en Rust, avec un test WebRTC à deux voix.
 - Nouvel outil `cargo xtask` : cache de compilation, signature, publication, synchronisation avec PeerVox/PeerVox. Il remplace les scripts Python, PowerShell et shell utilisés par GitHub Actions ou à la main.
+- Correction et contrôle de l'AppImage Arch portés du shell et de Python vers `cargo xtask arch-appimage` ; `appimagetool`, téléchargé sans empreinte, n'est plus utilisé.
 
 ### CI
 - Le cache sccache survit aux montées de dépendances et sert à tous les jobs de release.

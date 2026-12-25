@@ -26,6 +26,7 @@ import { isMyFederatedIdentity } from '../utils/selfStatus';
 // The registry's `errorMessage` carries one of these codes, never a sentence:
 // the Connections row is what turns it into words, in the user's language.
 import { registryReason } from '../i18n/registryErrors';
+import { deleteSecureToken, getSecureToken, setSecureToken } from '../platform/secureTokens';
 import i18n from '../i18n';
 import { homeHost, homeHostname, homeOrigin as getHomeOrigin } from '../platform/homeInstance';
 import { getSessionToken } from '../platform/sessionToken';
@@ -56,23 +57,25 @@ function storageKey(userId: string): string {
   return `${STORAGE_KEY_PREFIX}_${userId}`;
 }
 
-// ─── localStorage helpers ────────────────────────────────────────────────────
+// ─── Cached-token helpers ────────────────────────────────────────────────────
+// Per-user cache of remote tokens, held in the secure token store
+// (platform/secureTokens.ts): the main-process safeStorage vault in the
+// desktop app, localStorage in a browser. Loads migrate a plaintext
+// localStorage copy into the vault on first read.
 
-function loadCachedTokens(userId: string): Record<string, CachedInstanceToken> {
+async function loadCachedTokens(userId: string): Promise<Record<string, CachedInstanceToken>> {
   try {
-    const scopedKey = storageKey(userId);
-    const raw = localStorage.getItem(scopedKey);
+    const raw = await getSecureToken(storageKey(userId));
     if (raw) {
       return JSON.parse(raw) as Record<string, CachedInstanceToken>;
     }
 
     // One-time migration: adopt legacy unscoped key if it exists
-    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    const legacy = await getSecureToken(LEGACY_STORAGE_KEY);
     if (legacy) {
-      const parsed = JSON.parse(legacy) as Record<string, CachedInstanceToken>;
-      localStorage.setItem(scopedKey, legacy);
-      localStorage.removeItem(LEGACY_STORAGE_KEY);
-      return parsed;
+      await setSecureToken(storageKey(userId), legacy);
+      await deleteSecureToken(LEGACY_STORAGE_KEY);
+      return JSON.parse(legacy) as Record<string, CachedInstanceToken>;
     }
 
     return {};
@@ -93,7 +96,9 @@ function saveCachedTokens(instances: ConnectedInstance[], userId: string): void 
       username: inst.username,
     };
   }
-  localStorage.setItem(storageKey(userId), JSON.stringify(cache));
+  // Fire-and-forget: the sync-visible store updates immediately, so the
+  // next read sees this cache even while the vault write is in flight.
+  void setSecureToken(storageKey(userId), JSON.stringify(cache));
 }
 
 // ─── Network error detection ────────────────────────────────────────────────
@@ -436,7 +441,7 @@ export function waitForAutoConnect(): Promise<void> {
  * `writeConnectionState` below is that piece of code. Every status change goes
  * through it, naming a phase from the table; nothing else in this file writes
  * a status to either projection, apart from `autoConnectAll` seeding a row from
- * the server registry or from localStorage, which creates the persisted record
+ * the server registry or from the secure token store, which creates the persisted record
  * for an origin that has no live half yet rather than moving one. `innerOrigins`
  * (`utils/directory.ts`) reads across the pair, so halves that disagree put an
  * instance's spaces in the wrong half of the Explore page.
@@ -966,11 +971,11 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     if (inst && (inst.status === 'connected' || inst.status === 'connecting')) return;
 
     // If the instance was disconnected (removed from active instances array) but
-    // has a cached token in localStorage, restore it so reconnect can proceed.
+    // has a cached token in the secure token store, restore it so reconnect can proceed.
     if (!inst) {
       const userId = useAuthStore.getState().user?.id;
       if (!userId) return;
-      const cached = loadCachedTokens(userId);
+      const cached = await loadCachedTokens(userId);
       const entry = cached[origin];
       if (!entry?.token) return; // No cached token — needs full re-authentication via connectToRemote
 
@@ -1183,7 +1188,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     registry.delete(origin);
     const registryUpdatedAt = Date.now();
 
-    // Remove from instances and purge token from localStorage
+    // Remove from instances and purge token from the secure token store
     set((state) => {
       const updated = state.instances.filter(i => i.origin !== origin);
       const userId = useAuthStore.getState().user?.id;
@@ -1206,7 +1211,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
       return;
     }
 
-    const cached = loadCachedTokens(currentUser.id);
+    const cached = await loadCachedTokens(currentUser.id);
 
     // Fetch server-side registry (source of truth for entry list)
     let serverRegistry: FederationRegistryEntry[] = [];
@@ -1250,7 +1255,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
       });
     }
 
-    // Migration: promote localStorage-only entries to registry. The seed says
+    // Migration: promote secure-token-store-only entries to registry. The seed says
     // `auth_expired`, the same status a known connection with no proven session
     // gets above, because a cached token is not a session: an origin that is
     // absent from `replicatedInstances` is never in the connect phase below, so
@@ -1325,7 +1330,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
     }
 
     // Publish the reconciled registry before the connect phase starts. What the
-    // seeding above built is the last state the server and localStorage knew;
+    // seeding above built is the last state the server and the secure token store knew;
     // everything from here is a live connection changing state, so it goes
     // through `writeConnectionState` and lands on the store's Map rather than on
     // a local copy this function would have to remember to publish. Nothing is
@@ -1480,7 +1485,7 @@ export const useInstanceStore = create<InstanceState>((set, get) => ({
       }
     }
 
-    // Save final state to localStorage — persist ALL instances regardless of status
+    // Save final state to the secure token store — persist ALL instances regardless of status
     // so tokens are preserved for instant reconnect (registry controls auto-connect behavior)
     saveCachedTokens(get().instances, currentUser.id);
 
@@ -1532,7 +1537,7 @@ export type ConnectOutcome =
  * back: a live instance the user disconnected or whose session errored, as
  * long as it kept its token, or (with no live instance) a registry entry the
  * user disconnected, whose token `reconnectInstance` restores from
- * `localStorage`. Null when there is nothing to resume.
+ * the secure token store. Null when there is nothing to resume.
  *
  * The registry side lists `disconnected` only. `unreachable` has a chip that
  * retries it already, and `auth_expired` is what a refused token becomes, so
@@ -1645,10 +1650,10 @@ setApiForOriginResolver((origin: string): PeerVoxApiClient => {
 // uploads and any other path that constructs raw HTTP requests to a federated
 // instance and needs to pass an Authorization header.
 //
-// Empty origin reads from localStorage, mirroring the home `api` client
+// Empty origin reads from the secure token store, mirroring the home `api` client
 // (api/client.ts). authStore.token is the React-state mirror of the same value
-// and is written together with localStorage by initSession/logout — but the
-// register page intentionally writes localStorage *before* initSession (so
+// and is written together with the secure token store by initSession/logout — but the
+// register page intentionally writes the secure token store *before* initSession (so
 // AuthRedirect doesn't yank the user off /register while the avatar is still
 // uploading). Reading authStore.token here would return null in that window
 // and the upload would silently fail. Aligning with the api client closes the

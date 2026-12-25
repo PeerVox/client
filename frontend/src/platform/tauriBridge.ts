@@ -61,6 +61,14 @@ function ensureClickEventBridge(): void {
   });
 }
 
+/** Les écritures du coffre partent dans l'ordre des appels : Tauri exécute les commandes en parallèle. */
+let vaultQueue: Promise<unknown> = Promise.resolve();
+function vaultWrite(command: string, args: Record<string, string>): Promise<boolean> {
+  const done = vaultQueue.then(() => invoke(command, args)).then(() => true, () => false);
+  vaultQueue = done;
+  return done;
+}
+
 function buildBridge(): PeerVoxElectronAPI {
   return {
     platform: platform(),
@@ -114,6 +122,13 @@ function buildBridge(): PeerVoxElectronAPI {
       // Sans écoute du focus, les notifications restent actives en arrière-plan : on ignore l'échec.
       void Promise.resolve(getCurrentWindow().onFocusChanged(({ payload }) => cb(payload))).catch(() => {});
     },
+
+    // Jetons des instances distantes : trousseau de l'OS (src-tauri/src/vault.rs).
+    // Le jeton de session de l'instance d'accueil suit son propre chemin (sessionToken.ts).
+    isSecureTokenStorageAvailable: () => invoke<boolean>('vault_available'),
+    getSecureToken: (key) => invoke<string | null>('vault_load', { key }),
+    setSecureToken: (key, value) => vaultWrite('vault_store', { key, value }),
+    deleteSecureToken: (key) => vaultWrite('vault_delete', { key }),
 
     onDeepLink: () => {},
     setConnectedOrigins: () => {},

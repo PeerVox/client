@@ -322,3 +322,30 @@ describe('changement d\'instance (recoveryAction)', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 });
+
+describe('coffre des jetons d\'instances', () => {
+  it('écrit dans l\'ordre des appels et signale un refus du trousseau', async () => {
+    vi.resetModules();
+    invoke.mockReset();
+    delete (window as unknown as Record<string, unknown>).peervox;
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const seen: string[] = [];
+    invoke.mockImplementation(async (cmd: string, args?: { value?: string }) => {
+      if (!cmd.startsWith('vault_')) return null;
+      if (args?.value === 'lent') await new Promise((r) => setTimeout(r, 10));
+      seen.push(`${cmd}:${args?.value ?? ''}`);
+      if (args?.value === 'refus') throw new Error('trousseau indisponible');
+      return undefined;
+    });
+    await import('./tauriBridge');
+    const bridge = window.peervox!;
+    const key = 'backspace_instances_u1';
+    const results = await Promise.all([
+      bridge.setSecureToken!(key, 'lent'),
+      bridge.setSecureToken!(key, 'refus'),
+      bridge.deleteSecureToken!(key),
+    ]);
+    expect(results).toEqual([true, false, true]);
+    expect(seen).toEqual(['vault_store:lent', 'vault_store:refus', 'vault_delete:']);
+  });
+});

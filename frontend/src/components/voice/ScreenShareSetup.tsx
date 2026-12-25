@@ -103,7 +103,6 @@ export function ScreenShareSetup() {
 
   // Staged capture (all platforms)
   const [staged, setStaged] = useState<MediaStream | null>(null);
-  const [stagedShareAudio, setStagedShareAudio] = useState<boolean>(config.shareAudio);
   const [staging, setStaging] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<SetupError>(null);
@@ -166,9 +165,6 @@ export function ScreenShareSetup() {
     const generation = claimed ?? ++stageGenerationRef.current;
     setError(null);
     setStaging(true);
-    const shareAudioAtStage = useVoiceStore.getState().screenShareConfig.shareAudio;
-    // System picker: no tile carries the audio preference, so send it ahead of the request
-    api?.setScreenShareAudioPreference?.(shareAudioAtStage);
     try {
       const stream = await stageScreenCapture();
       if (generation !== stageGenerationRef.current) {
@@ -178,7 +174,6 @@ export function ScreenShareSetup() {
         return;
       }
       replaceStaged(stream);
-      setStagedShareAudio(shareAudioAtStage);
     } catch (err) {
       if (generation !== stageGenerationRef.current) return;
       replaceStaged(null);
@@ -192,7 +187,7 @@ export function ScreenShareSetup() {
         setStaging(false);
       }
     }
-  }, [api, replaceStaged, markPromptInFlight]);
+  }, [replaceStaged, markPromptInFlight]);
 
   /** Electron: a tile was clicked. Resolve an in-flight prompt, or preselect and stage. */
   const stageSource = useCallback(async (sourceId: string) => {
@@ -293,7 +288,6 @@ export function ScreenShareSetup() {
     stageGenerationRef.current++;
     autoStagedRef.current = false;
     replaceStaged(null);
-    setStagedShareAudio(useVoiceStore.getState().screenShareConfig.shareAudio);
     setStaging(false);
     markPromptInFlight(false);
     pendingPromptIdRef.current = null;
@@ -432,10 +426,8 @@ export function ScreenShareSetup() {
   const showGrid = electron && (canListSources || promptInFlight || sources.length > 0);
   const activeSources = activeTab === 'windows' ? windows : screens;
   const supported = isScreenCaptureSupported();
-  // Turning System Audio off after picking is honoured at Start (the audio is
-  // held back). Turning it on is too where the desktop app can add loopback
-  // audio to the running share; elsewhere audio comes only with a new pick.
-  const audioNeedsRepick = !!staged && config.shareAudio && !stagedShareAudio
+  const audioNeedsRepick = !!staged && config.shareAudio && config.audioScope === 'all'
+    && !staged.getAudioTracks().some((track) => track.readyState === 'live')
     && !canAddScreenShareAudioLater(selectedId, pickerMode);
   const canStart = !!staged && !staging && !starting;
   const chooseHint = !electron

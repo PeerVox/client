@@ -9,6 +9,7 @@ mod gst_fix;
 mod model;
 mod state;
 mod updater;
+mod vault;
 mod window;
 
 use std::fs;
@@ -351,6 +352,10 @@ pub fn run() {
             crate::commands::token_store,
             crate::commands::token_load,
             crate::commands::token_delete,
+            crate::commands::vault_available,
+            crate::commands::vault_load,
+            crate::commands::vault_store,
+            crate::commands::vault_delete,
             crate::commands::session_status,
             crate::commands::session_snapshot,
             crate::commands::spaces_list,

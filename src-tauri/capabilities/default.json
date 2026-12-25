@@ -8,6 +8,7 @@
     "core:window:allow-start-dragging",
     "auth-commands",
     "token-commands",
+    "vault-commands",
     "session-commands",
     "chat-read-commands",
     "chat-write-commands",
