@@ -77,6 +77,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
+          if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
           if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
           source "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -575,6 +577,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
+          if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
           if ! command -v rustup >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy; fi
           source "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -691,6 +695,8 @@ jobs:
           $SUDO apt-get update
           $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y nsis clang lld llvm cmake nasm perl jq pkg-config libssl-dev python3 file
           makensis -VERSION
+          # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
+          if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
           if ! command -v rustup >/dev/null 2>&1; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal; fi
           . "$HOME/.cargo/env"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
