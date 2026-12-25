@@ -103,6 +103,7 @@ jobs:
         shell: bash
         run: |
           sccache --show-stats || true
-          sccache --stop-server || true
+          # `cargo clean` appelle rustc via sccache : arrêter le serveur ensuite.
           cargo clean || true
           cargo clean --manifest-path src-tauri/Cargo.toml || true
+          sccache --stop-server || true

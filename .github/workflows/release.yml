@@ -239,7 +239,7 @@ jobs:
           set -euo pipefail
           pacman -Sy --noconfirm
           pacman -S --needed --noconfirm \
-            base-devel rust nodejs npm pnpm curl jq file patchelf git openssh \
+            base-devel rust nodejs npm curl jq file patchelf git openssh \
             webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
             gst-plugins-bad gst-plugins-ugly gst-libav gst-plugin-rsaudiofx \
             pipewire gst-plugin-pipewire squashfs-tools python-gobject xorg-server-xvfb \
@@ -262,6 +262,8 @@ jobs:
       - name: Install frontend dependencies and build web assets
         working-directory: frontend
         run: |
+          # Même version que les autres jobs : le pnpm des dépôts Arch ignore `pnpm.overrides`.
+          npm install --global "pnpm@$PNPM_VERSION"
           pnpm install --frozen-lockfile
           pnpm build
 
