@@ -1,4 +1,4 @@
-//! Connecteur réel basé sur le crate `livekit` 0.13 (feature `sdk`).
+//! Connecteur réel basé sur le crate `livekit` 0.15 (feature `sdk`).
 //! NON VÉRIFIÉ par compilation dans cet environnement : le build de `webrtc-sys` exige clang.
 use crate::{
     client::{BoxFut, RoomConnector},
