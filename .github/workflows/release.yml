@@ -265,6 +265,8 @@ jobs:
         working-directory: frontend
         run: |
           # Même version que les autres jobs : le pnpm des dépôts Arch ignore `pnpm.overrides`.
+          # Un registre Cargo incomplet hérité d'un job précédent fait échouer le build.
+          if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.cargo"; fi
           npm install --global "pnpm@$PNPM_VERSION"
           pnpm install --frozen-lockfile
           pnpm build
