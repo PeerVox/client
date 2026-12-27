@@ -12,6 +12,10 @@
 //! lui-même attendre le thread principal (réponse à un getStats en vol, WebKit utilisant
 //! callOnMainThreadAndWait). La fermeture est donc exécutée sur un thread à part ; WebKit en
 //! attend déjà le résultat de façon asynchrone, par la promesse.
+//!
+//! Enfin, couper une piste envoyée (caméra, partage) ne coupe plus les autres. En BUNDLE,
+//! toutes passent par un même `rtpfunnel`, qui transmet la fin de flux (EOS) de n'importe
+//! laquelle à la sortie commune : micro compris, plus rien ne partait.
 
 use std::{cell::Cell, fs::OpenOptions, io::Write};
 
@@ -131,6 +135,26 @@ fn on_pad_added(webrtcbin: &gst::Element, pad: &gst::Pad) {
     });
 }
 
+/// Bloque la fin de flux d'une seule piste à l'entrée de l'entonnoir commun de webrtcbin.
+/// L'arrêt de webrtcbin passe par son changement d'état : il n'attend pas cet EOS.
+fn on_funnel_pad_added(funnel: &gst::Element, pad: &gst::Pad) {
+    let in_webrtcbin = funnel
+        .parent()
+        .is_some_and(|parent| parent.type_().name() == "GstWebRTCBin");
+    if pad.direction() != gst::PadDirection::Sink || !in_webrtcbin {
+        return;
+    }
+    pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, |pad, info| {
+        let ended = matches!(&info.data, Some(gst::PadProbeData::Event(event))
+            if event.type_() == gst::EventType::Eos);
+        if !ended {
+            return gst::PadProbeReturn::Ok;
+        }
+        trace(format_args!("{}: fin de piste retenue", pad.name()));
+        gst::PadProbeReturn::Drop
+    });
+}
+
 thread_local! {
     /// Posé sur le thread de fermeture, pour laisser passer sa propre émission.
     static IN_CLOSER: Cell<bool> = const { Cell::new(false) };
@@ -180,8 +204,13 @@ mod imp {
     impl TracerImpl for MidFix {
         /// Branché à la création de webrtcbin, donc avant le gestionnaire de WebKit.
         fn element_new(&self, _ts: u64, element: &gst::Element) {
-            if element.type_().name() != "GstWebRTCBin" {
-                return;
+            match element.type_().name() {
+                "GstRtpFunnel" => {
+                    element.connect_pad_added(on_funnel_pad_added);
+                    return;
+                }
+                "GstWebRTCBin" => {}
+                _ => return,
             }
             trace(format_args!("webrtcbin surveillé"));
             element.connect_pad_added(on_pad_added);

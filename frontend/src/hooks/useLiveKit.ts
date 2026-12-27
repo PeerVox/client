@@ -926,7 +926,11 @@ export function useLiveKit() {
         adaptiveStream: true,
         dynacast: true,
         ...(isLinuxDesktop() ? { singlePeerConnection: false } : {}),
-        publishDefaults: { videoCodec: 'h264', simulcast: !isWebKitGtk() },
+        publishDefaults: {
+          videoCodec: 'h264',
+          simulcast: !isWebKitGtk(),
+          ...(isWebKitGtk() ? { backupCodec: false } : {}),
+        },
       });
       roomRef.current = newRoom;
       startRtcTelemetry(newRoom);

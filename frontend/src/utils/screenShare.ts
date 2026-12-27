@@ -10,6 +10,7 @@ import { useUIStore } from '../stores/uiStore';
 import { openScreenShareSetup } from '../stores/screenShareSetupStore';
 import i18n from '../i18n';
 import { isElectron, getElectronAPI } from '../platform/platform';
+import { isWebKitGtk } from './webkitGtk';
 import {
   acquireAppExcludedSystemAudio,
   relinkSystemAudioScope,
@@ -39,7 +40,8 @@ export interface ScreenShareBuildResult {
     videoCodec: 'vp9' | 'h264';
     videoEncoding: { maxBitrate: number; maxFramerate: number };
     simulcast: false;
-    backupCodec?: { codec: 'vp8' | 'h264'; encoding: { maxBitrate: number; maxFramerate: number } };
+    /** `false` : aucun codec de secours (absent, LiveKit en ajouterait un). */
+    backupCodec: { codec: 'vp8' | 'h264'; encoding: { maxBitrate: number; maxFramerate: number } } | false;
     backupCodecPolicy?: BackupCodecPolicy;
     audioPreset: typeof AudioPresets.musicHighQualityStereo;
     dtx: false;
@@ -197,13 +199,16 @@ export function buildScreenShareOptions(savedConfig: ScreenShareConfig): ScreenS
   const backupFps = Math.min(fps, 30);
   const backupBps = Math.round(bps * (backupFps / fps));
 
+  // WebKitGTK n'offre que H.264 : le réglage enregistré est ignoré, pas modifié.
+  const h264Only = isWebKitGtk();
+
   return {
     capture: { width: captureWidth, height: captureHeight, frameRate: fps },
     publish: {
-      videoCodec: config.codec,
+      videoCodec: h264Only ? 'h264' : config.codec,
       videoEncoding: { maxBitrate: bps, maxFramerate: fps },
       simulcast: false,
-      backupCodec: {
+      backupCodec: h264Only ? false : {
         codec: 'vp8' as const,
         encoding: { maxBitrate: backupBps, maxFramerate: backupFps },
       },
@@ -473,7 +478,8 @@ export async function publishScreenShare(
 ): Promise<boolean> {
   const config = useVoiceStore.getState().screenShareConfig;
   const opts = buildScreenShareOptions(config);
-  const needsH264SdpPatch = config.codec === 'h264';
+  // Sous WebKitGTK, l'encodeur doit garder le profil négocié (voir `webkitGtk.ts`).
+  const needsH264SdpPatch = opts.publish.videoCodec === 'h264' && !isWebKitGtk();
   const videoTrack = stream.getVideoTracks()[0];
   if (!videoTrack || videoTrack.readyState !== 'live') return false;
   const capturedAudio = stream.getAudioTracks().find((t) => t.readyState === 'live') ?? null;
@@ -496,10 +502,8 @@ export async function publishScreenShare(
       // Without this, the default ScreenSharePresets.h1080fps15 caps at 15fps.
       screenShareEncoding: opts.publish.videoEncoding,
       simulcast: opts.publish.simulcast,
-      ...(opts.publish.backupCodec ? {
-        backupCodec: opts.publish.backupCodec,
-        backupCodecPolicy: opts.publish.backupCodecPolicy,
-      } : {}),
+      backupCodec: opts.publish.backupCodec,
+      ...(opts.publish.backupCodec ? { backupCodecPolicy: opts.publish.backupCodecPolicy } : {}),
     });
     videoPublished = true;
     if (useVoiceStore.getState().screenShareConfig.shareAudio) {
@@ -533,7 +537,7 @@ export async function publishScreenShare(
       }
     }
     scheduleScreenShareOverdrive(room);
-    scheduleEncoderDetection(room, config.codec, videoTrack.id);
+    scheduleEncoderDetection(room, opts.publish.videoCodec, videoTrack.id);
     return true;
   } catch (err) {
     console.error('[ScreenShare] Failed to publish screen share:', err);
