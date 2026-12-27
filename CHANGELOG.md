@@ -3,6 +3,15 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.48]
+
+### Vocal et vidéo sous Linux (WebKitGTK)
+- Caméra envoyée en pleine définition : le simulcast, qui ne laissait partir que la couche basse (320 px), est coupé pour elle aussi.
+- Partage d'écran envoyé en H.264, sans codec de secours, quel que soit le réglage enregistré : annoncer VP9 et VP8 pouvait couper tout l'envoi, micro compris.
+- Couper la caméra ou le partage ne coupe plus le micro ni l'autre vidéo (module GStreamer).
+- Une reconnexion complète republie micro, caméra et partage sans rester bloquée.
+- Limites connues : validé sur un banc LiveKit local avec des images générées, pas encore avec une vraie webcam et une vraie capture. Si le serveur force le client en TCP après un échec, la connexion n'aboutit pas.
+
 ## [1.0.0-rc.47]
 
 ### Application
