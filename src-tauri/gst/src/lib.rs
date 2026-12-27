@@ -16,6 +16,10 @@
 //! Enfin, couper une piste envoyée (caméra, partage) ne coupe plus les autres. En BUNDLE,
 //! toutes passent par un même `rtpfunnel`, qui transmet la fin de flux (EOS) de n'importe
 //! laquelle à la sortie commune : micro compris, plus rien ne partait.
+//!
+//! Le partage d'écran a son propre correctif : voir `screen`.
+
+mod screen;
 
 use std::{cell::Cell, fs::OpenOptions, io::Write};
 
@@ -209,6 +213,8 @@ mod imp {
                     element.connect_pad_added(on_funnel_pad_added);
                     return;
                 }
+                "GstAppSrc" => return screen::watch_track(element),
+                "GstPipeWireSrc" => return screen::watch_capture(element),
                 "GstWebRTCBin" => {}
                 _ => return,
             }

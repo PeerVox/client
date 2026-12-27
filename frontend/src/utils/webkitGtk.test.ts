@@ -9,8 +9,14 @@ function stubPeerConnection() {
   class FakePeerConnection extends EventTarget {
     connectionState: RTCPeerConnectionState = 'new';
     remoteDescription: { type: string } | null = null;
+    channels: { label: string; init?: RTCDataChannelInit; readyState: string }[] = [];
     addTransceiver() { return {}; }
     createOffer(options?: RTCOfferOptions) { return nativeOffer(options); }
+    createDataChannel(label: string, init?: RTCDataChannelInit) {
+      const channel = { label, init, readyState: 'open' };
+      this.channels.push(channel);
+      return channel;
+    }
     become(state: RTCPeerConnectionState) {
       this.connectionState = state;
       this.dispatchEvent(new Event('connectionstatechange'));
@@ -81,5 +87,69 @@ describe('offres pendant l’établissement de la connexion (WebKitGTK)', () => 
     chrome.become('connecting');
     await chrome.createOffer();
     expect(nativeOffer).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('canaux de données fermés (WebKitGTK)', () => {
+  beforeEach(() => { vi.resetModules(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('rouvre un canal avant l’offre quand tous sont fermés, une seule fois', async () => {
+    const pc = await install(WEBKIT_GTK);
+    pc.createDataChannel('_lossy');
+    pc.createDataChannel('_reliable');
+    pc.channels[0]!.readyState = 'closed';
+    await pc.createOffer();
+    expect(pc.channels).toHaveLength(2);
+    pc.channels[1]!.readyState = 'closed';
+    await pc.createOffer({ iceRestart: true });
+    await pc.createOffer();
+    expect(pc.channels.map((c) => c.label)).toEqual(['_lossy', '_reliable', '_webkitgtk']);
+    expect(pc.channels[2]!.init).toEqual({ negotiated: true, id: 1023 });
+  });
+
+  it('n’ajoute rien sans canal, ni sur un autre navigateur', async () => {
+    const empty = await install(WEBKIT_GTK);
+    await empty.createOffer();
+    expect(empty.channels).toHaveLength(0);
+    vi.resetModules();
+    const chrome = await install(CHROME);
+    chrome.createDataChannel('_lossy');
+    chrome.channels[0]!.readyState = 'closed';
+    await chrome.createOffer();
+    expect(chrome.channels).toHaveLength(1);
+  });
+});
+
+describe('reprise du signal (WebKitGTK)', () => {
+  beforeEach(() => { vi.resetModules(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  async function engineFor(userAgent: string) {
+    await install(userAgent);
+    const { disableSignalResume } = await import('./webkitGtk');
+    const engine: { clientConfiguration?: { resumeConnection?: number; video?: string } } = {};
+    disableSignalResume({ engine } as never);
+    return engine;
+  }
+
+  it('impose la reconnexion complète, même quand une connexion réécrit le réglage', async () => {
+    const engine = await engineFor(WEBKIT_GTK);
+    expect(engine.clientConfiguration?.resumeConnection).toBe(1);
+    engine.clientConfiguration = { resumeConnection: 2, video: 'x' };
+    expect(engine.clientConfiguration).toEqual({ resumeConnection: 1, video: 'x' });
+    engine.clientConfiguration = undefined;
+    expect(engine.clientConfiguration).toEqual({ resumeConnection: 1 });
+  });
+
+  it('laisse les autres navigateurs reprendre', async () => {
+    expect((await engineFor(CHROME)).clientConfiguration).toBeUndefined();
+  });
+
+  it('vise les noms réels du SDK LiveKit', async () => {
+    const { Room } = await import('livekit-client');
+    const engine = (new Room() as unknown as { engine: object }).engine;
+    expect(engine).toBeDefined();
+    expect(String((engine as { attemptReconnect: unknown }).attemptReconnect)).toContain('clientConfiguration');
   });
 });

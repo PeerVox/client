@@ -95,8 +95,17 @@ export function installRtcDiagnostics(): void {
         // WebKit interprète son absence comme « balanced », même après max-bundle.
         const bundlePolicy = sanitized?.bundlePolicy ?? 'balanced';
         const setConfiguration = pc.setConfiguration.bind(pc);
-        pc.setConfiguration = (config) =>
+        pc.setConfiguration = (config) => {
+          // WebKitGTK applique une configuration en arrêtant toute la connexion (webrtcbin
+          // repasse à READY) : les canaux de données se ferment et l'offre suivante abat le
+          // processus d'affichage. LiveKit l'appelle à chaque reprise du signal ; une
+          // connexion déjà négociée garde donc sa configuration.
+          if (webkitGtk && pc.localDescription) {
+            logDiagnostic('rtc', 'setConfiguration ignoré : connexion déjà négociée');
+            return;
+          }
           setConfiguration({ ...prepareConfig(config, webkitGtk), bundlePolicy });
+        };
       }
       return pc;
     } catch (err) {

@@ -2,7 +2,7 @@
 // tout en recevant, puis coupe et remet chaque vidéo) et who=peer (autre navigateur : publie un son, mesure ce qu'il reçoit).
 import { BackupCodecPolicy, Room, RoomEvent, Track, type RemoteTrackPublication, type TrackPublishOptions } from 'livekit-client';
 import { installRtcDiagnostics } from '../../src/utils/rtcDiagnostics';
-import { installWebKitGtkWorkarounds, renegotiateAfterPublish } from '../../src/utils/webkitGtk';
+import { disableSignalResume, installWebKitGtkWorkarounds, renegotiateAfterPublish } from '../../src/utils/webkitGtk';
 import { discoverPeerConnections } from '../../src/utils/livekitInternals';
 
 const q = new URLSearchParams(location.search);
@@ -57,6 +57,14 @@ async function report(room: Room, label: string) {
     });
   }
   log(`${who} ${label}: ${out.join(' | ') || 'aucune statistique RTP'}`);
+  if (who !== 'peer') return;
+  // Couleur du centre de chaque vidéo reçue : une image noire se voit ici, pas dans les octets.
+  const probe = Object.assign(document.createElement('canvas'), { width: 9, height: 9 }).getContext('2d')!;
+  const seen = [...document.querySelectorAll('video')].filter((v) => v.videoWidth > 2).map((v) => {
+    probe.drawImage(v, 0, 0, 9, 9);
+    return `${v.videoWidth}x${v.videoHeight} rgb(${[...probe.getImageData(4, 4, 1, 1).data].slice(0, 3)}) t=${v.currentTime.toFixed(1)}`;
+  });
+  if (seen.length) log(`peer image ${label} ${seen.join(' ; ')}`);
 }
 
 async function run() {
@@ -104,6 +112,17 @@ async function run() {
     }
   };
   const Wrapped = window.RTCPeerConnection;
+  // Canaux de données : le journal dit lesquels se ferment, dcferme=1 les ferme tous avant la caméra.
+  const channels: RTCDataChannel[] = [];
+  const createChannel = Native.prototype.createDataChannel;
+  Native.prototype.createDataChannel = function (label, init) {
+    const channel = createChannel.call(this, label, init);
+    channels.push(channel);
+    for (const type of ['open', 'close', 'error']) {
+      channel.addEventListener(type, () => log(`${who} canal ${label} ${type} id=${channel.id}`));
+    }
+    return channel;
+  };
   const addIce = Wrapped.prototype.addIceCandidate;
   Wrapped.prototype.addIceCandidate = function (c?: any) {
     log(`${who} candidat distant ${c?.candidate?.split(' ').slice(2).join(' ')}`);
@@ -118,6 +137,7 @@ async function run() {
     dynacast: true,
     publishDefaults: { videoCodec: 'h264', simulcast: false },
   });
+  if (q.get('reprise') !== '1') disableSignalResume(room);
   room.on(RoomEvent.TrackSubscribed, (track) => {
     const el = track.attach();
     el.muted = true;
@@ -175,16 +195,71 @@ async function run() {
   if (who === 'app') {
     await sleep(3000);
     await report(room, '1 micro');
+    log(`app canaux ${channels.map((c) => `${c.label}=${c.readyState}`).join(' ')}`);
+    if (q.get('dcferme') === '1') {
+      channels.forEach((c) => c.close());
+      await sleep(1000);
+      log(`app canaux ${channels.map((c) => `${c.label}=${c.readyState}`).join(' ')}`);
+    }
     await publish(canvas(1280, 720), Track.Source.Camera);
     await sleep(3000);
     await report(room, '2 +caméra');
     // screen=vide : une piste de partage qui ne produit aucune image (capture muette).
-    const screen = q.get('screen') === 'vide'
+    // ecran=portail : vraie capture (getDisplayMedia), avec l'aperçu et les contraintes de l'application.
+    const capture = async () => {
+      const video = { frameRate: { ideal: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+      const stream = await new Promise<MediaStream>((resolve, reject) => {
+        (window as any).geste = () => { navigator.mediaDevices.getDisplayMedia({ video, audio: false }).then(resolve, reject); };
+        log('GESTE'); // run.py rappelle geste() comme un clic
+      });
+      const preview = document.createElement('video');
+      // Muette et hors de la zone visible, WebKit la suspendrait.
+      preview.muted = q.get('toile') !== '1';
+      preview.srcObject = stream;
+      if (q.get('toile') !== '1') {
+        preview.style.cssText = 'position:fixed;top:0;left:0;width:240px';
+        document.body.appendChild(preview);
+      }
+      void preview.play();
+      await sleep(Number(q.get('apercu') ?? 2000));
+      const track = stream.getVideoTracks()[0]!;
+      log('app capture', { ...track.getSettings(), muet: track.muted, apercu: `${preview.videoWidth}x${preview.videoHeight}`, pret: preview.readyState, pause: preview.paused });
+      if (q.get('toile') !== '1') return track;
+      const c = document.createElement('canvas');
+      c.width = 1920;
+      c.height = 1080;
+      const g = c.getContext('2d')!;
+      let ms = 0, n = 0;
+      setInterval(() => {
+        const t = performance.now();
+        if (preview.readyState >= 2) g.drawImage(preview, 0, 0, c.width, c.height);
+        ms += performance.now() - t; n++;
+      }, 33);
+      setInterval(() => {
+        const p = g.getImageData(960, 540, 1, 1).data;
+        log(`app toile ${n} tours, ${(ms / n).toFixed(1)} ms, aperçu ${preview.videoWidth} pret=${preview.readyState} t=${preview.currentTime.toFixed(1)} pixel=${p.join(',')}`);
+      }, 2000);
+      return c.captureStream(30).getVideoTracks()[0]!;
+    };
+    const screen = q.get('ecran') === 'portail' ? await capture() : q.get('screen') === 'vide'
       ? document.createElement('canvas').captureStream(0).getVideoTracks()[0]!
       : canvas(1920, 1080);
     await publish(screen, Track.Source.ScreenShare);
+    if (q.get('contraintes') === '1') {
+      await screen.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60, min: 15 } })
+        .then(() => log('app contraintes appliquées'), (e) => log('app contraintes refusées', String(e)));
+    }
     await sleep(3000);
     await report(room, '3 +partage');
+    // tenue=1 : rester 24 s caméra + partage ouverts, sans rien couper.
+    for (let i = 1; q.get('tenue') === '1' && i <= 8; i++) { await sleep(3000); await report(room, `3 tenue ${i * 3}s`); }
+    // coupure=1 : le signal tombe, le SDK reprend par un redémarrage ICE.
+    if (q.get('coupure') === '1') {
+      if (q.get('canaux') === 'fermes') { channels.forEach((c) => c.close()); await sleep(500); }
+      await room.simulateScenario('signal-reconnect');
+      await sleep(4000);
+      await report(room, '3 signal repris');
+    }
     // Puis ce que fait un vrai appel : couper et remettre chaque vidéo, perdre la connexion.
     const stop = async (source: Track.Source) => {
       const track = room.localParticipant.getTrackPublication(source)?.track;

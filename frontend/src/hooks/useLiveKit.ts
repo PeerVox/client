@@ -16,7 +16,7 @@ import {
 } from 'livekit-client';
 import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
 import { isLinuxDesktop } from '../utils/rtcDiagnostics';
-import { isWebKitGtk, renegotiateAfterPublish } from '../utils/webkitGtk';
+import { disableSignalResume, isWebKitGtk, renegotiateAfterPublish } from '../utils/webkitGtk';
 import { startRtcTelemetry } from '../utils/rtcTelemetry';
 import { homeIdentityOf } from '../utils/identity';
 import { refreshStreamHostLimits, useStreamHostLimits } from '../utils/streamHostLimits';
@@ -932,6 +932,7 @@ export function useLiveKit() {
           ...(isWebKitGtk() ? { backupCodec: false } : {}),
         },
       });
+      disableSignalResume(newRoom);
       roomRef.current = newRoom;
       startRtcTelemetry(newRoom);
       // This room's own tracker. Its handlers use it directly, and act only
