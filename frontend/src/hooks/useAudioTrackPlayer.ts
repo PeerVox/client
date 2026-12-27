@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { AudioManager } from '../audio/AudioManager';
+import { isNativeTrack } from '../nativeVoice/media';
 import { isWebKitGtk } from '../utils/webkitGtk';
 
 interface UseAudioTrackPlayerOptions {
@@ -73,6 +74,12 @@ export function useAudioTrackPlayer(
       return;
     }
 
+    // Le moteur natif joue ce son lui-même : il ne lui faut que le volume.
+    if (isNativeTrack(track)) {
+      track.setGain(mutedRef.current ? 0 : volumeRef.current);
+      return () => track.setGain(0);
+    }
+
     // --- Keep-alive: attach track to <audio> element (always muted) ---
     // Chrome needs an HTML element consuming the WebRTC track or it
     // stops the audio pipeline for that track entirely.
@@ -127,6 +134,10 @@ export function useAudioTrackPlayer(
 
   // Effect 2: Update gain when volume or muted changes (no graph rebuild)
   useEffect(() => {
+    if (isNativeTrack(track)) {
+      track.setGain(muted ? 0 : volume);
+      return;
+    }
     if (isWebKitGtk()) {
       const el = audioRef.current;
       if (el) {
@@ -148,7 +159,7 @@ export function useAudioTrackPlayer(
     }
     const targetGain = muted ? 0 : volume;
     gainRef.current.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
-  }, [volume, muted, bus]);
+  }, [track, volume, muted, bus]);
 
   return audioRef;
 }

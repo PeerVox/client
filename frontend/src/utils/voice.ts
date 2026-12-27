@@ -2,6 +2,7 @@ import { useVoiceStore } from '../stores/voiceStore';
 import { getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
 import { wsSend } from '../hooks/useWebSocket';
 import { AudioManager } from '../audio/AudioManager';
+import { nativeEngine } from '../nativeVoice/session';
 import { useUIStore } from '../stores/uiStore';
 import i18n from '../i18n';
 import { dmCallOrigin, sendDmCallEnd, voiceSessionOrigin } from './dmCall';
@@ -147,6 +148,8 @@ export function clearSpaceVoiceForDmCall(): void {
 export function preArmMicrophone(): void {
   const voiceState = useVoiceStore.getState();
   voiceState.setMicPermissionDenied(false);
+  // Le moteur natif ouvre le micro lui-même à la connexion.
+  if (nativeEngine()) return;
   const audioManager = AudioManager.getInstance();
   audioManager.clearInputDenial();
   // iOS requires `AudioContext.resume()` from a user activation too.

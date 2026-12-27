@@ -38,6 +38,13 @@ describe('CSP Tauri vs chemins média', () => {
     expect(csp['connect-src']).toEqual(expect.arrayContaining(['blob:', 'data:']));
   });
 
+  it('Linux : la même CSP, plus la seule adresse locale du moteur vocal', () => {
+    const linux = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../src-tauri/tauri.linux.conf.json'), 'utf8'));
+    expect(linux.app.security.csp.replace(' ws://127.0.0.1:*', '')).toBe(conf.app.security.csp);
+    expect(linux.app.security.csp).toContain('connect-src');
+    expect(conf.app.security.csp).not.toContain('ws://');
+  });
+
   // En attente de preuve (analysis/V1-VOICE-BUG.md §2-H1) : élargir la CSP est une décision sécurité humaine.
   it.todo("connect-src ws: (+ http:) — signalisation LiveKit en ws:// (le serveur upstream l'autorise : utils/csp.ts) ; sans cela room.connect échoue et le vocal se ferme aussitôt (analysis/V1-VOICE-BUG.md)");
 });

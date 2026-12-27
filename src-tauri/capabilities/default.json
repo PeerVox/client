@@ -29,6 +29,7 @@
     },
     "window-focus-command",
     "ptt-shortcut-command",
+    "voice-engine-command",
     "badge-command",
     "autostart-commands",
     "native-shell-commands",

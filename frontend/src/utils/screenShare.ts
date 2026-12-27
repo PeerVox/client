@@ -11,6 +11,10 @@ import { openScreenShareSetup } from '../stores/screenShareSetupStore';
 import i18n from '../i18n';
 import { isElectron, getElectronAPI } from '../platform/platform';
 import { isWebKitGtk } from './webkitGtk';
+import { createStream } from '../nativeVoice/media';
+import { asNativeRoom } from '../nativeVoice/room';
+import { nativeEngine } from '../nativeVoice/session';
+import { getActiveRoom } from '../hooks/useLiveKit';
 import {
   acquireAppExcludedSystemAudio,
   relinkSystemAudioScope,
@@ -262,6 +266,9 @@ export async function applyOverdrive(
   options: OverdriveOptions,
 ): Promise<boolean> {
   try {
+    const native = asNativeRoom(room);
+    if (native) return await native.setEncoding(source, options.maxBitrate, options.maxFramerate);
+
     const pub = room.localParticipant.getTrackPublications().find(p => p.source === source);
     if (!pub?.track) return false;
 
@@ -338,7 +345,7 @@ function buildCaptureConstraints(config: ScreenShareConfig, opts: ScreenShareBui
 // ---------------------------------------------------------------------------
 
 export function isScreenCaptureSupported(): boolean {
-  return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+  return !!nativeEngine() || (typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia);
 }
 
 /**
@@ -355,6 +362,8 @@ export function isCaptureCancellation(err: unknown): boolean {
 export async function stageScreenCapture(): Promise<MediaStream> {
   const config = useVoiceStore.getState().screenShareConfig;
   const opts = buildScreenShareOptions(config);
+  const native = asNativeRoom(getActiveRoom());
+  if (native) return native.openScreen(opts.capture);
   if (!isScreenCaptureSupported()) {
     throw new DOMException('getDisplayMedia is not available', 'NotSupportedError');
   }
@@ -579,7 +588,7 @@ export async function republishScreenShare(room: Room): Promise<void> {
   const videoTrack = videoPub?.track?.mediaStreamTrack;
   if (!videoPub?.track || !videoTrack) return;
   const audioTrack = audioPub?.track?.mediaStreamTrack ?? null;
-  const stream = new MediaStream([videoTrack, ...(audioTrack ? [audioTrack] : [])]);
+  const stream = createStream([videoTrack, ...(audioTrack ? [audioTrack] : [])]);
 
   // Tell viewers first, so they read the unpublish below as this swap and pick
   // up the next publication, rather than as the share ending. Sent before the

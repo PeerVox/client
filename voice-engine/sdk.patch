@@ -32,3 +32,26 @@ diff -ru a/webrtc-sys/src/vaapi/vaapi_h264_encoder_wrapper.cpp b/webrtc-sys/src/
        (16 * 16);
  
    for (i = 0; i < SURFACE_NUM; i++) {
+--- a/livekit/src/room/track/local_video_track.rs
++++ b/livekit/src/room/track/local_video_track.rs
+@@ -335,6 +335,20 @@
+         self.inner.events.lock().unmuted.replace(Box::new(f));
+     }
+ 
++    /// Changes the encoding limits of the published track, without republishing it.
++    pub fn set_encoding_limits(&self, max_bitrate: u64, max_framerate: f64) -> bool {
++        let Some(transceiver) = self.transceiver() else {
++            return false;
++        };
++        let sender = transceiver.sender();
++        let mut parameters = sender.parameters();
++        for encoding in &mut parameters.encodings {
++            encoding.max_bitrate = Some(max_bitrate);
++            encoding.max_framerate = Some(max_framerate);
++        }
++        sender.set_parameters(parameters).is_ok()
++    }
++
+     pub(crate) fn transceiver(&self) -> Option<RtpTransceiver> {
+         self.inner.info.read().transceiver.clone()
+     }

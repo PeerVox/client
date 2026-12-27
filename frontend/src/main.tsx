@@ -19,6 +19,7 @@ import { installDiagnostics } from './platform/diagnostics';
 import { installRtcDiagnostics } from './utils/rtcDiagnostics';
 import { installWebKitGtkWorkarounds } from './utils/webkitGtk';
 import { logDiagnostic } from './platform/diagnostics';
+import { ensureNativeEngine } from './nativeVoice/session';
 
 // Captureurs d'erreurs globaux + wrapper RTCPeerConnection (journalisation
 // ICE, correctif TURN WebKit). Installés au boot, après l'évaluation des
@@ -27,6 +28,8 @@ import { logDiagnostic } from './platform/diagnostics';
 installDiagnostics();
 installRtcDiagnostics();
 installWebKitGtkWorkarounds();
+// Prêt avant le premier appel : `preArmMicrophone` doit savoir s'il existe.
+void ensureNativeEngine();
 logDiagnostic('app', 'démarrage', { userAgent: navigator.userAgent });
 
 const stopInterfaceScale = initializeInterfaceScale();

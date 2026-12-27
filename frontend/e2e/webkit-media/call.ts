@@ -32,6 +32,7 @@ function canvas(width: number, height: number) {
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;
+  c.style.cssText = 'width:160px;height:90px'; // en taille réelle, elle pousserait les vidéos hors de la page, donc en pause
   document.body.appendChild(c);
   const g = c.getContext('2d')!;
   let n = 0;
@@ -53,7 +54,7 @@ async function report(room: Room, label: string) {
         const r: any = stats.get(s.remoteCandidateId);
         out.push(`paire ${l?.candidateType} > ${r?.candidateType} ${r?.address ?? ''}`);
       }
-      if (s.type === 'inbound-rtp') out.push(`reçu ${s.kind} ${s.bytesReceived}o ${s.framesDecoded ?? ''} ${s.frameWidth ?? ''}`);
+      if (s.type === 'inbound-rtp') out.push(`reçu ${s.kind} ${s.bytesReceived}o ${s.framesDecoded ?? ''} ${s.frameWidth ?? ''}${s.kind === 'audio' ? ` énergie=${(s.totalAudioEnergy ?? 0).toFixed(4)}` : ''}`);
     });
   }
   log(`${who} ${label}: ${out.join(' | ') || 'aucune statistique RTP'}`);
@@ -197,10 +198,11 @@ async function run() {
   const onLeave = client.onLeave;
   client.onLeave = (leave: any) => { log(`${who} LEAVE reçu`, { action: leave?.action, reason: leave?.reason }); onLeave?.(leave); };
   await publish(await tone(), Track.Source.Microphone);
-  // video=vp9 : l'autre participant partage aussi un écran, comme les clients Chromium.
-  if (who === 'peer' && q.get('video') === 'vp9') {
-    await room.localParticipant.publishTrack(canvas(1920, 1080), { source: Track.Source.ScreenShare, videoCodec: 'vp9', name: 'screen' });
-    log('peer publié vp9');
+  // video=vp9|h264|vp8 : l'autre participant partage aussi un écran, comme les clients Chromium.
+  if (who === 'peer' && q.get('video')) {
+    const videoCodec = q.get('video') as 'vp9' | 'h264' | 'vp8';
+    await room.localParticipant.publishTrack(canvas(1920, 1080), { source: Track.Source.ScreenShare, videoCodec, name: 'screen', ...(q.get('video') === 'h264' ? { backupCodec: false } : {}) });
+    log(`peer publié ${videoCodec}`);
   }
   if (who === 'app' && q.get('suite') === 'camera') {
     // Caméra du portail allumée, coupée, remise ; un trou dans le battement = fil principal bloqué.
@@ -323,7 +325,7 @@ async function run() {
       await step('8 reconnecté');
     }
   } else {
-    for (let i = 1; i <= 11; i++) {
+    for (let i = 1; i <= Number(q.get('tours') ?? 11); i++) {
       await sleep(3000);
       await report(room, `t+${i * 3}s`);
     }

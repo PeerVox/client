@@ -67,11 +67,30 @@ fn append_entry(path: &Path, entry: &DiagnosticEntry) -> Result<(), String> {
     Ok(())
 }
 
+/// Entrée écrite par le shell lui-même. L'heure est en secondes depuis 1970.
+#[cfg(target_os = "linux")]
+pub fn record(app: &AppHandle, source: &str, message: &str) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let entry = DiagnosticEntry {
+        ts: now.to_string(),
+        source: source.to_owned(),
+        message: message.to_owned(),
+        detail: None,
+    };
+    let _ = write(app, &entry);
+}
+
+fn write(app: &AppHandle, entry: &DiagnosticEntry) -> Result<(), String> {
+    let dir = log_dir(app)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    append_entry(&dir.join(LOG_FILE), entry)
+}
+
 #[tauri::command]
 pub fn diagnostics_log(app: AppHandle, entry: DiagnosticEntry) -> Result<(), String> {
-    let dir = log_dir(&app)?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    append_entry(&dir.join(LOG_FILE), &entry)
+    write(&app, &entry)
 }
 
 #[cfg(test)]

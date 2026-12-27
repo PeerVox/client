@@ -3,6 +3,8 @@ import { useSpaceStore, getChannelOrigin, getMyUserIdForOrigin } from '../stores
 import { AudioManager } from './AudioManager';
 import { bufferLevelDb, SPEAKING_THRESHOLD_DB } from './voiceGate';
 import type { ParticipantInfo } from '../hooks/useLiveKit';
+import { isNativeTrack } from '../nativeVoice/media';
+import { remoteLevel } from '../nativeVoice/session';
 
 /**
  * Client-side speaking detection using Web Audio AnalyserNodes.
@@ -29,6 +31,9 @@ export class SpeakingDetector {
     source: MediaStreamAudioSourceNode;
     analyser: AnalyserNode;
   }> = new Map();
+
+  /** Remote participants whose sound stays in the native engine, which measures it. */
+  private native: Set<string> = new Set();
 
   /** Identity of the local participant (reads from AudioManager's analyser instead) */
   private localIdentity: string | null = null;
@@ -82,9 +87,14 @@ export class SpeakingDetector {
       }
     }
 
+    this.native = new Set(participants
+      .filter((p) => !p.isLocal && p.audioTrack?.readyState === 'live' && isNativeTrack(p.audioTrack))
+      .map((p) => p.identity));
+
     // Add/update remote participants
     for (const p of participants) {
       if (p.isLocal) continue; // Local uses AudioManager's analyser
+      if (this.native.has(p.identity)) continue;
 
       if (!p.audioTrack || p.audioTrack.readyState !== 'live') {
         // No live audio track — remove if we were tracking
@@ -162,6 +172,7 @@ export class SpeakingDetector {
       entry.analyser.disconnect();
     }
     this.tracks.clear();
+    this.native.clear();
     this.holdCounters.clear();
     this.localIdentity = null;
     this.analyserBuffer = null;
@@ -213,6 +224,10 @@ export class SpeakingDetector {
       if (this.applyHysteresis(identity, this.computeLevelDb(entry.analyser))) {
         speakingIds.add(identity);
       }
+    }
+
+    for (const identity of this.native) {
+      if (this.applyHysteresis(identity, remoteLevel(identity))) speakingIds.add(identity);
     }
 
     // Only write to store if the set actually changed

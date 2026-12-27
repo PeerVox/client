@@ -6,6 +6,7 @@ import { useVoiceStore } from '../../stores/voiceStore';
 import { useScreenShareSetupStore } from '../../stores/screenShareSetupStore';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
 import { getActiveRoom } from '../../hooks/useLiveKit';
+import { attachStream } from '../../nativeVoice/media';
 import { broadcastVoiceStatus } from '../../utils/voice';
 import {
   stageScreenCapture,
@@ -310,9 +311,7 @@ export function ScreenShareSetup() {
   useEffect(() => {
     const el = previewRef.current;
     if (!el) return;
-    el.srcObject = staged;
-    if (staged) el.play().catch(() => {});
-    return () => { el.srcObject = null; };
+    return attachStream(el, staged);
   }, [staged]);
 
   // Browser "Stop sharing" bar during staging ends the track: drop the preview

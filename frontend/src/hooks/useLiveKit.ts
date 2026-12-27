@@ -53,6 +53,8 @@ import { StreamRepublishTracker } from '../utils/streamRepublish';
 import { StreamResumeMemory, type RememberedStream } from '../utils/streamResume';
 import { getMediaStreamTrack } from '../utils/livekitInternals';
 import { deactivate as deactivateHwOverdrive } from '../utils/hwOverdrive';
+import { asNativeRoom, NativeRoom } from '../nativeVoice/room';
+import { ensureNativeEngine } from '../nativeVoice/session';
 
 let _activeRoom: Room | null = null;
 /**
@@ -622,6 +624,11 @@ export function useLiveKit() {
     const syncMic = async () => {
       try {
         if (!isCurrentRoom()) return;
+        // Le moteur natif capture et traite le micro, et suit seul les réglages.
+        if (asNativeRoom(r)) {
+          await r.localParticipant.setMicrophoneEnabled(!effectiveMuted && !effectiveDeafened);
+          return;
+        }
         const audioManager = AudioManager.getInstance();
 
         // Sync voice processing settings to AudioManager
@@ -922,7 +929,9 @@ export function useLiveKit() {
       useVoiceStore.setState({ livekitHostOrigin: hostOrigin });
       // Refreshed per join; home's document arrives with every home `ready`.
       if (hostOrigin) void refreshStreamHostLimits(hostOrigin);
-      const newRoom = new Room({
+      const engine = await ensureNativeEngine();
+      if (gen !== _connectGeneration) return;
+      const newRoom = engine ? new NativeRoom(engine).asRoom() : new Room({
         adaptiveStream: true,
         dynacast: true,
         ...(isLinuxDesktop() ? { singlePeerConnection: false } : {}),
@@ -931,6 +940,10 @@ export function useLiveKit() {
           simulcast: !isWebKitGtk(),
           ...(isWebKitGtk() ? { backupCodec: false } : {}),
         },
+      });
+      asNativeRoom(newRoom)?.on('nativeAudioError', (message: string) => {
+        console.warn('[LiveKit] Voice engine audio:', message);
+        useUIStore.getState().addToast('Microphone not available.', 'warning');
       });
       disableSignalResume(newRoom);
       roomRef.current = newRoom;
