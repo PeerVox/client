@@ -9,6 +9,7 @@
 //! Essais sans matériel : MICRO, SORTIE et CAMERA remplacent les périphériques par une
 //! description GStreamer.
 mod audio;
+mod stats;
 mod video;
 
 use std::collections::{HashMap, HashSet};
@@ -112,6 +113,8 @@ enum Op {
         width: u32,
         height: u32,
     },
+    /// Mesures de l'appel (débits, pertes, codecs).
+    Stats,
     /// Banc d'essai : coupe la connexion (`full` : tout est republié).
     #[cfg(feature = "banc")]
     Simulate {
@@ -343,6 +346,7 @@ impl Engine {
                 width,
                 height,
             } => self.frame(slot, sid, capture, seen, width, height),
+            Op::Stats => return self.stats().await,
             #[cfg(feature = "banc")]
             Op::Simulate { full } => {
                 let scenario = if full {
@@ -359,6 +363,36 @@ impl Engine {
             }
         }
         Ok(Value::Null)
+    }
+
+    async fn stats(&self) -> Result<Value> {
+        let room = self.room()?;
+        let mut tracks: HashMap<String, Value> = room
+            .remote_participants()
+            .into_values()
+            .flat_map(|p| p.track_publications().into_values())
+            .filter_map(|p| {
+                Some((
+                    p.track()?.rtc_track().id(),
+                    json!({"sid": p.sid().to_string()}),
+                ))
+            })
+            .collect();
+        {
+            let call = self.call.lock().unwrap();
+            let videos = call.published.iter();
+            tracks.extend(videos.map(|(id, t)| (t.rtc_track().id(), json!({"capture": id}))));
+            tracks.extend(
+                call.mic
+                    .iter()
+                    .map(|t| (t.rtc_track().id(), json!({"mic": true}))),
+            );
+        }
+        let found = tokio::time::timeout(Duration::from_secs(2), room.get_stats()).await??;
+        Ok(json!([
+            stats::reports(&found.publisher_stats, &tracks),
+            stats::reports(&found.subscriber_stats, &tracks),
+        ]))
     }
 
     fn mute(&self, id: u32, on: bool) -> Result<()> {
@@ -776,7 +810,11 @@ async fn serve(stream: tokio::net::TcpStream, key: &str) -> Result<()> {
         };
         match asked.op {
             // Une image n'attend rien ; ouvrir une caméra ou choisir un écran peut durer.
-            Op::Frame { .. } | Op::Hide { .. } | Op::Camera { .. } | Op::Screen { .. } => {
+            Op::Frame { .. }
+            | Op::Hide { .. }
+            | Op::Camera { .. }
+            | Op::Screen { .. }
+            | Op::Stats => {
                 tokio::spawn(answer(engine.clone(), asked.id, asked.op));
             }
             // Le reste dans l'ordre : quitter pendant une connexion doit passer après elle.

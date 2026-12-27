@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVoiceStore } from '../../stores/voiceStore';
 import type { ScreenShareConfig, ScreenShareAudioState } from '../../stores/voiceStore';
-import { buildScreenShareOptions, effectiveScreenShareConfig } from '../../utils/screenShare';
+import { buildScreenShareOptions, effectiveScreenShareConfig, imposedVideoCodec } from '../../utils/screenShare';
 import { DEFAULT_STREAMING_LIMITS } from '../../stores/settingsStore';
 import { useStreamHostLimits } from '../../utils/streamHostLimits';
 import { hostOf } from '../../utils/identity';
@@ -131,6 +131,7 @@ export function StreamQualityControls() {
   const setConfig = useVoiceStore((s) => s.setScreenShareConfig);
   const { origin: hostOrigin, limits } = useStreamHostLimits();
   const electronPlatform = isElectron() ? window.peervox?.platform : null;
+  const imposedCodec = imposedVideoCodec();
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
   const liveAudio = useVoiceStore((s) => s.screenShareAudio);
   const audioSwitch = systemAudioSwitch(isScreenSharing, liveAudio, config.shareAudio);
@@ -220,7 +221,9 @@ export function StreamQualityControls() {
           {t('voice:streamSettings.codec')}
         </div>
         <div className="flex gap-1.5">
-          {CODEC_OPTIONS.map((c) => {
+          {imposedCodec ? (
+            <span className={`${pillBase} ${pillSelected} pointer-events-none`}>{imposedCodec}</span>
+          ) : CODEC_OPTIONS.map((c) => {
             const isSelected = config.codec === c.value;
             return (
               <button

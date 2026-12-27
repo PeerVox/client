@@ -166,6 +166,15 @@ export function effectiveScreenShareConfig(
   return { ...config, height, fps, customBitrateKbps };
 }
 
+/**
+ * Le codec imposé par la plateforme, `null` si le réglage décide : le moteur natif envoie
+ * tout en VP8, WebKitGTK n'encode que le H.264.
+ */
+export function imposedVideoCodec(): 'VP8' | 'H264' | null {
+  if (nativeEngine()) return 'VP8';
+  return isWebKitGtk() ? 'H264' : null;
+}
+
 export function buildScreenShareOptions(savedConfig: ScreenShareConfig): ScreenShareBuildResult {
   const limits = getStreamHostLimits();
   const config = effectiveScreenShareConfig(savedConfig, limits);

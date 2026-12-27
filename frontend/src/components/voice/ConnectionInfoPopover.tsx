@@ -9,6 +9,7 @@ import i18n from '../../i18n';
 import { formatters } from '../../i18n/formatters';
 import { VOICE_HEALTH, healthBand, type HealthBand } from '../../utils/voiceHealth';
 import { useVoiceStore } from '../../stores/voiceStore';
+import { imposedVideoCodec } from '../../utils/screenShare';
 
 interface ConnectionInfoPopoverProps {
   open: boolean;
@@ -233,7 +234,7 @@ export function ConnectionInfoPopover({ open, onClose, anchorRef }: ConnectionIn
                 <SectionHeader title={t('voice:connectionInfo.section.video')} />
                 {outboundScreen && (
                   <>
-                    <Row label={t('voice:connectionInfo.video.requestedCodec')} value={requestedCodec.toUpperCase()} />
+                    <Row label={t('voice:connectionInfo.video.requestedCodec')} value={imposedVideoCodec() ?? requestedCodec.toUpperCase()} />
                     <Row label={t('voice:connectionInfo.video.negotiatedCodec')} value={outboundScreen.codec ?? '\u2014'} />
                     {outboundScreen.encoderImpl && (
                       <Row label={t('voice:connectionInfo.video.encoderImplementation')} value={outboundScreen.encoderImpl} />

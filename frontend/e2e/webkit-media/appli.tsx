@@ -11,7 +11,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 (window as any).__TAURI_INTERNALS__ = {
   invoke: async (cmd: string, args: any) => {
     if (cmd === 'voice_engine') return params.get('moteur');
-    if (cmd === 'diagnostics_log' && args.entry.source === 'voice') say(`journal : ${args.entry.message} ${JSON.stringify(args.entry.detail ?? '')}`);
+    if (cmd === 'diagnostics_log' && (args.entry.source === 'voice' || args.entry.source === 'rtc-stats')) say(`journal : ${args.entry.message} ${JSON.stringify(args.entry.detail ?? '')}`);
     return null;
   },
   transformCallback: () => 0,
@@ -43,6 +43,7 @@ async function run() {
   const { useUIStore } = await import('../../src/stores/uiStore');
   const { GlobalAudioRenderer } = await import('../../src/components/voice/GlobalAudioRenderer');
   const { VoiceGrid } = await import('../../src/components/voice/VoiceGrid');
+  const { ConnectionInfoPopover } = await import('../../src/components/voice/ConnectionInfoPopover');
   const actions = await import('../../src/utils/voiceActions');
   const share = await import('../../src/utils/screenShare');
   const { ensureNativeEngine } = await import('../../src/nativeVoice/session');
@@ -60,11 +61,13 @@ async function run() {
   const Grid = () => React.createElement(VoiceGrid, { participants: useVoiceStore((s) => s.participants) });
   const h = React.createElement;
   createRoot(document.getElementById('root')!).render(h(MemoryRouter, null,
-    h(Guard, null, h(Call)), h(Guard, null, h(GlobalAudioRenderer)), h(Guard, null, h('div', { style: { flex: 1, display: 'flex' } }, h(Grid)))));
+    h(Guard, null, h(Call)), h(Guard, null, h(GlobalAudioRenderer)),
+    h(Guard, null, h(ConnectionInfoPopover, { open: true, onClose: () => {}, anchorRef: { current: null } })), h(Guard, null, h('div', { style: { flex: 1, display: 'flex' } }, h(Grid)))));
   await sleep(300);
 
   const store = () => useVoiceStore.getState();
   let toasts = 0;
+  const infos = () => say(`infos : ${[...document.querySelectorAll<HTMLElement>('.glass')].map((e) => e.innerText.replace(/\s*\n\s*/g, ' | ')).join(' ## ')}`);
   const report = (label: string) => {
     const s = store();
     const people = s.participants.map((p) => `${p.identity}${p.isLocal ? '(moi)' : ''}:${[p.isCameraOn && (p.isCameraPaused ? 'cam-pause' : p.videoTrack ? 'cam' : 'cam-sans-piste'), p.isScreenSharing && (p.screenTrack ? 'écran' : 'écran-sans-piste'), p.isMuted && 'muet', s.speakingParticipantIds.has(p.identity) && 'parle'].filter(Boolean).join('+')}`);
@@ -89,7 +92,7 @@ async function run() {
   const stream = await share.stageScreenCapture();
   await share.applyStagedCaptureConfig(stream);
   say(`partage publié : ${await share.publishScreenShare(room, stream)}`);
-  await sleep(3000); report('4 partage');
+  await sleep(3000); report('4 partage'); infos();
   store().setScreenShareConfig({ height: 720, fps: 30 }); await sleep(2500); report('5 qualité 720p30');
   store().toggleMic(); await sleep(1200); report('6 micro coupé');
   store().toggleMic(); await sleep(1200); report('7 micro remis');
@@ -98,7 +101,7 @@ async function run() {
   await actions.handleCameraPauseAction(true); await sleep(1200); report('10 caméra en pause');
   await actions.handleCameraPauseAction(false); await sleep(2500); report('11 caméra reprise');
   await actions.handleScreenShareAction(); await sleep(1500); report('12 partage arrêté');
-  await actions.handleCameraAction(); await sleep(1500); report('13 caméra coupée');
+  await actions.handleCameraAction(); await sleep(1500); report('13 caméra coupée'); infos();
   await lk.disconnect(); await sleep(800); report('14 quitté');
   await lk.connect('salon'); await sleep(2500); report('15 revenu');
   await lk.disconnect();

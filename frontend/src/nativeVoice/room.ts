@@ -361,6 +361,16 @@ export class NativeRoom extends Emitter {
     return true;
   }
 
+  /** La piste d'une mesure du moteur : une capture d'ici, ou une piste distante reçue. */
+  findTrack({ capture, sid }: { capture?: number; sid?: string }): MediaStreamTrack | null {
+    const participant = capture === undefined ? [...this.remoteParticipants.values()] : [this.localParticipant];
+    for (const publication of participant.flatMap((p): Publication[] => p.getTrackPublications())) {
+      const media = publication.track?.mediaStreamTrack;
+      if (isNativeTrack(media) && (capture === undefined ? publication.trackSid === sid : media.capture === capture)) return media;
+    }
+    return null;
+  }
+
   private adopt(
     opened: { capture: number; width: number; height: number },
     label: string,

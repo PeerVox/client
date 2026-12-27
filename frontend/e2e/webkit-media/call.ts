@@ -199,6 +199,7 @@ async function run() {
   client.onLeave = (leave: any) => { log(`${who} LEAVE reçu`, { action: leave?.action, reason: leave?.reason }); onLeave?.(leave); };
   await publish(await tone(), Track.Source.Microphone);
   // video=vp9|h264|vp8 : l'autre participant partage aussi un écran, comme les clients Chromium.
+  // Firefox ne publie pas en VP9 (repli sur VP8) : pour ce codec, prendre un Chromium.
   if (who === 'peer' && q.get('video')) {
     const videoCodec = q.get('video') as 'vp9' | 'h264' | 'vp8';
     await room.localParticipant.publishTrack(canvas(1920, 1080), { source: Track.Source.ScreenShare, videoCodec, name: 'screen', ...(q.get('video') === 'h264' ? { backupCodec: false } : {}) });

@@ -3,6 +3,13 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [Non publié]
+
+### Vocal et vidéo sous Linux
+- « Connection Info » affiche de nouveau le ping, les pertes, les débits, les définitions et les codecs, mesurés par le moteur natif ; il restait sur « Gathering stats… ».
+- Réglages du partage : le codec réellement envoyé (VP8) est indiqué, à la place d'un choix VP9 ou H264 sans effet.
+- `diagnostics.log` note les débits et les codecs de l'appel.
+
 ## [1.0.0-rc.50]
 
 ### Vocal et vidéo sous Linux
