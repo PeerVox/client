@@ -12,6 +12,9 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 - Une reconnexion complète republie micro, caméra et partage sans rester bloquée.
 - Limites connues : validé sur un banc LiveKit local avec des images générées, pas encore avec une vraie webcam et une vraie capture. Si le serveur force le client en TCP après un échec, la connexion n'aboutit pas.
 
+### Dépendances
+- zbus 6.9.0 (RUSTSEC-2026-0724). Les branches 4 et 5, imposées par des dépendances, n'ont pas de version corrigée : l'avis est ignoré par `cargo audit` en attendant (`.cargo/audit.toml`).
+
 ## [1.0.0-rc.47]
 
 ### Application
