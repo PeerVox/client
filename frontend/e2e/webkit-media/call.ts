@@ -132,8 +132,9 @@ async function run() {
   Wrapped.prototype.setConfiguration = function (c) { const f = only(c)!; log(`${who} setConfiguration ${JSON.stringify((f.iceServers ?? []).map((s) => s.urls))}`); return apply.call(this, f); };
   const config = await (await fetch('./config.json')).json();
   const room = new Room({
-    adaptiveStream: false,
-    singlePeerConnection: false, // comme l'application sous Linux
+    // web=1 : les options du client dans un navigateur ; sinon, celles de l'application sous Linux.
+    adaptiveStream: (q.get('adaptatif') ?? q.get('web')) === '1',
+    singlePeerConnection: (q.get('unique') ?? q.get('web')) === '1',
     dynacast: true,
     publishDefaults: { videoCodec: 'h264', simulcast: false },
   });
@@ -191,7 +192,48 @@ async function run() {
     log('FIN');
     return;
   }
+  // Ce que le serveur demande : un « leave » précède la coupure du signal qu'il impose.
+  const client = (room.engine as any).client;
+  const onLeave = client.onLeave;
+  client.onLeave = (leave: any) => { log(`${who} LEAVE reçu`, { action: leave?.action, reason: leave?.reason }); onLeave?.(leave); };
   await publish(await tone(), Track.Source.Microphone);
+  // video=vp9 : l'autre participant partage aussi un écran, comme les clients Chromium.
+  if (who === 'peer' && q.get('video') === 'vp9') {
+    await room.localParticipant.publishTrack(canvas(1920, 1080), { source: Track.Source.ScreenShare, videoCodec: 'vp9', name: 'screen' });
+    log('peer publié vp9');
+  }
+  if (who === 'app' && q.get('suite') === 'camera') {
+    // Caméra du portail allumée, coupée, remise ; un trou dans le battement = fil principal bloqué.
+    const t0 = performance.now();
+    const at = () => `[${((performance.now() - t0) / 1000).toFixed(1)}s]`;
+    let last = performance.now();
+    setInterval(() => { const d = performance.now() - last; last += d; if (d > 400) log(`app ${at()} BLOQUÉ ${Math.round(d)} ms`); }, 100);
+    room.on(RoomEvent.Reconnected, () => log(`app ${at()} reconnecté`));
+    const cameras = async () => (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    const camera = async (on: boolean) => {
+      const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
+      log(`app ${at()} caméra ${on ? 'ON' : 'OFF'}`);
+      try {
+        if (!on) { if (pub?.track) await room.localParticipant.unpublishTrack(pub.track, true); return; }
+        const list = await cameras();
+        const fake = list.find((d) => d.label.includes('Banc'));
+        if (!fake) log('app caméras', list.map((d) => [d.label, d.deviceId.slice(0, 6)]));
+        log(`app ${at()} caméra trouvée ${fake?.label ?? 'AUCUNE'}`);
+        if (!fake) return; // jamais la vraie caméra
+        await room.localParticipant.setCameraEnabled(true, { deviceId: { exact: fake.deviceId }, resolution: { width: 1280, height: 720 }, frameRate: 30 }, { ...options(Track.Source.Camera), name: 'camera' });
+        log(`app ${at()} caméra publiée`);
+      } catch (e) { log(`app ${at()} caméra ÉCHEC`, String(e)); }
+    };
+    await sleep(3000);
+    await report(room, `${at()} micro`);
+    for (const on of [true, false, true, false, true]) {
+      await camera(on);
+      await sleep(Number(q.get('duree') ?? 6000));
+      await report(room, `${at()} caméra ${on ? 'on' : 'off'}`);
+    }
+    log('FIN');
+    return;
+  }
   if (who === 'app') {
     await sleep(3000);
     await report(room, '1 micro');

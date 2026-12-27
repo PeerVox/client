@@ -1,5 +1,5 @@
-// Écran fictif : nœud PipeWire BGRA en DMABuf linéaire (udmabuf), daté, comme KWin.
-// Usage : ecran IMAGES_PAR_S [dma|shm] ; 0 = une seule image. Compilé par portail.py.
+// Écran fictif : nœud PipeWire BGRA en DMABuf linéaire, daté, comme KWin.
+// Usage : ecran IMAGES_PAR_S [dma|gbm|shm] : tampon udmabuf, alloué par la carte graphique, ou mémoire ; 0 = une seule image. Compilé par portail.py.
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <stdio.h>
@@ -9,18 +9,26 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <linux/udmabuf.h>
+#include <gbm.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/video/format-utils.h>
 #include <spa/param/buffers.h>
 #include <spa/buffer/meta.h>
 #include <time.h>
+#ifndef W // choisi par portail.py (TAILLE)
 #define W 2560
 #define H 1440
+#endif
 #define SZ (W*H*4)
-static struct pw_main_loop *loop; static struct pw_stream *st; static struct spa_source *timer; static int fps, n, shm;
-struct ub { void *map; };
+static struct pw_main_loop *loop; static struct pw_stream *st; static struct spa_source *timer; static int fps, n, shm; static struct gbm_device *gbm;
+struct ub { void *map; struct gbm_bo *bo; };
 static void add_buffer(void *d, struct pw_buffer *b) {
   struct spa_data *p = b->buffer->datas; struct ub *u = calloc(1, sizeof *u);
+  if (gbm) {
+    u->bo = gbm_bo_create(gbm, W, H, GBM_FORMAT_ARGB8888, GBM_BO_USE_LINEAR | GBM_BO_USE_RENDERING);
+    p->fd = gbm_bo_get_fd(u->bo); p->type = SPA_DATA_DmaBuf; p->flags = SPA_DATA_FLAG_READWRITE; p->maxsize = 0; p->mapoffset = 0; p->data = NULL;
+    p->chunk->size = SZ; p->chunk->stride = gbm_bo_get_stride(u->bo); p->chunk->offset = 0; b->user_data = u; return;
+  }
   int m = memfd_create("ecran", MFD_ALLOW_SEALING); ftruncate(m, SZ); fcntl(m, F_ADD_SEALS, F_SEAL_SHRINK);
   u->map = mmap(0, SZ, PROT_READ|PROT_WRITE, MAP_SHARED, m, 0);
   if (!shm) { int g = open("/dev/udmabuf", O_RDWR); struct udmabuf_create c = { m, 0, 0, SZ }; p->fd = ioctl(g, UDMABUF_CREATE, &c); close(g); close(m); p->type = SPA_DATA_DmaBuf; }
@@ -30,11 +38,13 @@ static void add_buffer(void *d, struct pw_buffer *b) {
 }
 static void frame(void *d, uint64_t e) {
   struct pw_buffer *b = pw_stream_dequeue_buffer(st); if (!b) return;
-  uint32_t *px = ((struct ub*)b->user_data)->map, c = 0xff000000u | ((0x2060a0u + (n%60)*0x020000u) & 0xffffff);
-  for (int i = 0; i < W*H; i++) px[i] = c;
+  struct ub *u = b->user_data; uint32_t stride = W*4; void *lock = NULL;
+  uint32_t *px = u->bo ? gbm_bo_map(u->bo, 0, 0, W, H, GBM_BO_TRANSFER_WRITE, &stride, &lock) : u->map, c = 0xff000000u | ((0x2060a0u + (n%60)*0x020000u) & 0xffffff);
+  for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) px[y*(stride/4) + x] = c;
+  if (u->bo) gbm_bo_unmap(u->bo, lock);
   struct spa_meta_header *h = spa_buffer_find_meta_data(b->buffer, SPA_META_Header, sizeof *h); struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
   if (h && !getenv("SANS_DATE")) { h->pts = SPA_TIMESPEC_TO_NSEC(&now); h->flags = 0; h->seq = n; h->dts_offset = 0; }
-  b->buffer->datas[0].chunk->size = SZ; b->buffer->datas[0].chunk->stride = W*4;
+  b->buffer->datas[0].chunk->size = SZ; b->buffer->datas[0].chunk->stride = u->bo ? gbm_bo_get_stride(u->bo) : W*4;
   pw_stream_queue_buffer(st, b); if (!n++) { printf("premiere image\n"); fflush(stdout); }
 }
 static void state(void *d, enum pw_stream_state o, enum pw_stream_state s, const char *err) {
@@ -53,7 +63,9 @@ static void param(void *d, uint32_t id, const struct spa_pod *f) {
 }
 static const struct pw_stream_events ev = { PW_VERSION_STREAM_EVENTS, .add_buffer = add_buffer, .state_changed = state, .param_changed = param };
 int main(int c, char **v) {
-  fps = atoi(v[1]); shm = c > 2 && !strcmp(v[2], "shm"); pw_init(0, 0); loop = pw_main_loop_new(0);
+  fps = atoi(v[1]); shm = c > 2 && !strcmp(v[2], "shm");
+  if (c > 2 && !strcmp(v[2], "gbm") && !(gbm = gbm_create_device(open("/dev/dri/renderD128", O_RDWR)))) return 1;
+  pw_init(0, 0); loop = pw_main_loop_new(0);
   timer = pw_loop_add_timer(pw_main_loop_get_loop(loop), frame, 0);
   st = pw_stream_new_simple(pw_main_loop_get_loop(loop), "banc-peervox-ecran", pw_properties_new(PW_KEY_MEDIA_CLASS, "Video/Source", PW_KEY_NODE_NAME, "banc-peervox-ecran", NULL), &ev, 0);
   uint8_t buf[1024]; struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buf, sizeof buf); struct spa_pod_frame f; const struct spa_pod *p[1];

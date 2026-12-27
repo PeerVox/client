@@ -1,0 +1,34 @@
+diff -ru a/livekit/src/room/participant/local_participant.rs b/livekit/src/room/participant/local_participant.rs
+--- a/livekit/src/room/participant/local_participant.rs	2026-12-27 17:47:19.494867238 +0100
++++ b/livekit/src/room/participant/local_participant.rs	2026-12-27 17:47:19.529091220 +0100
+@@ -777,8 +777,15 @@
+         publication: &LocalTrackPublication,
+         track: &LocalTrack,
+     ) -> EngineResult<()> {
+-        let sender = track.transceiver().unwrap().sender();
+-        let remove_result = self.inner.rtc_engine.remove_track(sender);
++        let transceiver = track.transceiver().unwrap();
++        let remove_result = self.inner.rtc_engine.remove_track(transceiver.sender());
++        // remove_track alone keeps the transceiver, hence the encoder and its GPU buffers,
++        // until the peer connection closes; it is never reused by a later publication.
++        if remove_result.is_ok() {
++            if let Err(err) = transceiver.stop() {
++                log::warn!("failed to stop the transceiver of an unpublished track: {err:?}");
++            }
++        }
+ 
+         // Release the local publication and track even if the peer connection already closed.
+         track.set_transceiver(None);
+diff -ru a/webrtc-sys/src/vaapi/vaapi_h264_encoder_wrapper.cpp b/webrtc-sys/src/vaapi/vaapi_h264_encoder_wrapper.cpp
+--- a/webrtc-sys/src/vaapi/vaapi_h264_encoder_wrapper.cpp	2026-12-27 17:47:19.513015152 +0100
++++ b/webrtc-sys/src/vaapi/vaapi_h264_encoder_wrapper.cpp	2026-12-27 17:47:19.528944664 +0100
+@@ -1031,7 +1031,8 @@
+   delete[] tmp_surfaceid;
+ 
+   codedbuf_size =
+-      (context->frame_width_mbaligned * context->frame_height_mbaligned * 400) /
++      (static_cast<int64_t>(context->frame_width_mbaligned) *
++       context->frame_height_mbaligned * 400) /
+       (16 * 16);
+ 
+   for (i = 0; i < SURFACE_NUM; i++) {

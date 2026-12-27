@@ -1,0 +1,33 @@
+[package]
+name = "peervox-media-proto"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only"
+
+# Hors de l'espace de travail : libwebrtc est lourd et ce programme est jetable.
+[workspace]
+
+[dependencies]
+livekit = { version = "0.15.0", default-features = false, features = ["tokio", "rustls-tls-webpki-roots", "glib-main-loop"] }
+gst = { package = "gstreamer", version = "0.25" }
+gst-app = { package = "gstreamer-app", version = "0.25" }
+gst-video = { package = "gstreamer-video", version = "0.25" }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
+futures-util = "0.3"
+anyhow = "1"
+env_logger = "0.11"
+rpassword = "7.5"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+bs-protocol = { path = "../../crates/protocol", package = "peervox-protocol" }
+bs-transport = { path = "../../crates/transport", package = "peervox-transport" }
+
+# Paquets corrigés (sdk.patch), préparés par sdk.sh.
+[patch.crates-io]
+livekit = { path = "sdk/livekit" }
+webrtc-sys = { path = "sdk/webrtc-sys" }
+
+# L'encodeur VAAPI de webrtc-sys 0.4.2 décale un entier 32 bits de 32 (bitstream_put_ui) :
+# optimisé, il perd l'en-tête H.264 et le pilote AMD arrête le programme.
+[profile.release.package.webrtc-sys]
+opt-level = 0
