@@ -123,7 +123,7 @@ jobs:
           [[ "$(dpkg-deb -f "dist/PeerVox-${BUILD_ID}-linux-x64.deb" Architecture)" == amd64 ]]
           [[ "$(rpm -qp --qf '%{ARCH}' "dist/PeerVox-${BUILD_ID}-linux-x64.rpm")" == x86_64 ]]
           # Sans moteur vocal, l'application retomberait sans bruit sur la WebView.
-          dpkg-deb -c "dist/PeerVox-${BUILD_ID}-linux-x64.deb" | grep ' ./usr/bin/peervox-voice$'
+          dpkg-deb -c "dist/PeerVox-${BUILD_ID}-linux-x64.deb" | grep -E ' (\./)?usr/bin/peervox-voice$'
           rpm -qlp "dist/PeerVox-${BUILD_ID}-linux-x64.rpm" | grep -x /usr/bin/peervox-voice
           xtask voice-engine "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage"
           file "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage" | tee dist/architecture-linux-x64.txt
