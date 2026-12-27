@@ -3,7 +3,7 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
-## [Non publié]
+## [1.0.0-rc.51]
 
 ### Vocal et vidéo sous Linux
 - « Connection Info » affiche de nouveau le ping, les pertes, les débits, les définitions et les codecs, mesurés par le moteur natif ; il restait sur « Gathering stats… ».
