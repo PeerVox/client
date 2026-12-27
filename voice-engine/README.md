@@ -1,35 +1,48 @@
-# Prototype : voix native sous Linux
+# Moteur vocal Linux
 
-Tient un appel LiveKit (micro, haut-parleurs, caméra, écran) avec le SDK Rust de LiveKit
-(libwebrtc), sans WebKitGTK. Jetable : il sert à décider si l'application passe par là.
+`peervox-voice` tient les appels de l'application sous Linux : micro, sortie son, caméra, écran et
+vidéos reçues, avec le SDK Rust de LiveKit (libwebrtc) et GStreamer, sans WebKitGTK.
 
-- Essai réel : `peervox-media-proto https://INSTANCE`, puis taper les commandes affichées.
-- Banc : `peervox-media-proto micro,camera,ecran,-camera` avec `LIVEKIT_URL` et `LIVEKIT_TOKEN`.
-- Préparation : `./sdk.sh` télécharge livekit et webrtc-sys (sommes vérifiées) et applique `sdk.patch`.
-- Compilation : `clang++` récent obligatoire (essayé : 23) (libc++ de Chromium).
+L'application (`src-tauri/src/voice.rs`) le lance depuis son propre dossier. Il écrit
+`{"port","key"}` sur sa sortie, attend l'interface sur `ws://127.0.0.1:PORT/CLÉ` et s'arrête quand
+son entrée standard se ferme. Côté interface, `frontend/src/nativeVoice/` lui donne la forme d'une
+`Room` de livekit-client : le reste du code d'appel est commun à toutes les plateformes.
 
-## Constaté (LiveKit 1.9.11, AMD RX 9070 XT, écran et caméra fictifs)
+- Messages : requêtes `{id, op, …}` (l'énumération `Op` de `main.rs`), réponses `{id, ok | error}`,
+  événements `{ev, …}`. Les images arrivent en binaire : 16 octets d'en-tête, puis Y, U et V.
+- Absent ou en panne au démarrage : l'appel reste dans la WebView. `PEERVOX_VOICE_ENGINE=off` force
+  ce repli, un chemin désigne un autre moteur.
+- Mémoire : il s'arrête s'il reste moins de 1 Go à la machine.
 
-- Micro, caméra et écran 1440p ensemble, encodés par VAAPI ; bascules répétées sans coupure du son.
-- Portail lent (7 s de choix, 300 ms de réponse) : l'appel continue pendant le choix.
-- Signal perdu : le média continue. Reconnexion complète : environ 1 s de coupure, pistes republiées.
-- Écran 4K : réduit à 2560×1440 avant l'encodeur, mémoire stable. Le programme s'arrête si la
-  machine a moins de 4 Go disponibles.
+## Construire
+
+```sh
+./sdk.sh                                  # livekit et webrtc-sys publiés (empreintes vérifiées) + sdk.patch
+CXX=clang++ cargo build --release --locked  # clang >= 21, imposé par la libc++ de libwebrtc
+```
+
+`tauri dev` le cherche à côté de l'exécutable ; sinon, `PEERVOX_VOICE_ENGINE=/chemin/peervox-voice`.
+La CI (`voice-engine.yml`) le construit sous Debian 12 pour tous les paquets. Dependabot ne le suit
+pas : ses dépendances ne se résolvent qu'après `sdk.sh`.
+
+## Essayer sans matériel
+
+`MICRO`, `SORTIE` et `CAMERA` remplacent les périphériques par une description GStreamer. Les pages
+`moteur.html` (liaison seule) et `appli.html` (vrai code d'appel) de `frontend/e2e/webkit-media`
+s'en servent. La fonctionnalité `banc` ajoute les coupures provoquées ; elle n'est jamais livrée.
 
 ## Corrigé dans notre copie du SDK (`sdk.patch`), à proposer en amont
 
-- Encodeur VAAPI de webrtc-sys : taille du tampon de sortie calculée sur 32 bits, négative au-delà
-  de 5,37 Mpx. Chaque image réservait 4 Go de mémoire : un partage 4K a épuisé 31 Go en 4 s.
-- livekit : une piste retirée gardait son encodeur (environ 275 Mo par partage d'écran relancé).
+- Encodeur VAAPI : tampon de sortie calculé sur 32 bits, négatif au-delà de 5,37 Mpx ; un partage
+  4K réservait 4 Go par image.
+- Une piste retirée gardait son encodeur (environ 275 Mo par partage relancé).
+- Ajout de `LocalVideoTrack::set_encoding_limits` : changer débit et cadence sans republier.
 
-## À traiter avant une intégration
+## Limites
 
-- webrtc-sys 0.4.2 : décalage de 32 bits indéfini dans l'encodeur VAAPI, plantage une fois
-  optimisé ; contourné par `opt-level = 0` sur ce paquet, à corriger en amont.
-- Spectateur Firefox sous Linux (client web, connexion unique) : aucune image en H.264. LiveKit
-  1.9.11 y désactive ce codec (« codec is not supported by remote ») et le SDK Rust ne sait pas
-  publier de codec de secours. `CODEC=vp8` contourne, en encodage logiciel.
-- libwebrtc (binaire) oublie un contexte graphique par partage d'écran : en 4K, environ 65 Mo de
-  mémoire graphique et 65 Mo de mémoire vive à chaque relance, rendus à la fermeture.
-- Caméra et écran republiés dans la même négociation : passage occasionnel en VP8 logiciel.
-- Afficher les vidéos reçues dans l'interface, vérifier l'annulation d'écho, relier les boutons.
+- VP8 seulement, encodé par le processeur. H.264 par la carte graphique fonctionne, mais LiveKit
+  1.9.11 le refuse à Firefox sous Linux et le SDK Rust ne publie pas de codec de secours.
+- webrtc-sys 0.4.2 : décalage indéfini dans l'encodeur VAAPI, contourné par `opt-level = 0`.
+- libwebrtc oublie un contexte graphique par partage : en 4K, environ 65 Mo de mémoire graphique et
+  65 Mo de mémoire vive à chaque relance, rendus à la fermeture.
+- Pas de son du système avec l'écran partagé.

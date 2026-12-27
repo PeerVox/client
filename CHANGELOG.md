@@ -3,6 +3,19 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.50]
+
+### Vocal et vidéo sous Linux
+- Les appels ne passent plus par WebKitGTK : un moteur natif, `peervox-voice` (SDK Rust de LiveKit, GStreamer), prend le micro, la caméra, l'écran et le son. L'interface ne change pas. Windows et macOS non plus.
+- Caméra et partage d'écran ensemble, mis en pause, arrêtés et relancés sans couper le son.
+- Vidéos envoyées en VP8, lisible par tous les clients, encodé par le processeur ; l'encodage par la carte graphique viendra ensuite.
+- En cas de souci, `PEERVOX_VOICE_ENGINE=off` revient aux appels par WebKitGTK. Les messages du moteur vont dans `diagnostics.log`.
+- L'interface peut joindre `ws://127.0.0.1` (Linux seulement) : c'est par là, avec une clé tirée à chaque lancement, qu'elle parle au moteur.
+- Limites connues : le son du système n'est toujours pas transmis avec l'écran ; vraie caméra et écho pas encore essayés dans l'application elle-même.
+
+### CI
+- Le moteur est contrôlé et construit une fois, puis placé dans les paquets deb, rpm et AppImage, où son démarrage est vérifié.
+
 ## [1.0.0-rc.49]
 
 ### Vocal et vidéo sous Linux (WebKitGTK)

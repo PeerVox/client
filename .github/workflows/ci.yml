@@ -32,6 +32,13 @@ env:
   SCCACHE_IDLE_TIMEOUT: '0'
 
 jobs:
+  # release.yml construit le moteur lui-même, pour l'empaqueter.
+  voice-engine:
+    name: Moteur vocal
+    if: github.workflow == 'CI'
+    uses: ./.github/workflows/voice-engine.yml
+    secrets: inherit
+
   frontend:
     name: Frontend
     # Runners auto-hébergés, sauf pour le code qu'on n'a pas écrit (forks et

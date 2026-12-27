@@ -9,7 +9,7 @@ use std::{
     io::Write,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
 };
 
 use anyhow::{ensure, Context, Result};
@@ -22,7 +22,7 @@ const SCANNER: &str = "usr/lib/gstreamer-1.0/gst-plugin-scanner";
 const HOST_PLUGINS: &str = "/usr/lib/gstreamer-1.0";
 const RSAUDIOFX: &str = "libgstrsaudiofx.so";
 /// Numérotation du plugin : celle de GStreamer, ou la sienne propre.
-const REQUIRED: [(&str, bool); 15] = [
+const REQUIRED: [(&str, bool); 18] = [
     ("pipewire", false),
     ("webrtc", true),
     ("dtls", true),
@@ -37,6 +37,9 @@ const REQUIRED: [(&str, bool); 15] = [
     ("playback", true),
     ("videoconvert", true),
     ("videoscale", true),
+    ("videoconvertscale", true),
+    ("videorate", true),
+    ("jpeg", true),
     ("rsaudiofx", false),
 ];
 /// Fournies par la glibc de l'hôte, jamais embarquées.
@@ -72,6 +75,7 @@ pub fn finish_arch(appimage: &Path) -> Result<()> {
         format!("{webkit}\n{turn}\n"),
     )?;
     let gstreamer = check_gstreamer(&root, &work)?;
+    check_voice_engine(&root)?;
 
     let architecture = output(Command::new("file").arg("-b").arg(&appimage))?;
     ensure!(
@@ -98,6 +102,36 @@ pub fn finish_arch(appimage: &Path) -> Result<()> {
         )?;
     }
     fs::remove_dir_all(&work)?;
+    Ok(())
+}
+
+/// Contrôle seul le moteur vocal d'une AppImage.
+pub fn check_voice(appimage: &Path) -> Result<()> {
+    let appimage = appimage
+        .canonicalize()
+        .with_context(|| format!("{} introuvable", appimage.display()))?;
+    let work = env::temp_dir().join(format!("xtask-voice-{}", std::process::id()));
+    let checked = extract(&appimage, &work).and_then(|root| check_voice_engine(&root));
+    fs::remove_dir_all(&work)?;
+    checked
+}
+
+/// Le moteur démarre avec les bibliothèques du bundle, donne son adresse, puis s'arrête avec
+/// son entrée standard.
+fn check_voice_engine(root: &Path) -> Result<()> {
+    let address = output(
+        Command::new("timeout")
+            .arg("20")
+            .arg(root.join("usr/bin/peervox-voice"))
+            .stdin(Stdio::null())
+            .env("GST_PLUGIN_SYSTEM_PATH_1_0", root.join(PLUGINS))
+            .env("LD_LIBRARY_PATH", root.join("usr/lib")),
+    )
+    .context("moteur vocal")?;
+    let address: serde_json::Value = serde_json::from_str(address.trim())
+        .with_context(|| format!("adresse du moteur vocal illisible : {address}"))?;
+    ensure!(address["port"].is_u64(), "moteur vocal sans adresse");
+    println!("Moteur vocal OK");
     Ok(())
 }
 

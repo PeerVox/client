@@ -40,3 +40,6 @@ webrtc-sys = { path = "sdk/webrtc-sys" }
 # optimisé, il perd l'en-tête H.264 et le pilote AMD arrête le programme.
 [profile.release.package.webrtc-sys]
 opt-level = 0
+
+[profile.release]
+strip = true

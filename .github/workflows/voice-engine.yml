@@ -1,0 +1,106 @@
+name: Moteur vocal Linux
+
+# Contrôle et construit voice-engine/ une fois pour tous les paquets Linux.
+# Appelé par ci.yml et release.yml ; le binaire est l'artefact `voice-engine`.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_BUILD_JOBS: '4'
+  # libwebrtc est livrée avec la libc++ de Chromium, qui exige clang >= 21.
+  CLANG_VERSION: '22'
+  LLVM_KEY_SHA256: 8b2a587ffd672c4687e7581dad4b2f6c1bb2ad6b480cd9771ba2ff48e0b8c75d
+  # Cache de compilation partagé (Ceph sur le réseau des runners).
+  SCCACHE_BUCKET: rust-ci-sccache
+  SCCACHE_ENDPOINT: 10.0.45.38:7481
+  SCCACHE_REGION: us-east-1
+  SCCACHE_S3_USE_SSL: 'false'
+  SCCACHE_CACHE_SIZE: 2G
+  SCCACHE_IDLE_TIMEOUT: '0'
+
+jobs:
+  build:
+    name: Moteur vocal Linux x64
+    # Runners auto-hébergés, sauf pour le code qu'on n'a pas écrit (voir ci.yml).
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON('["self-hosted","peervox"]') }}
+    # Debian 12 : la glibc la plus ancienne prise en charge ; le binaire sert aussi sous Arch.
+    container:
+      image: node:22-bookworm
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /etc/apt/trusted.gpg.d/llvm.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+          echo "$LLVM_KEY_SHA256  /etc/apt/trusted.gpg.d/llvm.asc" | sha256sum -c
+          echo "deb https://apt.llvm.org/bookworm/ llvm-toolchain-bookworm-$CLANG_VERSION main" > /etc/apt/sources.list.d/llvm.list
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
+            build-essential "clang-$CLANG_VERSION" cmake perl curl file patch pkg-config libssl-dev \
+            libva-dev libdrm-dev libgbm-dev libx11-dev libxext-dev libxfixes-dev libxdamage-dev \
+            libxrandr-dev libxcomposite-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          echo "CXX=clang++-$CLANG_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install Rust and xtask
+        run: |
+          set -euo pipefail
+          # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
+          if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component rustfmt --component clippy
+          source "$HOME/.cargo/env"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          CXX=g++ cargo install --debug --locked --path xtask
+
+      - name: Prepare the LiveKit SDK, format and audit
+        run: |
+          set -euo pipefail
+          ./voice-engine/sdk.sh
+          xtask install cargo-audit
+          cd voice-engine
+          cargo fmt --check
+          cargo audit
+
+      - name: Start sccache
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: xtask sccache voice
+
+      # Tout en profil release : libwebrtc n'est liée et compilée qu'une fois.
+      - name: Clippy, tests and build
+        run: |
+          set -euo pipefail
+          xtask cached --dir voice-engine -- cargo clippy --release --locked --all-targets -- -D warnings
+          xtask cached --dir voice-engine -- cargo test --release --locked
+          xtask cached --dir voice-engine -- cargo build --release --locked
+
+      - name: Check the engine starts, and stops with its input
+        run: |
+          set -euo pipefail
+          timeout 20 voice-engine/target/release/peervox-voice </dev/null | tee adresse.json
+          grep -q '"port"' adresse.json
+          objdump -T voice-engine/target/release/peervox-voice | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: voice-engine
+          path: voice-engine/target/release/peervox-voice
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Free build disk space
+        if: always()
+        run: |
+          sccache --show-stats || true
+          rm -rf target voice-engine/target voice-engine/sdk

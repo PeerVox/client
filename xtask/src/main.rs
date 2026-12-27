@@ -22,6 +22,7 @@ CI
   install <outil>                      installe cargo-audit ou cargo-xwin (binaire épinglé)
   llvm-tools <dossier>                 expose les outils LLVM sans suffixe de version
   arch-appimage <AppImage>             complète et contrôle l'AppImage construite sur Arch
+  voice-engine <AppImage>              vérifie que le moteur vocal embarqué démarre
   sign <artefact> <plateforme>         signe un artefact pour la mise à jour intégrée
   publish <tag> <fichiers> <signatures> publie la release GitHub et son manifeste
 
@@ -41,6 +42,8 @@ fn main() -> Result<()> {
         ["llvm-tools", dir] => llvm::link_tools(dir.as_ref()),
         #[cfg(target_os = "linux")]
         ["arch-appimage", image] => appimage::finish_arch(image.as_ref()),
+        #[cfg(target_os = "linux")]
+        ["voice-engine", image] => appimage::check_voice(image.as_ref()),
         ["sign", artifact, platform] => publish::sign(artifact.as_ref(), platform),
         ["publish", tag, assets, signatures] => {
             publish::publish(tag, assets.as_ref(), signatures.as_ref())
