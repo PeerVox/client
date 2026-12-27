@@ -3,6 +3,17 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.49]
+
+### Vocal et vidéo sous Linux (WebKitGTK)
+- Perdre un instant la connexion au serveur vocal ne fait plus planter l'application : la reprise coupait toute la connexion WebRTC, puis l'offre suivante abattait le processus d'affichage. L'appel se reconnecte désormais entièrement, micro, caméra et partage compris.
+- Partage d'écran : les images partent enfin. La capture les livre en mémoire graphique (DMABuf), que l'encodeur refuse ; le module GStreamer les convertit, en 1920×1080 au plus, quelle que soit la définition choisie.
+- Un écran partagé immobile reste visible, y compris pour qui arrive en cours de route.
+- Limites connues : validé avec un écran et une caméra fictifs, pas encore avec une vraie capture KWin. Si le serveur force le client en TCP après un échec, la connexion n'aboutit pas.
+
+### Outils
+- Banc `e2e/webkit-media` : faux écran partagé (`portail.py`) et affichage virtuel (`ecran-virtuel.sh`), sans fenêtre sur le bureau.
+
 ## [1.0.0-rc.48]
 
 ### Vocal et vidéo sous Linux (WebKitGTK)
