@@ -54,7 +54,7 @@ import { StreamResumeMemory, type RememberedStream } from '../utils/streamResume
 import { getMediaStreamTrack } from '../utils/livekitInternals';
 import { deactivate as deactivateHwOverdrive } from '../utils/hwOverdrive';
 import { asNativeRoom, NativeRoom } from '../nativeVoice/room';
-import { ensureNativeEngine } from '../nativeVoice/session';
+import { ensureNativeEngine, hasNativeEngine } from '../nativeVoice/session';
 import { isMacApp, plainMicConstraints } from '../platform/platform';
 
 let _activeRoom: Room | null = null;
@@ -934,8 +934,11 @@ export function useLiveKit() {
       if (hostOrigin) void refreshStreamHostLimits(hostOrigin);
       const engine = await ensureNativeEngine();
       if (gen !== _connectGeneration) return;
-      if (!engine && isMacApp()) {
-        useUIStore.getState().addToast('Voice engine unavailable: no echo cancellation in this call.', 'warning');
+      if (!engine && hasNativeEngine()) {
+        useUIStore.getState().addToast(isMacApp()
+          ? 'Voice engine unavailable: no echo cancellation in this call.'
+          // WebKitGTK's own capture can take the whole window down.
+          : 'Voice engine unavailable: camera and screen sharing may crash the app. Rejoin the call to retry.', 'warning');
       }
       const newRoom = engine ? new NativeRoom(engine).asRoom() : new Room({
         adaptiveStream: true,

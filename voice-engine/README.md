@@ -12,7 +12,8 @@ son entrée standard se ferme. Côté interface, `frontend/src/nativeVoice/` lui
   événements `{ev, …}`. Les images arrivent en binaire : 16 octets d'en-tête, puis Y, U et V.
 - Absent ou en panne au démarrage : l'appel reste dans la WebView. `PEERVOX_VOICE_ENGINE=off` force
   ce repli, un chemin désigne un autre moteur.
-- Mémoire : sous Linux, il s'arrête s'il reste moins de 1 Go à la machine.
+- Mémoire : sous Linux, il s'arrête s'il reste moins de 1 Go à la machine et qu'il en prend lui-même
+  plus de 2, ou s'il reste moins de 256 Mo.
 
 ## Construire
 
