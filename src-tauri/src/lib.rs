@@ -268,7 +268,7 @@ pub fn run() {
         if window.label() != "main" {
             return;
         }
-        if let tauri::WindowEvent::CloseRequested { api } = event {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             crate::window::close_requested(window, api);
         }
     });
