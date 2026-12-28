@@ -116,6 +116,10 @@ jobs:
 
       - name: Tests and Clippy
         shell: bash
+        env:
+          # Des tests écrivent un script puis l'exécutent : si un autre test lance un
+          # processus au même moment, Linux refuse (« Text file busy »).
+          RUST_TEST_THREADS: '1'
         run: |
           set -euo pipefail
           for manifest in Cargo.toml src-tauri/Cargo.toml; do
