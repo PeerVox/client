@@ -68,7 +68,7 @@ fn append_entry(path: &Path, entry: &DiagnosticEntry) -> Result<(), String> {
 }
 
 /// Entrée écrite par le shell lui-même. L'heure est en secondes depuis 1970.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(desktop)]
 pub fn record(app: &AppHandle, source: &str, message: &str) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
