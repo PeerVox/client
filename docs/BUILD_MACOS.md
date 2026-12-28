@@ -50,9 +50,13 @@ Le paquet vise l'architecture du Mac qui compile.
 La mise à jour intégrée ne fonctionne pas pour une application compilée ainsi. Lancer `git pull`, puis
 reprendre les commandes à partir de l'étape « Interface ».
 
-## Limites connues
+## Micro et caméra
 
-- **Micro et caméra :** l'application ne déclare pas encore `NSMicrophoneUsageDescription` ni
-  `NSCameraUsageDescription`. macOS peut donc refuser l'accès ou fermer l'application pendant un appel.
-- **Signature :** l'application n'est ni signée avec un certificat Apple ni notarisée. Elle est prévue
-  pour le Mac qui l'a compilée ; copiée sur un autre, elle sera bloquée par Gatekeeper.
+macOS demande l'autorisation au premier appel. En cas de refus, la rétablir dans *Réglages Système >
+Confidentialité et sécurité > Microphone* (ou *Caméra*), puis relancer l'application. macOS peut
+redemander ces autorisations après une nouvelle compilation.
+
+## Limite connue
+
+L'application n'est ni signée avec un certificat Apple ni notarisée. Elle est prévue pour le Mac qui
+l'a compilée ; copiée sur un autre, elle sera bloquée par Gatekeeper.
