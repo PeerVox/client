@@ -17,7 +17,7 @@ export function nativeEngine(): EngineLink | null {
 }
 
 /** Applications livrées avec le moteur : Linux et macOS. */
-function hasNativeEngine(): boolean {
+export function hasNativeEngine(): boolean {
   return isMacApp() || (isTauriShell() && isWebKitGtk());
 }
 

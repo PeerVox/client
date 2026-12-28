@@ -5,6 +5,10 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 
 ## [Non publié]
 
+### Vocal et vidéo sous Linux
+- Le moteur vocal ne s'arrête plus en plein appel quand d'autres programmes remplissent la mémoire. L'appel retombait alors sur WebKitGTK, qui pouvait planter au partage d'écran ou à la caméra.
+- Un message prévient quand un appel se fait sans le moteur natif.
+
 ### Vocal sous macOS
 - Les appels passent par le moteur natif, comme sous Linux : anti-écho, suppression de bruit RNNoise et sortie son ne dépendent plus de WebKit, qui basculait tout le son en mode appel.
 - Changer de salon ne ferme plus le micro ni la sortie.

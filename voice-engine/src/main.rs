@@ -886,21 +886,86 @@ async fn serve(stream: tokio::net::TcpStream, key: &str) -> Result<()> {
     Ok(())
 }
 
+/// Mémoire (Kio) prise par un client graphique hors de sa carte, d'après son `fdinfo`, avec son
+/// identifiant : plusieurs descripteurs peuvent désigner le même client.
+#[cfg(any(target_os = "linux", test))]
+fn graphics_memory(fdinfo: &str) -> Option<(String, u64)> {
+    let mut client = None;
+    let mut device = "";
+    let mut total = 0;
+    for line in fdinfo.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        match key {
+            "drm-client-id" => client = Some(value),
+            "drm-pdev" => device = value,
+            _ => {
+                let Some(region) = key.strip_prefix("drm-resident-") else {
+                    continue;
+                };
+                if region == "gtt" || region == "cpu" || region.starts_with("system") {
+                    let mut parts = value.split_whitespace();
+                    let size: u64 = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                    total += match parts.next() {
+                        Some("KiB") => size,
+                        Some("MiB") => size * 1024,
+                        _ => size / 1024,
+                    };
+                }
+            }
+        }
+    }
+    Some((format!("{device}/{}", client?), total))
+}
+
+/// Le moteur ne s'arrête que s'il est en cause. Quand d'autres programmes remplissent la
+/// mémoire, son arrêt ne libère presque rien et l'appel retombe dans la WebView, qui consomme
+/// davantage. Sous 256 Mo il s'arrête toujours : tous les pilotes graphiques ne disent pas
+/// ce qu'ils réservent.
+#[cfg(any(target_os = "linux", test))]
+fn must_stop(available_kb: u64, own_kb: impl FnOnce() -> u64) -> bool {
+    const LOW: u64 = 1024 * 1024;
+    const CRITICAL: u64 = 256 * 1024;
+    const RUNAWAY: u64 = 2 * 1024 * 1024;
+    available_kb < CRITICAL || (available_kb < LOW && own_kb() > RUNAWAY)
+}
+
+/// Valeur (Kio) d'une ligne de `/proc/meminfo` ou `/proc/self/status`.
 #[cfg(target_os = "linux")]
-/// Arrête le programme avant que la machine manque de mémoire. Les tampons de la carte
-/// graphique échappent aux limites par processus : on surveille la mémoire disponible.
+fn proc_kb(path: &str, key: &str) -> Option<u64> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let line = text.lines().find(|l| l.starts_with(key))?;
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// Mémoire vive du moteur, tampons de la carte graphique compris.
+#[cfg(target_os = "linux")]
+fn own_memory() -> u64 {
+    let graphics: std::collections::HashMap<String, u64> = std::fs::read_dir("/proc/self/fdinfo")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| graphics_memory(&std::fs::read_to_string(entry.path()).ok()?))
+        .collect();
+    proc_kb("/proc/self/status", "VmRSS:").unwrap_or(0) + graphics.values().sum::<u64>()
+}
+
+#[cfg(target_os = "linux")]
+/// Arrête le programme s'il s'emballe, avant que la machine manque de mémoire. Les tampons de
+/// la carte graphique échappent aux limites par processus : on surveille la mémoire disponible.
 fn guard_memory() {
-    const MIN_KB: u64 = 1024 * 1024;
     std::thread::spawn(|| loop {
-        let available = std::fs::read_to_string("/proc/meminfo")
-            .ok()
-            .and_then(|info| {
-                let line = info.lines().find(|l| l.starts_with("MemAvailable:"))?;
-                line.split_whitespace().nth(1)?.parse::<u64>().ok()
-            });
-        if available.is_some_and(|kb| kb < MIN_KB) {
-            eprintln!("moteur vocal arrêté : moins de 1 Go de mémoire disponible");
-            std::process::exit(3);
+        if let Some(available) = proc_kb("/proc/meminfo", "MemAvailable:") {
+            if must_stop(available, own_memory) {
+                eprintln!(
+                    "moteur vocal arrêté : {} Mo de mémoire disponible, {} Mo pris par le moteur",
+                    available / 1024,
+                    own_memory() / 1024
+                );
+                std::process::exit(3);
+            }
         }
         std::thread::sleep(Duration::from_millis(100));
     });
@@ -946,6 +1011,28 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_runaway_engine_stops_when_memory_is_low() {
+        const MB: u64 = 1024;
+        assert!(!must_stop(5000 * MB, || panic!("inutile")));
+        assert!(!must_stop(900 * MB, || 600 * MB));
+        assert!(must_stop(900 * MB, || 4000 * MB));
+        assert!(must_stop(200 * MB, || 0));
+    }
+
+    #[test]
+    fn graphics_memory_counts_what_is_taken_from_the_machine() {
+        let amd = "pos:\t0\ndrm-driver:\tamdgpu\ndrm-client-id:\t218\ndrm-pdev:\t0000:03:00.0\n\
+                   drm-total-gtt:\t99 KiB\ndrm-resident-gtt:\t36500 KiB\ndrm-resident-vram:\t49576 KiB\n";
+        assert_eq!(
+            graphics_memory(amd),
+            Some(("0000:03:00.0/218".into(), 36500))
+        );
+        let intel = "drm-client-id: 7\ndrm-resident-system0: 3 MiB\n";
+        assert_eq!(graphics_memory(intel), Some(("/7".into(), 3072)));
+        assert_eq!(graphics_memory("pos: 0\nflags: 02\n"), None);
+    }
 
     #[test]
     fn a_bluetooth_microphone_is_only_replaced_when_it_is_the_main_one() {
