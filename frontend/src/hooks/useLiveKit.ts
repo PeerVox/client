@@ -55,6 +55,7 @@ import { getMediaStreamTrack } from '../utils/livekitInternals';
 import { deactivate as deactivateHwOverdrive } from '../utils/hwOverdrive';
 import { asNativeRoom, NativeRoom } from '../nativeVoice/room';
 import { ensureNativeEngine } from '../nativeVoice/session';
+import { isMacApp, plainMicConstraints } from '../platform/platform';
 
 let _activeRoom: Room | null = null;
 /**
@@ -741,7 +742,9 @@ export function useLiveKit() {
         // constraints here would create probe-vs-acquire skew (probe might fail
         // for a constraint that AudioManager would have negotiated around).
         const probe = await navigator.mediaDevices.getUserMedia({
-          audio: deviceId === 'default' ? true : { deviceId: { exact: deviceId } },
+          audio: deviceId === 'default'
+            ? plainMicConstraints()
+            : { deviceId: { exact: deviceId }, ...(isMacApp() ? { echoCancellation: false } : {}) },
         });
         probe.getTracks().forEach(t => t.stop());
 
@@ -931,6 +934,9 @@ export function useLiveKit() {
       if (hostOrigin) void refreshStreamHostLimits(hostOrigin);
       const engine = await ensureNativeEngine();
       if (gen !== _connectGeneration) return;
+      if (!engine && isMacApp()) {
+        useUIStore.getState().addToast('Voice engine unavailable: no echo cancellation in this call.', 'warning');
+      }
       const newRoom = engine ? new NativeRoom(engine).asRoom() : new Room({
         adaptiveStream: true,
         dynacast: true,

@@ -47,8 +47,8 @@ Si personne ne vous entend juste après avoir accepté, relancer l'application.
 ## Son des appels
 
 Les appels passent par un moteur natif, avec anti-écho et suppression de bruit RNNoise, et non par la
-WebView. S'il ne démarre pas, l'appel revient à la WebView, avec les défauts de son de macOS. Pour
-vérifier, relancer l'application puis :
+WebView. S'il ne démarre pas, un message l'indique au début de l'appel, qui passe
+alors par la WebView, sans anti-écho. Pour vérifier :
 
 ```sh
 grep moteur ~/Library/Logs/chat.backspace.client/diagnostics.log | tail
@@ -57,8 +57,17 @@ grep moteur ~/Library/Logs/chat.backspace.client/diagnostics.log | tail
 « moteur natif prêt » doit apparaître.
 
 **Casque Bluetooth :** dès que son propre micro sert, macOS le passe en mode appel, en qualité réduite,
-quelle que soit l'application. Pour garder la qualité, choisir le micro du Mac dans les réglages vocaux
-de PeerVox.
+quelle que soit l'application. Avec le micro « par défaut », PeerVox prend donc celui du Mac, ou un micro
+USB. Choisir le micro du casque dans les réglages vocaux ramène le mode appel.
+
+## Trousseau
+
+Les jetons de connexion sont rangés dans le trousseau par l'outil `security` de macOS. L'application
+n'ayant pas de signature Apple stable, un accès direct demanderait le mot de passe à chaque lancement.
+En contrepartie, un autre programme de la même session peut les lire par ce même outil.
+
+En venant d'une version plus ancienne, il faut se reconnecter une fois. Les anciens éléments
+« backspace-client » ne servent plus et peuvent être supprimés dans *Trousseaux d'accès*.
 
 ## Limites connues
 

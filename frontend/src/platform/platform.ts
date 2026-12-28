@@ -35,6 +35,19 @@ export function isMobileOs(): boolean {
   return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
+/** Application macOS (un iPhone se dit aussi « darwin »). */
+export function isMacApp(): boolean {
+  return isTauriShell() && isElectronMac() && !isMobileOs();
+}
+
+/**
+ * Contraintes pour ouvrir le micro sans réglage particulier. Sur Mac, WebKit demande l'anti-écho
+ * par défaut, et avec lui le mode voix du système : qualité et volume de tout le son changent.
+ */
+export function plainMicConstraints(): true | MediaTrackConstraints {
+  return isMacApp() ? { echoCancellation: false } : true;
+}
+
 /**
  * Barre de titre réservée en haut de la fenêtre :
  *  - `electron` : bande vide, les contrôles sont dessinés par Electron (overlay natif) ;

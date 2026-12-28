@@ -31,6 +31,8 @@ Sur un Mac, `cargo xtask build-macos` fait tout, application comprise (`docs/BUI
 
 - Le micro est lu par `osxaudiosrc`, sans le traitement de voix du système : il change la qualité et
   le volume de tout le son. L'anti-écho, le gain et RNNoise sont ceux du moteur, comme sous Linux.
+- Micro du système en Bluetooth : le micro du Mac, sinon un micro USB, est pris à sa place, car le
+  casque passerait en mode appel. Un micro choisi dans les réglages est toujours respecté.
 - Les périphériques restent ouverts 3 secondes après un appel, pour changer de salon sans coupure.
 - Le partage envoie l'écran principal : pas de choix d'écran ni de fenêtre.
 

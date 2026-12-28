@@ -165,6 +165,49 @@ pub const DEFAULTS: [&str; 3] = ["pulsesrc", "pulsesink", "pipewiresrc"];
 #[cfg(target_os = "macos")]
 pub const DEFAULTS: [&str; 3] = ["osxaudiosrc", "osxaudiosink", "avfvideosrc"];
 
+/// Le micro à prendre à la place de celui du système quand ce dernier est Bluetooth : dès que
+/// son micro sert, macOS passe tout le casque en mode appel, en qualité réduite. Chaque micro est
+/// décrit par sa liaison (code de CoreAudio) et s'il est celui du système.
+#[cfg(any(target_os = "macos", test))]
+fn instead_of_bluetooth(inputs: &[(String, bool)]) -> Option<usize> {
+    let bluetooth = |link: &str| matches!(link, "blue" | "blea");
+    if !inputs.iter().any(|(link, main)| *main && bluetooth(link)) {
+        return None;
+    }
+    // Le micro du Mac, sinon un micro USB.
+    ["bltn", "usb "]
+        .iter()
+        .find_map(|wanted| inputs.iter().position(|(link, _)| link == wanted))
+}
+
+#[cfg(target_os = "macos")]
+fn quiet_input() -> Option<gst::Element> {
+    let monitor = gst::DeviceMonitor::new();
+    monitor.add_filter(Some("Audio/Source"), None);
+    monitor.start().ok()?;
+    let devices: Vec<gst::Device> = monitor.devices().into_iter().collect();
+    monitor.stop();
+    let inputs: Vec<(String, bool)> = devices
+        .iter()
+        .map(|d| {
+            let about = d.properties();
+            let about = about.as_ref();
+            (
+                about
+                    .and_then(|p| p.get::<String>("transport").ok())
+                    .unwrap_or_default(),
+                about.is_some_and(|p| p.get::<bool>("is-default").unwrap_or(false)),
+            )
+        })
+        .collect();
+    let chosen = &devices[instead_of_bluetooth(&inputs)?];
+    log::warn!(
+        "micro Bluetooth évité, « {} » à la place",
+        chosen.display_name()
+    );
+    chosen.create_element(None).ok()
+}
+
 fn encoding(bitrate: u64, fps: f64) -> (u64, f64) {
     (bitrate.clamp(100_000, 50_000_000), fps.clamp(1.0, 60.0))
 }
@@ -193,6 +236,12 @@ fn device(class: &str, label: Option<&str>, test: &str, default: &str) -> Result
             return Ok(found);
         }
         log::warn!("périphérique {class} introuvable, choix du système");
+    }
+    #[cfg(target_os = "macos")]
+    if class == "Audio/Source" {
+        if let Some(input) = quiet_input() {
+            return Ok(input);
+        }
     }
     Ok(gst::ElementFactory::make(default).build()?)
 }
@@ -891,5 +940,30 @@ async fn main() -> Result<()> {
                 log::warn!("interface : {e:#}");
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bluetooth_microphone_is_only_replaced_when_it_is_the_main_one() {
+        let inputs = |all: &[(&str, bool)]| -> Vec<(String, bool)> {
+            all.iter().map(|(l, m)| (l.to_string(), *m)).collect()
+        };
+        let pick = |all: &[(&str, bool)]| instead_of_bluetooth(&inputs(all));
+        assert_eq!(
+            pick(&[("blue", true), ("usb ", false), ("bltn", false)]),
+            Some(2)
+        );
+        assert_eq!(
+            pick(&[("blea", true), ("virt", false), ("usb ", false)]),
+            Some(2)
+        );
+        assert_eq!(pick(&[("blue", true), ("virt", false)]), None);
+        assert_eq!(pick(&[("blue", false), ("bltn", true)]), None);
+        assert_eq!(pick(&[("usb ", true), ("bltn", false)]), None);
+        assert_eq!(pick(&[]), None);
     }
 }
