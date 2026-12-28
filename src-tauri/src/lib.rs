@@ -7,6 +7,8 @@ mod diagnostics;
 #[cfg(target_os = "linux")]
 mod gst_fix;
 mod model;
+#[cfg(windows)]
+mod stale_ui;
 mod state;
 mod updater;
 mod vault;
@@ -232,6 +234,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .on_permission_request(handle_webview_permission);
+    #[cfg(windows)]
+    let builder = builder.plugin(stale_ui::plugin());
     #[cfg(desktop)]
     let builder = builder.plugin(
         tauri_plugin_global_shortcut::Builder::new()

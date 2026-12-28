@@ -5,6 +5,9 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 
 ## [Non publié]
 
+### Windows
+- Une ancienne interface gardée en cache par WebView2 pouvait s'afficher malgré les mises à jour, sans le bouton AFK par exemple. Ce cache est effacé au démarrage ; la session et les réglages sont gardés.
+
 ### Vocal et vidéo sous Linux
 - Le moteur vocal ne s'arrête plus en plein appel quand d'autres programmes remplissent la mémoire. L'appel retombait alors sur WebKitGTK, qui pouvait planter au partage d'écran ou à la caméra.
 - Un message prévient quand un appel se fait sans le moteur natif.
