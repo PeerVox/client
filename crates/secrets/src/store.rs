@@ -1,10 +1,12 @@
 use crate::error::SecretsError;
+#[cfg(all(not(test), target_os = "macos"))]
+use crate::security_cli;
 
 /// Stockage de jetons utilisant le keyring natif du système d'exploitation.
 ///
 /// - Windows : Credential Manager
 /// - Linux : Secret Service persistant (GNOME Keyring/KWallet) avec keyutils
-/// - macOS : Keychain
+/// - macOS : Keychain, par l'outil `security` (voir `security_cli`)
 /// - iOS : Keychain
 /// - Android : indisponible tant qu'un backend Keystore dédié n'est pas intégré
 #[derive(Debug, Default)]
@@ -24,6 +26,11 @@ impl TokenStore {
     }
 
     pub fn store_token(&self, origin: &str, token: &str) -> Result<(), SecretsError> {
+        #[cfg(all(not(test), target_os = "macos"))]
+        {
+            security_cli::set(security_cli::PROGRAM.as_ref(), &key_user(origin), token)
+        }
+
         #[cfg(test)]
         {
             self.memory
@@ -35,12 +42,7 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            any(
-                target_os = "windows",
-                target_os = "macos",
-                target_os = "ios",
-                target_os = "linux"
-            )
+            any(target_os = "windows", target_os = "ios", target_os = "linux")
         ))]
         {
             let entry = native_entry(SERVICE, origin)?;
@@ -63,6 +65,11 @@ impl TokenStore {
     }
 
     pub fn get_token(&self, origin: &str) -> Result<Option<String>, SecretsError> {
+        #[cfg(all(not(test), target_os = "macos"))]
+        {
+            security_cli::get(security_cli::PROGRAM.as_ref(), &key_user(origin))
+        }
+
         #[cfg(test)]
         {
             Ok(self
@@ -75,12 +82,7 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            any(
-                target_os = "windows",
-                target_os = "macos",
-                target_os = "ios",
-                target_os = "linux"
-            )
+            any(target_os = "windows", target_os = "ios", target_os = "linux")
         ))]
         {
             let entry = native_entry(SERVICE, origin)?;
@@ -107,6 +109,11 @@ impl TokenStore {
     }
 
     pub fn delete_token(&self, origin: &str) -> Result<(), SecretsError> {
+        #[cfg(all(not(test), target_os = "macos"))]
+        {
+            security_cli::delete(security_cli::PROGRAM.as_ref(), &key_user(origin))
+        }
+
         #[cfg(test)]
         {
             self.memory
@@ -118,12 +125,7 @@ impl TokenStore {
 
         #[cfg(all(
             not(test),
-            any(
-                target_os = "windows",
-                target_os = "macos",
-                target_os = "ios",
-                target_os = "linux"
-            )
+            any(target_os = "windows", target_os = "ios", target_os = "linux")
         ))]
         {
             let entry = native_entry(SERVICE, origin)?;
@@ -151,12 +153,7 @@ impl TokenStore {
 
 #[cfg(all(
     not(test),
-    any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "linux"
-    )
+    any(target_os = "windows", target_os = "ios", target_os = "linux")
 ))]
 fn native_entry(service: &str, origin: &str) -> Result<keyring::Entry, SecretsError> {
     keyring::Entry::new(service, &key_user(origin))
@@ -165,12 +162,7 @@ fn native_entry(service: &str, origin: &str) -> Result<keyring::Entry, SecretsEr
 
 #[cfg(all(
     not(test),
-    any(
-        target_os = "windows",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "linux"
-    )
+    any(target_os = "windows", target_os = "ios", target_os = "linux")
 ))]
 fn map_keyring_error(error: keyring::Error) -> SecretsError {
     match error {
@@ -181,17 +173,17 @@ fn map_keyring_error(error: keyring::Error) -> SecretsError {
     }
 }
 
-#[cfg(any(
-    test,
-    target_os = "windows",
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "linux"
-))]
+#[cfg(any(test, target_os = "windows", target_os = "ios", target_os = "linux"))]
 const SERVICE: &str = "backspace-client";
 
 /// Initialise le store par défaut. Vérifie que le keyring est disponible.
 pub fn init_default_store() -> Result<TokenStore, SecretsError> {
+    #[cfg(all(not(test), target_os = "macos"))]
+    {
+        security_cli::get(security_cli::PROGRAM.as_ref(), "home")?;
+        Ok(TokenStore::new())
+    }
+
     #[cfg(test)]
     {
         Ok(TokenStore::new())
@@ -199,12 +191,7 @@ pub fn init_default_store() -> Result<TokenStore, SecretsError> {
 
     #[cfg(all(
         not(test),
-        any(
-            target_os = "windows",
-            target_os = "macos",
-            target_os = "ios",
-            target_os = "linux"
-        )
+        any(target_os = "windows", target_os = "ios", target_os = "linux")
     ))]
     {
         let entry = native_entry(SERVICE, "home")

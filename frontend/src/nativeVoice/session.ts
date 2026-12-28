@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { AudioManager } from '../audio/AudioManager';
 import { resolveVoiceGateConfig } from '../audio/voiceGate';
 import { logDiagnostic } from '../platform/diagnostics';
-import { isElectronMac, isMobileOs, isTauriShell } from '../platform/platform';
+import { isMacApp, isTauriShell } from '../platform/platform';
 import { useVoiceStore } from '../stores/voiceStore';
 import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 import { isWebKitGtk } from '../utils/webkitGtk';
@@ -16,9 +16,9 @@ export function nativeEngine(): EngineLink | null {
   return link?.alive ? link : null;
 }
 
-/** Applications livrées avec le moteur : Linux et macOS (un iPhone se dit aussi « darwin »). */
+/** Applications livrées avec le moteur : Linux et macOS. */
 function hasNativeEngine(): boolean {
-  return isTauriShell() && (isWebKitGtk() || (isElectronMac() && !isMobileOs()));
+  return isMacApp() || (isTauriShell() && isWebKitGtk());
 }
 
 /** Démarre le moteur au besoin (application Linux ou macOS) ; `null` s'il est indisponible. */

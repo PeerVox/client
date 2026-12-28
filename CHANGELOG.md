@@ -9,7 +9,9 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 - Les appels passent par le moteur natif, comme sous Linux : anti-écho, suppression de bruit RNNoise et sortie son ne dépendent plus de WebKit, qui basculait tout le son en mode appel.
 - Changer de salon ne ferme plus le micro ni la sortie.
 - `cargo xtask build-macos` construit le moteur, l'interface et l'application. GStreamer (Homebrew) est requis.
-- Limites connues : pas encore essayé sur un vrai Mac ; le partage envoie l'écran principal, sans choix de fenêtre.
+- Le mode appel de macOS n'est plus déclenché : ni par un micro Bluetooth pris par défaut, ni par la WebView quand le moteur manque. Dans ce dernier cas, un message l'indique.
+- Trousseau : plus de mot de passe demandé à chaque lancement. Il faut se reconnecter une fois.
+- Limites connues : le partage envoie l'écran principal, sans choix de fenêtre.
 
 ## [1.0.0-rc.51]
 

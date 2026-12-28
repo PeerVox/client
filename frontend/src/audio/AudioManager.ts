@@ -3,6 +3,7 @@ import rnnoiseWasmPath from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseWasmSimdPath from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
 import voiceGateWorkletPath from './voiceGate.worklet.ts?worker&url';
 import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
+import { isMacApp } from '../platform/platform';
 import {
   resolveVoiceGateConfig,
   VOICE_GATE_DEFAULT_THRESHOLD_DB,
@@ -511,15 +512,19 @@ export class AudioManager {
       // The user's noiseSuppression preference is preserved in the store for when RNNoise is disabled.
       const effectiveNoiseSuppression = this.rnnoiseEnabled ? false : this.voiceNoiseSuppression;
 
+      // Sur Mac, l'anti-écho de WebKit fait passer tout le son en mode appel (voir
+      // `plainMicConstraints`). Celui du moteur natif s'en passe.
+      const effectiveEchoCancellation = this.voiceEchoCancellation && !isMacApp();
+
       const constraints = {
         audio: {
           deviceId: deviceId === 'default' ? undefined : { exact: deviceId },
-          echoCancellation: this.voiceEchoCancellation,
+          echoCancellation: effectiveEchoCancellation,
           noiseSuppression: effectiveNoiseSuppression,
           autoGainControl: this.voiceAutoGainControl,
           // Chromium-specific constraints — belt-and-suspenders to ensure
           // Chrome's internal audio engine respects the standard constraints.
-          googEchoCancellation: this.voiceEchoCancellation,
+          googEchoCancellation: effectiveEchoCancellation,
           googAutoGainControl: this.voiceAutoGainControl,
           googNoiseSuppression: effectiveNoiseSuppression,
           googHighpassFilter: false,

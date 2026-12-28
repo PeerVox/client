@@ -7,7 +7,11 @@
 use std::sync::Mutex;
 
 /// Marge sous la limite de Windows, préfixe du premier morceau compris.
+#[cfg(not(target_os = "macos"))]
 const CHUNK_UNITS: usize = 1_000;
+/// macOS : `security` lit des lignes de 4096 octets, valeur encodée comprise.
+#[cfg(target_os = "macos")]
+const CHUNK_UNITS: usize = 800;
 const MAX_CHUNKS: usize = 64;
 const KEY_PREFIX: &str = "backspace_instances";
 

@@ -1,3 +1,4 @@
+import { plainMicConstraints } from '../platform/platform';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { isAppSystemAudioSource } from '../utils/systemAudioSourcePure';
 
@@ -160,7 +161,7 @@ export function useAudioDevices(): UseAudioDevicesResult {
 
   const requestPermission = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: plainMicConstraints() });
       stream.getTracks().forEach(t => t.stop());
       if (mountedRef.current) {
         setPermState('granted');
