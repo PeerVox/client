@@ -3,6 +3,57 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [Non publié]
+
+### Vocal sous macOS
+- Les appels passent par le moteur natif, comme sous Linux : anti-écho, suppression de bruit RNNoise et sortie son ne dépendent plus de WebKit, qui basculait tout le son en mode appel.
+- Changer de salon ne ferme plus le micro ni la sortie.
+- `cargo xtask build-macos` construit le moteur, l'interface et l'application. GStreamer (Homebrew) est requis.
+- Limites connues : pas encore essayé sur un vrai Mac ; le partage envoie l'écran principal, sans choix de fenêtre.
+
+## [1.0.0-rc.51]
+
+### Vocal et vidéo sous Linux
+- « Connection Info » affiche de nouveau le ping, les pertes, les débits, les définitions et les codecs, mesurés par le moteur natif ; il restait sur « Gathering stats… ».
+- Réglages du partage : le codec réellement envoyé (VP8) est indiqué, à la place d'un choix VP9 ou H264 sans effet.
+- `diagnostics.log` note les débits et les codecs de l'appel.
+
+## [1.0.0-rc.50]
+
+### Vocal et vidéo sous Linux
+- Les appels ne passent plus par WebKitGTK : un moteur natif, `peervox-voice` (SDK Rust de LiveKit, GStreamer), prend le micro, la caméra, l'écran et le son. L'interface ne change pas. Windows et macOS non plus.
+- Caméra et partage d'écran ensemble, mis en pause, arrêtés et relancés sans couper le son.
+- Vidéos envoyées en VP8, lisible par tous les clients, encodé par le processeur ; l'encodage par la carte graphique viendra ensuite.
+- En cas de souci, `PEERVOX_VOICE_ENGINE=off` revient aux appels par WebKitGTK. Les messages du moteur vont dans `diagnostics.log`.
+- L'interface peut joindre `ws://127.0.0.1` (Linux seulement) : c'est par là, avec une clé tirée à chaque lancement, qu'elle parle au moteur.
+- Limites connues : le son du système n'est toujours pas transmis avec l'écran ; vraie caméra et écho pas encore essayés dans l'application elle-même.
+
+### CI
+- Le moteur est contrôlé et construit une fois, puis placé dans les paquets deb, rpm et AppImage, où son démarrage est vérifié.
+
+## [1.0.0-rc.49]
+
+### Vocal et vidéo sous Linux (WebKitGTK)
+- Perdre un instant la connexion au serveur vocal ne fait plus planter l'application : la reprise coupait toute la connexion WebRTC, puis l'offre suivante abattait le processus d'affichage. L'appel se reconnecte désormais entièrement, micro, caméra et partage compris.
+- Partage d'écran : les images partent enfin. La capture les livre en mémoire graphique (DMABuf), que l'encodeur refuse ; le module GStreamer les convertit, en 1920×1080 au plus, quelle que soit la définition choisie.
+- Un écran partagé immobile reste visible, y compris pour qui arrive en cours de route.
+- Limites connues : validé avec un écran et une caméra fictifs, pas encore avec une vraie capture KWin. Si le serveur force le client en TCP après un échec, la connexion n'aboutit pas.
+
+### Outils
+- Banc `e2e/webkit-media` : faux écran partagé (`portail.py`) et affichage virtuel (`ecran-virtuel.sh`), sans fenêtre sur le bureau.
+
+## [1.0.0-rc.48]
+
+### Vocal et vidéo sous Linux (WebKitGTK)
+- Caméra envoyée en pleine définition : le simulcast, qui ne laissait partir que la couche basse (320 px), est coupé pour elle aussi.
+- Partage d'écran envoyé en H.264, sans codec de secours, quel que soit le réglage enregistré : annoncer VP9 et VP8 pouvait couper tout l'envoi, micro compris.
+- Couper la caméra ou le partage ne coupe plus le micro ni l'autre vidéo (module GStreamer).
+- Une reconnexion complète republie micro, caméra et partage sans rester bloquée.
+- Limites connues : validé sur un banc LiveKit local avec des images générées, pas encore avec une vraie webcam et une vraie capture. Si le serveur force le client en TCP après un échec, la connexion n'aboutit pas.
+
+### Dépendances
+- zbus 6.9.0 (RUSTSEC-2026-0724). Les branches 4 et 5, imposées par des dépendances, n'ont pas de version corrigée : l'avis est ignoré par `cargo audit` en attendant (`.cargo/audit.toml`).
+
 ## [1.0.0-rc.47]
 
 ### Application

@@ -183,6 +183,32 @@ describe('installRtcDiagnostics', () => {
       }
     });
 
+    it('WebKitGTK : ignore setConfiguration une fois la connexion négociée', () => {
+      const apply = vi.fn();
+      class Peer extends FakePeerConnection {
+        localDescription: { type: string } | null = null;
+        setConfiguration(config: RTCConfiguration) { apply(config); }
+      }
+      const calls = (userAgent: string) => {
+        const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent);
+        (window as Record<string, unknown>).RTCPeerConnection = Peer;
+        apply.mockClear();
+        installRtcDiagnostics();
+        try {
+          const pc = new window.RTCPeerConnection({});
+          pc.setConfiguration({});
+          (pc as unknown as Peer).localDescription = { type: 'offer' };
+          pc.setConfiguration({});
+          return apply.mock.calls.length;
+        } finally {
+          resetRtcDiagnostics();
+          ua.mockRestore();
+        }
+      };
+      expect(calls('X11 Linux x86_64 AppleWebKit/605.1.15')).toBe(1);
+      expect(calls('X11 Linux x86_64 AppleWebKit/537.36 Chrome/120')).toBe(2);
+    });
+
     it('WebKitGTK : retire les paramètres TURN et conserve STUN et les identifiants', () => {
       vi.stubEnv('VITE_WEBKIT_SKIP_TURN', '0');
       const auth = { username: 'u', credential: 'c' };

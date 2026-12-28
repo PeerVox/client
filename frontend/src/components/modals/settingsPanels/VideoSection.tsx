@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Track } from 'livekit-client';
 import { useVoiceStore } from '../../../stores/voiceStore';
 import { getActiveRoom } from '../../../hooks/useLiveKit';
+import { attachStream, createStream } from '../../../nativeVoice/media';
 import { isElectron, getElectronAPI } from '../../../platform/platform';
 
 /**
@@ -294,12 +295,12 @@ export function VideoSection() {
     // Wrap the LK MediaStreamTrack in a fresh MediaStream for srcObject.
     // This mirrors LiveKit's `track.attach()` internally; the wrapper does
     // not duplicate or take ownership of the track.
-    videoEl.srcObject = new MediaStream([mst]);
-    videoEl.play().catch(() => {});
+    const detach = attachStream(videoEl, createStream([mst]));
     setActiveDeviceId(mst.getSettings().deviceId ?? null);
     setPreviewError(null);
 
     return () => {
+      detach();
       detachInCall();
     };
     // We intentionally exclude `previewActive` from deps — its only role here

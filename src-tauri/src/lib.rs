@@ -10,6 +10,7 @@ mod model;
 mod state;
 mod updater;
 mod vault;
+mod voice;
 mod window;
 
 use std::fs;
@@ -311,6 +312,7 @@ pub fn run() {
                 config_dir.join("last-session-origin"),
             ));
             app.manage(state.clone());
+            app.manage(crate::voice::VoiceEngine::default());
 
             #[cfg(desktop)]
             if let Some(window) = app.get_webview_window("main") {
@@ -378,6 +380,7 @@ pub fn run() {
             crate::commands::autostart_set_enabled,
             crate::commands::autostart_is_enabled,
             crate::diagnostics::diagnostics_log,
+            crate::voice::voice_engine,
             crate::updater::update_check,
             crate::updater::update_get_channel,
             crate::updater::update_set_channel,

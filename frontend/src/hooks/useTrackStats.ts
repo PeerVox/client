@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { Track } from 'livekit-client';
 import { getActiveRoom } from './useLiveKit';
 import { discoverPeerConnections } from '../utils/livekitInternals';
+import { asNativeRoom } from '../nativeVoice/room';
+import { NATIVE_MIC_ID, nativeConnections, type StatsConnection } from '../nativeVoice/stats';
 
 // ── Types ──
 
@@ -143,7 +145,10 @@ export function useTrackStats(enabled: boolean): TrackStatsSnapshot | null {
         return;
       }
 
-      const pcs = discoverPeerConnections(room as any);
+      const native = asNativeRoom(room);
+      const pcs: StatsConnection[] = native
+        ? await nativeConnections(native).catch(() => [])
+        : discoverPeerConnections(room as any);
       if (pcs.length === 0) {
         setSnapshot(null);
         return;
@@ -236,6 +241,12 @@ export function useTrackStats(enabled: boolean): TrackStatsSnapshot | null {
 
       // ── Step B: Build TrackIdentityMap ──
       const identityMap = new Map<string, TrackIdentity>();
+
+      if (native) {
+        identityMap.set(NATIVE_MIC_ID, {
+          source: 'microphone', direction: 'send', participantIdentity: null, participantName: null,
+        });
+      }
 
       // Local tracks
       for (const pub of room.localParticipant.trackPublications.values()) {

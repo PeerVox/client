@@ -1,0 +1,45 @@
+[package]
+name = "peervox-voice"
+version = "0.0.0"
+description = "Moteur vocal natif de PeerVox sous Linux et macOS"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only"
+
+# Hors de l'espace de travail : libwebrtc ne concerne que Linux et macOS.
+[workspace]
+
+[features]
+# Commandes d'essai (coupures provoquées), jamais dans le binaire livré.
+banc = []
+
+[dependencies]
+livekit = { version = "0.15.0", default-features = false, features = ["tokio", "rustls-tls-webpki-roots", "glib-main-loop"] }
+gst = { package = "gstreamer", version = "0.25" }
+gst-app = { package = "gstreamer-app", version = "0.25" }
+gst-video = { package = "gstreamer-video", version = "0.25" }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+getrandom = "0.3"
+nnnoiseless = { version = "0.5", default-features = false }
+anyhow = "1"
+env_logger = "0.11"
+log = "0.4"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+# Paquets corrigés (sdk.patch), préparés par sdk.sh.
+[patch.crates-io]
+livekit = { path = "sdk/livekit" }
+webrtc-sys = { path = "sdk/webrtc-sys" }
+
+# L'encodeur VAAPI de webrtc-sys 0.4.2 décale un entier 32 bits de 32 (bitstream_put_ui) :
+# optimisé, il perd l'en-tête H.264 et le pilote AMD arrête le programme.
+[profile.release.package.webrtc-sys]
+opt-level = 0
+
+[profile.release]
+strip = true

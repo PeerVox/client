@@ -71,3 +71,8 @@ commands.allow = ["autostart_set_enabled", "autostart_is_enabled"]
 identifier = "notification-commands"
 description = "Autorise l'envoi de notifications natives via la commande dédiée."
 commands.allow = ["send_notification"]
+
+[[permission]]
+identifier = "voice-engine-command"
+description = "Autorise le lancement du moteur vocal natif (Linux, macOS)."
+commands.allow = ["voice_engine"]

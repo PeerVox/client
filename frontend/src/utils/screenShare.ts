@@ -10,6 +10,11 @@ import { useUIStore } from '../stores/uiStore';
 import { openScreenShareSetup } from '../stores/screenShareSetupStore';
 import i18n from '../i18n';
 import { isElectron, getElectronAPI } from '../platform/platform';
+import { isWebKitGtk } from './webkitGtk';
+import { createStream } from '../nativeVoice/media';
+import { asNativeRoom } from '../nativeVoice/room';
+import { nativeEngine } from '../nativeVoice/session';
+import { getActiveRoom } from '../hooks/useLiveKit';
 import {
   acquireAppExcludedSystemAudio,
   relinkSystemAudioScope,
@@ -39,7 +44,8 @@ export interface ScreenShareBuildResult {
     videoCodec: 'vp9' | 'h264';
     videoEncoding: { maxBitrate: number; maxFramerate: number };
     simulcast: false;
-    backupCodec?: { codec: 'vp8' | 'h264'; encoding: { maxBitrate: number; maxFramerate: number } };
+    /** `false` : aucun codec de secours (absent, LiveKit en ajouterait un). */
+    backupCodec: { codec: 'vp8' | 'h264'; encoding: { maxBitrate: number; maxFramerate: number } } | false;
     backupCodecPolicy?: BackupCodecPolicy;
     audioPreset: typeof AudioPresets.musicHighQualityStereo;
     dtx: false;
@@ -160,6 +166,15 @@ export function effectiveScreenShareConfig(
   return { ...config, height, fps, customBitrateKbps };
 }
 
+/**
+ * Le codec imposé par la plateforme, `null` si le réglage décide : le moteur natif envoie
+ * tout en VP8, WebKitGTK n'encode que le H.264.
+ */
+export function imposedVideoCodec(): 'VP8' | 'H264' | null {
+  if (nativeEngine()) return 'VP8';
+  return isWebKitGtk() ? 'H264' : null;
+}
+
 export function buildScreenShareOptions(savedConfig: ScreenShareConfig): ScreenShareBuildResult {
   const limits = getStreamHostLimits();
   const config = effectiveScreenShareConfig(savedConfig, limits);
@@ -197,13 +212,16 @@ export function buildScreenShareOptions(savedConfig: ScreenShareConfig): ScreenS
   const backupFps = Math.min(fps, 30);
   const backupBps = Math.round(bps * (backupFps / fps));
 
+  // WebKitGTK n'offre que H.264 : le réglage enregistré est ignoré, pas modifié.
+  const h264Only = isWebKitGtk();
+
   return {
     capture: { width: captureWidth, height: captureHeight, frameRate: fps },
     publish: {
-      videoCodec: config.codec,
+      videoCodec: h264Only ? 'h264' : config.codec,
       videoEncoding: { maxBitrate: bps, maxFramerate: fps },
       simulcast: false,
-      backupCodec: {
+      backupCodec: h264Only ? false : {
         codec: 'vp8' as const,
         encoding: { maxBitrate: backupBps, maxFramerate: backupFps },
       },
@@ -257,6 +275,9 @@ export async function applyOverdrive(
   options: OverdriveOptions,
 ): Promise<boolean> {
   try {
+    const native = asNativeRoom(room);
+    if (native) return await native.setEncoding(source, options.maxBitrate, options.maxFramerate);
+
     const pub = room.localParticipant.getTrackPublications().find(p => p.source === source);
     if (!pub?.track) return false;
 
@@ -333,7 +354,7 @@ function buildCaptureConstraints(config: ScreenShareConfig, opts: ScreenShareBui
 // ---------------------------------------------------------------------------
 
 export function isScreenCaptureSupported(): boolean {
-  return typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+  return !!nativeEngine() || (typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia);
 }
 
 /**
@@ -350,6 +371,8 @@ export function isCaptureCancellation(err: unknown): boolean {
 export async function stageScreenCapture(): Promise<MediaStream> {
   const config = useVoiceStore.getState().screenShareConfig;
   const opts = buildScreenShareOptions(config);
+  const native = asNativeRoom(getActiveRoom());
+  if (native) return native.openScreen(opts.capture);
   if (!isScreenCaptureSupported()) {
     throw new DOMException('getDisplayMedia is not available', 'NotSupportedError');
   }
@@ -473,7 +496,8 @@ export async function publishScreenShare(
 ): Promise<boolean> {
   const config = useVoiceStore.getState().screenShareConfig;
   const opts = buildScreenShareOptions(config);
-  const needsH264SdpPatch = config.codec === 'h264';
+  // Sous WebKitGTK, l'encodeur doit garder le profil négocié (voir `webkitGtk.ts`).
+  const needsH264SdpPatch = opts.publish.videoCodec === 'h264' && !isWebKitGtk();
   const videoTrack = stream.getVideoTracks()[0];
   if (!videoTrack || videoTrack.readyState !== 'live') return false;
   const capturedAudio = stream.getAudioTracks().find((t) => t.readyState === 'live') ?? null;
@@ -496,10 +520,8 @@ export async function publishScreenShare(
       // Without this, the default ScreenSharePresets.h1080fps15 caps at 15fps.
       screenShareEncoding: opts.publish.videoEncoding,
       simulcast: opts.publish.simulcast,
-      ...(opts.publish.backupCodec ? {
-        backupCodec: opts.publish.backupCodec,
-        backupCodecPolicy: opts.publish.backupCodecPolicy,
-      } : {}),
+      backupCodec: opts.publish.backupCodec,
+      ...(opts.publish.backupCodec ? { backupCodecPolicy: opts.publish.backupCodecPolicy } : {}),
     });
     videoPublished = true;
     if (useVoiceStore.getState().screenShareConfig.shareAudio) {
@@ -533,7 +555,7 @@ export async function publishScreenShare(
       }
     }
     scheduleScreenShareOverdrive(room);
-    scheduleEncoderDetection(room, config.codec, videoTrack.id);
+    scheduleEncoderDetection(room, opts.publish.videoCodec, videoTrack.id);
     return true;
   } catch (err) {
     console.error('[ScreenShare] Failed to publish screen share:', err);
@@ -575,7 +597,7 @@ export async function republishScreenShare(room: Room): Promise<void> {
   const videoTrack = videoPub?.track?.mediaStreamTrack;
   if (!videoPub?.track || !videoTrack) return;
   const audioTrack = audioPub?.track?.mediaStreamTrack ?? null;
-  const stream = new MediaStream([videoTrack, ...(audioTrack ? [audioTrack] : [])]);
+  const stream = createStream([videoTrack, ...(audioTrack ? [audioTrack] : [])]);
 
   // Tell viewers first, so they read the unpublish below as this swap and pick
   // up the next publication, rather than as the share ending. Sent before the

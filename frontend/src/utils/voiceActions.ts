@@ -8,6 +8,7 @@ import { broadcastVoiceStatus, broadcastDeafenViaLiveKit, preArmMicrophone } fro
 import { dmCallOrigin, dmCallRoomKey, sendDmCallEnd } from './dmCall';
 import { CAMERA_PRESET, stopScreenShare } from './screenShare';
 import { openScreenShareSetup } from '../stores/screenShareSetupStore';
+import { isWebKitGtk } from './webkitGtk';
 
 // Older clients leave an unnamed, muted publication when they turn their camera off.
 export const CAMERA_TRACK_NAME = 'camera';
@@ -183,7 +184,7 @@ export async function handleCameraAction(): Promise<void> {
       name: CAMERA_TRACK_NAME,
       videoCodec: CAMERA_PRESET.codec,
       videoEncoding: CAMERA_PRESET.encoding,
-      simulcast: true,
+      simulcast: !isWebKitGtk(),
     });
     if (!publication || room !== getActiveRoom()) return;
     if (useVoiceStore.getState().afkPreviousAudio) {

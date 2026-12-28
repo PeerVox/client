@@ -22,6 +22,7 @@ Estimation au 25/12/2026.
 | Partie | État |
 |---|---|
 | Couche native : fenêtre, trousseau, mises à jour, correctif GStreamer | ✅ en Rust |
+| Appels vocaux et vidéo sous Linux ([`voice-engine`](voice-engine/README.md)) | ✅ en Rust |
 | Build, CI et publication (`cargo xtask`) | ✅ en Rust |
 | Son par application au partage d'écran, sous Linux | ⏳ à écrire |
 | `install.sh` et quelques petits scripts | conservés tels quels |

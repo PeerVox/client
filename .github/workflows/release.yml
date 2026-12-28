@@ -37,8 +37,14 @@ jobs:
     uses: ./.github/workflows/ci.yml
     secrets: inherit
 
+  voice-engine:
+    name: Moteur vocal
+    uses: ./.github/workflows/voice-engine.yml
+    secrets: inherit
+
   linux-x64:
     name: Linux x64 DEB/RPM/AppImage
+    needs: voice-engine
     runs-on: [self-hosted, peervox]
     # Debian 12 : la glibc la plus ancienne prise en charge par les paquets.
     container:
@@ -75,6 +81,17 @@ jobs:
           corepack enable
           corepack prepare "pnpm@$PNPM_VERSION" --activate
 
+      - name: Download the voice engine
+        uses: actions/download-artifact@v8
+        with:
+          name: voice-engine
+          path: src-tauri/binaries
+
+      - name: Name the voice engine as Tauri expects
+        run: |
+          mv src-tauri/binaries/peervox-voice src-tauri/binaries/peervox-voice-x86_64-unknown-linux-gnu
+          chmod +x src-tauri/binaries/peervox-voice-x86_64-unknown-linux-gnu
+
       - name: Build frontend
         run: |
           pnpm --dir frontend install --frozen-lockfile
@@ -92,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           started="$(date +%s)"
-          xtask cached --dir src-tauri -- npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          xtask cached --dir src-tauri -- npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles deb,rpm,appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null},"bundle":{"externalBin":["binaries/peervox-voice"]}}'
           elapsed=$(( $(date +%s) - started ))
           mkdir -p dist
           deb="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -type f -print -quit)"
@@ -105,6 +122,10 @@ jobs:
           chmod +x dist/*.AppImage
           [[ "$(dpkg-deb -f "dist/PeerVox-${BUILD_ID}-linux-x64.deb" Architecture)" == amd64 ]]
           [[ "$(rpm -qp --qf '%{ARCH}' "dist/PeerVox-${BUILD_ID}-linux-x64.rpm")" == x86_64 ]]
+          # Sans moteur vocal, l'application retomberait sans bruit sur la WebView.
+          dpkg-deb -c "dist/PeerVox-${BUILD_ID}-linux-x64.deb" | grep -E ' (\./)?usr/bin/peervox-voice$'
+          rpm -qlp "dist/PeerVox-${BUILD_ID}-linux-x64.rpm" | grep -x /usr/bin/peervox-voice
+          xtask voice-engine "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage"
           file "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage" | tee dist/architecture-linux-x64.txt
           grep -Eqi 'x86-64|x86_64' dist/architecture-linux-x64.txt
           printf 'Construit sur GNU/Linux x64; non testé en exécution sur une machine Linux cible.\n' > dist/STATUS-linux-x64.txt
@@ -142,6 +163,7 @@ jobs:
 
   linux-arch:
     name: Linux x64 native Arch (AppImage auto-contenue)
+    needs: voice-engine
     runs-on: [self-hosted, peervox]
     # Conteneur Arch : build natif contre WebKitGTK 4.1 + GStreamer d'Arch,
     # là où le job Debian 12 produit un binaire incompatible avec GStreamer 1.28.
@@ -189,6 +211,17 @@ jobs:
           cargo install --debug --locked --path xtask
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      - name: Download the voice engine
+        uses: actions/download-artifact@v8
+        with:
+          name: voice-engine
+          path: src-tauri/binaries
+
+      - name: Name the voice engine as Tauri expects
+        run: |
+          mv src-tauri/binaries/peervox-voice src-tauri/binaries/peervox-voice-x86_64-unknown-linux-gnu
+          chmod +x src-tauri/binaries/peervox-voice-x86_64-unknown-linux-gnu
+
       - name: Build frontend
         run: |
           pnpm --dir frontend install --frozen-lockfile
@@ -205,7 +238,7 @@ jobs:
         run: |
           set -euo pipefail
           started="$(date +%s)"
-          xtask cached --dir src-tauri -- npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null}}'
+          xtask cached --dir src-tauri -- npx --yes "@tauri-apps/cli@$TAURI_CLI_VERSION" build --bundles appimage --features devtools --ci --config '{"build":{"beforeBuildCommand":null},"bundle":{"externalBin":["binaries/peervox-voice"]}}'
           mkdir -p dist
           appimage="$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -type f -print -quit)"
           test -s "$appimage"

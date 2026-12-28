@@ -6,5 +6,11 @@
 	<string>PeerVox utilise le micro pour les appels et les salons vocaux.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>PeerVox utilise la caméra pour les appels vidéo.</string>
+	<!-- Liaison locale avec le moteur vocal (ws://127.0.0.1). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

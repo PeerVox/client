@@ -10,6 +10,12 @@ vi.mock('../../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({}) },
 }));
 
+const native = vi.hoisted(() => ({ engine: null as object | null }));
+vi.mock('../../nativeVoice/session', async (original) => ({
+  ...(await original<typeof import('../../nativeVoice/session')>()),
+  nativeEngine: () => native.engine,
+}));
+
 const REMOTE = 'https://remote.example';
 
 const HOME_LIMITS: InstanceStreamingLimits = {
@@ -43,6 +49,25 @@ beforeEach(() => {
     livekitHostOrigin: REMOTE,
     isScreenSharing: false,
     screenShareConfig: { height: 720, fps: 30, mode: 'gaming', customBitrateKbps: null, shareAudio: false, audioScope: 'all', audioApps: [], codec: 'vp9' },
+  });
+});
+
+describe('codec', () => {
+  afterEach(() => { native.engine = null; vi.restoreAllMocks(); });
+
+  it('offers a choice when the setting decides', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0');
+    render(<StreamQualityControls />);
+    expect(screen.getByRole('button', { name: 'VP9' })).toBeInTheDocument();
+    expect(screen.queryByText('VP8')).not.toBeInTheDocument();
+  });
+
+  it('states VP8, without a choice, with the native engine', () => {
+    native.engine = {};
+    render(<StreamQualityControls />);
+    expect(screen.getByText('VP8')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'VP9' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'H264' })).not.toBeInTheDocument();
   });
 });
 

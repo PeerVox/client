@@ -1,5 +1,6 @@
 //! Deux webrtcbin reliés dans le même processus, deux voix Opus groupées : chaque pad reçu
-//! doit porter l'étiquette de son propre transceiver, et « close » doit rendre la main.
+//! doit porter l'étiquette de son propre transceiver, la fin d'une voix ne doit pas couper
+//! l'autre, et « close » doit rendre la main.
 //!
 //! Compiler d'abord le module livré : `cargo build --release && cargo test`.
 //! `BSMIDFIX_PLUGIN_DIR` désigne un autre dossier.
@@ -78,6 +79,7 @@ fn etiquette_chaque_voix_et_ferme_sans_bloquer() {
     let pipeline = gst::Pipeline::new();
     let (sender, receiver) = (webrtcbin("emetteur"), webrtcbin("recepteur"));
     pipeline.add_many([&sender, &receiver]).unwrap();
+    let mut sources = Vec::new();
     for voice in 0..2 {
         let source = gst::parse::bin_from_description(
             &format!(
@@ -91,6 +93,7 @@ fn etiquette_chaque_voix_et_ferme_sans_bloquer() {
         pipeline.add(&source).unwrap();
         let sink = sender.request_pad_simple("sink_%u").unwrap();
         source.static_pad("src").unwrap().link(&sink).unwrap();
+        sources.push(source);
     }
     for (from, to) in [(&sender, &receiver), (&receiver, &sender)] {
         let to = to.downgrade();
@@ -117,7 +120,7 @@ fn etiquette_chaque_voix_et_ferme_sans_bloquer() {
                 .property::<gst_webrtc::WebRTCRTPTransceiver>("transceiver")
                 .property::<String>("mid");
             let _ = found.send((mid, input.current_caps().unwrap()));
-            gst::PadProbeReturn::Remove
+            gst::PadProbeReturn::Ok
         });
         pad.link(&input).unwrap();
     });
@@ -138,9 +141,23 @@ fn etiquette_chaque_voix_et_ferme_sans_bloquer() {
         assert_eq!(caps.get::<&str>("a-mid").unwrap(), mid);
         labels.insert(mid, caps.get::<String>("a-msid").unwrap());
     }
-    let mut msids: Vec<_> = labels.into_values().collect();
+    let mut msids: Vec<_> = labels.values().cloned().collect();
     msids.sort();
     assert_eq!(msids, ["flux0 piste0", "flux1 piste1"]);
+
+    // Première voix coupée : la seconde doit continuer d'arriver.
+    let ended = gst::event::Eos::new();
+    sources[0].static_pad("src").unwrap().push_event(ended);
+    std::thread::sleep(Duration::from_secs(1)); // paquets déjà en route
+    while voices.try_recv().is_ok() {}
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let alive = std::iter::from_fn(|| {
+        voices
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .ok()
+    })
+    .any(|(mid, _)| labels[&mid] == "flux1 piste1");
+    assert!(alive, "la fin d'une voix a coupé l'autre");
 
     // « close » n'existe que depuis GStreamer 1.28 ; WebKit ne l'utilise qu'à partir de là.
     if gst::glib::subclass::SignalId::lookup("close", receiver.type_()).is_some() {

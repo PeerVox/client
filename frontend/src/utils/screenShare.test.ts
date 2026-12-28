@@ -28,6 +28,8 @@ vi.mock('./streamHostLimits', () => ({
   }),
 }));
 vi.mock('./livekitInternals', () => internals);
+const webkit = vi.hoisted(() => ({ gtk: false }));
+vi.mock('./webkitGtk', () => ({ isWebKitGtk: () => webkit.gtk }));
 
 type FakeTrack = {
   kind: 'video' | 'audio';
@@ -135,6 +137,27 @@ describe('screen-share media options', () => {
     expect(getPublishedScreenShareCodec()).toBe('vp9');
     expect(sdp.activate).not.toHaveBeenCalled();
     expect(sdp.deactivate).not.toHaveBeenCalled();
+  });
+
+  it.each(['vp9', 'h264'] as const)('publishes plain H.264 under WebKitGTK when %s is saved', async (codec) => {
+    webkit.gtk = true;
+    try {
+      const room = fakeRoom();
+      const video = makeVideoTrack();
+      attachPublishedSender(room, video, []);
+      useVoiceStore.getState().setScreenShareConfig({ codec });
+
+      await publishScreenShare(room, makeStream(video));
+
+      expect(room.localParticipant.publishTrack).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ videoCodec: 'h264', backupCodec: false, simulcast: false }),
+      );
+      expect(sdp.activate).not.toHaveBeenCalled();
+      expect(useVoiceStore.getState().screenShareConfig.codec).toBe(codec);
+    } finally {
+      webkit.gtk = false;
+    }
   });
 
   it('uses the persisted codec on the first publication and keeps it after stop', async () => {

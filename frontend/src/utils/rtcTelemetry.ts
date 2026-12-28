@@ -7,6 +7,8 @@ import { AudioManager } from '../audio/AudioManager';
 import { logDiagnostic } from '../platform/diagnostics';
 import { isTauriShell } from '../platform/platform';
 import { discoverPeerConnections } from './livekitInternals';
+import { asNativeRoom, type NativeRoom } from '../nativeVoice/room';
+import type { EngineReport } from '../nativeVoice/stats';
 
 const PERIOD_MS = 5000;
 
@@ -59,8 +61,27 @@ function micPeak(): number {
   return Number(samples.reduce((max, v) => Math.max(max, Math.abs(v)), 0).toFixed(4));
 }
 
+/** Le moteur natif : débits et codecs réellement employés, sans adresse ni identité. */
+async function nativeSummary(room: NativeRoom) {
+  const sides = await room.engineLink.request<EngineReport[][]>('stats');
+  return sides.map((side) => {
+    const codecs = new Map(side.filter((r) => r.type === 'codec').map((r) => [r.id, r.mimeType]));
+    return side.filter((r) => r.type.endsWith('-rtp')).map((r) => ({
+      [r.type === 'outbound-rtp' ? 'out' : 'in']: r.kind,
+      codec: codecs.get(r.codecId as string),
+      encoder: r.encoderImplementation,
+      size: r.kind === 'video' ? `${r.frameWidth}x${r.frameHeight}` : undefined,
+      bytes: r.bytesSent ?? r.bytesReceived,
+      frames: r.framesEncoded ?? r.framesDecoded,
+      lost: r.packetsLost,
+      limited: r.qualityLimitationReason,
+    }));
+  });
+}
+
 export function startRtcTelemetry(room: Room): void {
   if (!isTauriShell()) return;
+  const native = asNativeRoom(room);
   const snapshot = async () => {
     try {
       const audio = AudioManager.getInstance();
@@ -91,7 +112,9 @@ export function startRtcTelemetry(room: Room): void {
           tracks: (el.srcObject as MediaStream | null)?.getAudioTracks().map((t) => `${t.readyState}${t.muted ? ',muted' : ''}${t.enabled ? '' : ',disabled'}`),
           error: el.error?.code,
         })),
-        peers: await Promise.all(discoverPeerConnections(room).map(peerSummary)),
+        peers: native
+          ? await nativeSummary(native)
+          : await Promise.all(discoverPeerConnections(room).map(peerSummary)),
       });
     } catch (err) {
       logDiagnostic('rtc-stats', 'relevé impossible', { error: String(err) });

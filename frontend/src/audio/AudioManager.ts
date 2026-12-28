@@ -96,6 +96,7 @@ export class AudioManager {
     thresholdDb: VOICE_GATE_DEFAULT_THRESHOLD_DB,
     pushToTalk: false,
   });
+  private nativeCall = false;
   private voiceLevel: VoiceLevel = { levelDb: VOICE_LEVEL_FLOOR_DB, active: false };
   private voiceLevelListeners: Set<(level: VoiceLevel) => void> = new Set();
 
@@ -459,7 +460,22 @@ export class AudioManager {
     return job;
   }
 
+  /**
+   * Appel tenu par le moteur natif (`nativeVoice/`) : il capture le micro lui-même, rien
+   * ne l'ouvre ici, et le niveau affiché est le sien.
+   */
+  setNativeCall(active: boolean): void {
+    this.nativeCall = active;
+    if (active) this.releaseInputStream();
+    this.publishVoiceLevel({ levelDb: VOICE_LEVEL_FLOOR_DB, active: false });
+  }
+
+  reportNativeLevel(level: VoiceLevel): void {
+    if (this.nativeCall) this.publishVoiceLevel(level);
+  }
+
   private async _setInputDeviceImpl(deviceId: string, generation: number): Promise<MediaStream | null> {
+    if (this.nativeCall) return null;
     if (!this.isInitialized) this.initContext();
 
     // Skip if already set and stream is active
@@ -836,7 +852,7 @@ export class AudioManager {
    * running.
    */
   getVoiceLevel(): VoiceLevel | null {
-    return this.voiceGateNode ? this.voiceLevel : null;
+    return this.voiceGateNode || this.nativeCall ? this.voiceLevel : null;
   }
 
   /** Subscribes to level reports (about 30 per second). Returns an unsubscribe. */
