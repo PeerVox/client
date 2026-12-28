@@ -60,6 +60,11 @@ Le dossier `/opt/peervox` appartient à l'utilisateur qui installe, pour que la 
 
 À partir de la rc.44, l'application se met à jour seule depuis GitHub, **une fois le dépôt public**. Tant qu'il est privé, relancez le script.
 
+## Compilation depuis les sources
+
+- macOS : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md) (aucun paquet publié pour l'instant)
+- Windows : [`docs/BUILD_WINDOWS.md`](docs/BUILD_WINDOWS.md)
+
 ## Principes
 
 - Client natif Rust performant, sécurisé, maintenable, visuellement moderne.

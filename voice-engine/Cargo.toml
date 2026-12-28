@@ -1,12 +1,12 @@
 [package]
 name = "peervox-voice"
 version = "0.0.0"
-description = "Moteur vocal natif de PeerVox sous Linux"
+description = "Moteur vocal natif de PeerVox sous Linux et macOS"
 edition = "2021"
 publish = false
 license = "AGPL-3.0-only"
 
-# Hors de l'espace de travail : libwebrtc ne concerne que Linux.
+# Hors de l'espace de travail : libwebrtc ne concerne que Linux et macOS.
 [workspace]
 
 [features]

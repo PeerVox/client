@@ -1,4 +1,4 @@
-//! Moteur vocal natif de PeerVox sous Linux : l'appel LiveKit (son, caméra, écran) sans WebKitGTK.
+//! Moteur vocal natif de PeerVox (Linux, macOS) : l'appel LiveKit (son, caméra, écran) sans WebKit.
 //!
 //! Lancé par l'application, il écoute sur 127.0.0.1 et écrit sur stdout `{"port":…,"key":…}`.
 //! L'interface s'y connecte (`ws://127.0.0.1:port/key`), envoie des requêtes JSON
@@ -157,6 +157,13 @@ struct Engine {
     frames: Mutex<HashMap<u32, JoinHandle<()>>>,
     next_capture: AtomicU32,
 }
+
+/// Éléments GStreamer du périphérique par défaut. Sous macOS, `osxaudiosrc` lit le micro sans
+/// le traitement de voix du système, qui change la qualité et le volume de tout le son.
+#[cfg(not(target_os = "macos"))]
+pub const DEFAULTS: [&str; 3] = ["pulsesrc", "pulsesink", "pipewiresrc"];
+#[cfg(target_os = "macos")]
+pub const DEFAULTS: [&str; 3] = ["osxaudiosrc", "osxaudiosink", "avfvideosrc"];
 
 fn encoding(bitrate: u64, fps: f64) -> (u64, f64) {
     (bitrate.clamp(100_000, 50_000_000), fps.clamp(1.0, 60.0))
@@ -830,6 +837,7 @@ async fn serve(stream: tokio::net::TcpStream, key: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 /// Arrête le programme avant que la machine manque de mémoire. Les tampons de la carte
 /// graphique échappent aux limites par processus : on surveille la mémoire disponible.
 fn guard_memory() {
@@ -856,6 +864,7 @@ async fn main() -> Result<()> {
     )
     .init();
     gst::init()?;
+    #[cfg(target_os = "linux")]
     guard_memory();
     // reqwest et livekit activent chacun un fournisseur : rustls refuse de choisir (wss://).
     rustls::crypto::aws_lc_rs::default_provider()

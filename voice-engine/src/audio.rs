@@ -1,6 +1,8 @@
 //! Son de l'appel : capture traitée, mixage des participants, sortie.
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
+#[cfg(target_os = "macos")]
+use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
 use gst::prelude::*;
@@ -17,6 +19,10 @@ const BLOCK: usize = 480;
 /// Avance d'un participant avant lecture, et retard maximal avant de jeter du son.
 const START: usize = 3 * BLOCK * 2;
 const LIMIT: usize = 12 * BLOCK * 2;
+/// macOS : délai avant de rendre les périphériques. En changeant de salon, ils restent ouverts ;
+/// sinon un casque Bluetooth quitte puis reprend le mode appel, avec un saut de qualité.
+#[cfg(target_os = "macos")]
+const LINGER: Duration = Duration::from_secs(3);
 
 /// Réglages de l'interface. Les périphériques sont désignés par leur nom affiché.
 #[derive(Clone, PartialEq, Deserialize)]
@@ -155,7 +161,24 @@ struct Shared {
 pub struct Audio {
     shared: Arc<Shared>,
     source: NativeAudioSource,
-    pipelines: Mutex<Vec<(&'static str, gst::Pipeline)>>,
+    pipelines: Arc<Mutex<Open>>,
+}
+
+/// Les périphériques ouverts.
+#[derive(Default)]
+struct Open {
+    all: Vec<(&'static str, gst::Pipeline)>,
+    /// Change à chaque début et fin d'appel : une fermeture différée périmée est ignorée.
+    #[cfg(target_os = "macos")]
+    call: u64,
+}
+
+impl Open {
+    fn close(&mut self) {
+        for (_, pipeline) in self.all.drain(..) {
+            let _ = pipeline.set_state(gst::State::Null);
+        }
+    }
 }
 
 fn processing(s: &Settings) -> Option<AudioProcessingModule> {
@@ -183,7 +206,7 @@ impl Audio {
             }),
             // File à 0 : chaque bloc de 10 ms part aussitôt.
             source: NativeAudioSource::new(AudioSourceOptions::default(), RATE as u32, 1, 0),
-            pipelines: Mutex::default(),
+            pipelines: Arc::default(),
         }
     }
 
@@ -253,7 +276,7 @@ impl Audio {
         ) {
             *self.shared.apm.lock().unwrap() = processing(&next);
         }
-        let running = !self.pipelines.lock().unwrap().is_empty();
+        let running = !self.pipelines.lock().unwrap().all.is_empty();
         if !running {
             return Ok(());
         }
@@ -273,6 +296,16 @@ impl Audio {
 
     /// Ouvre les sorties d'un appel, puis le micro. Un micro absent n'empêche pas d'écouter.
     pub fn start(&self) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        {
+            let mut open = self.pipelines.lock().unwrap();
+            open.call += 1;
+            // Encore ouverts depuis le salon précédent, réglages déjà appliqués.
+            let ready = |wanted| open.all.iter().any(|(name, _)| *name == wanted);
+            if ready("micro") && ready("sortie") {
+                return Ok(());
+            }
+        }
         self.open_output(false)?;
         self.open_output(true)?;
         self.open_input()
@@ -284,6 +317,7 @@ impl Audio {
             .pipelines
             .lock()
             .unwrap()
+            .all
             .iter()
             .filter(|(_, p)| {
                 p.bus()
@@ -306,8 +340,20 @@ impl Audio {
     }
 
     pub fn stop(&self) {
-        for (_, pipeline) in self.pipelines.lock().unwrap().drain(..) {
-            let _ = pipeline.set_state(gst::State::Null);
+        #[cfg(not(target_os = "macos"))]
+        self.pipelines.lock().unwrap().close();
+        #[cfg(target_os = "macos")]
+        {
+            let mut open = self.pipelines.lock().unwrap();
+            open.call += 1;
+            let (call, later) = (open.call, self.pipelines.clone());
+            std::thread::spawn(move || {
+                std::thread::sleep(LINGER);
+                let mut open = later.lock().unwrap();
+                if open.call == call {
+                    open.close();
+                }
+            });
         }
         self.shared.mixer.lock().unwrap().0.clear();
         self.shared.gains.lock().unwrap().clear();
@@ -315,7 +361,7 @@ impl Audio {
     }
 
     fn replace(&self, name: &'static str, pipeline: Option<gst::Pipeline>) -> Result<()> {
-        let mut all = self.pipelines.lock().unwrap();
+        let all = &mut self.pipelines.lock().unwrap().all;
         if let Some(i) = all.iter().position(|(n, _)| *n == name) {
             let _ = all.swap_remove(i).1.set_state(gst::State::Null);
         }
@@ -331,7 +377,12 @@ impl Audio {
 
     fn open_input(&self) -> Result<()> {
         let label = self.shared.settings.lock().unwrap().input.clone();
-        let source = crate::device("Audio/Source", label.as_deref(), "MICRO", "pulsesrc")?;
+        let source = crate::device(
+            "Audio/Source",
+            label.as_deref(),
+            "MICRO",
+            crate::DEFAULTS[0],
+        )?;
         // Tampon court : sans cela, PulseAudio livre le micro par paquets de 200 ms.
         for (key, value) in [("buffer-time", 60_000i64), ("latency-time", 10_000i64)] {
             if source.has_property(key) {
@@ -414,7 +465,7 @@ impl Audio {
         } else {
             settings.output
         };
-        let sink = crate::device("Audio/Sink", label.as_deref(), "SORTIE", "pulsesink")?;
+        let sink = crate::device("Audio/Sink", label.as_deref(), "SORTIE", crate::DEFAULTS[1])?;
         for (key, value) in [("buffer-time", 60_000i64), ("latency-time", 10_000i64)] {
             if sink.has_property(key) {
                 sink.set_property(key, value);

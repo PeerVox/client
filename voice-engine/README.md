@@ -1,7 +1,7 @@
-# Moteur vocal Linux
+# Moteur vocal (Linux, macOS)
 
-`peervox-voice` tient les appels de l'application sous Linux : micro, sortie son, caméra, écran et
-vidéos reçues, avec le SDK Rust de LiveKit (libwebrtc) et GStreamer, sans WebKitGTK.
+`peervox-voice` tient les appels de l'application sous Linux et macOS : micro, sortie son, caméra, écran et
+vidéos reçues, avec le SDK Rust de LiveKit (libwebrtc) et GStreamer, sans WebKit.
 
 L'application (`src-tauri/src/voice.rs`) le lance depuis son propre dossier. Il écrit
 `{"port","key"}` sur sa sortie, attend l'interface sur `ws://127.0.0.1:PORT/CLÉ` et s'arrête quand
@@ -12,7 +12,7 @@ son entrée standard se ferme. Côté interface, `frontend/src/nativeVoice/` lui
   événements `{ev, …}`. Les images arrivent en binaire : 16 octets d'en-tête, puis Y, U et V.
 - Absent ou en panne au démarrage : l'appel reste dans la WebView. `PEERVOX_VOICE_ENGINE=off` force
   ce repli, un chemin désigne un autre moteur.
-- Mémoire : il s'arrête s'il reste moins de 1 Go à la machine.
+- Mémoire : sous Linux, il s'arrête s'il reste moins de 1 Go à la machine.
 
 ## Construire
 
@@ -24,6 +24,15 @@ CXX=clang++ cargo build --release --locked  # clang >= 21, imposé par la libc++
 `tauri dev` le cherche à côté de l'exécutable ; sinon, `PEERVOX_VOICE_ENGINE=/chemin/peervox-voice`.
 La CI (`voice-engine.yml`) le construit sous Debian 12 pour tous les paquets. Dependabot ne le suit
 pas : ses dépendances ne se résolvent qu'après `sdk.sh`.
+
+Sur un Mac, `cargo xtask build-macos` fait tout, application comprise (`docs/BUILD_MACOS.md`).
+
+## Particularités de macOS
+
+- Le micro est lu par `osxaudiosrc`, sans le traitement de voix du système : il change la qualité et
+  le volume de tout le son. L'anti-écho, le gain et RNNoise sont ceux du moteur, comme sous Linux.
+- Les périphériques restent ouverts 3 secondes après un appel, pour changer de salon sans coupure.
+- Le partage envoie l'écran principal : pas de choix d'écran ni de fenêtre.
 
 ## Essayer sans matériel
 

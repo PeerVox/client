@@ -29,6 +29,7 @@ CI
 Local
   sync-upstream [--dry-run] [REF]      reporte les changements client de PeerVox/PeerVox
   build-windows                        construit les paquets Windows (sous Windows)
+  build-macos                          construit l'application macOS (sur un Mac)
   integration-test                     teste contre l'instance réelle configurée";
 
 fn main() -> Result<()> {
@@ -50,6 +51,7 @@ fn main() -> Result<()> {
         }
         ["sync-upstream", rest @ ..] => sync::run(rest),
         ["build-windows"] => local::build_windows(),
+        ["build-macos"] => local::build_macos(),
         ["integration-test"] => local::integration_test(),
         _ => bail!("{USAGE}"),
     }

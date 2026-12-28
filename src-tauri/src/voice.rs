@@ -1,4 +1,4 @@
-//! Moteur vocal natif (Linux) : lance `peervox-voice`, livré à côté de l'application, et
+//! Moteur vocal natif (Linux, macOS) : lance `peervox-voice`, livré à côté de l'application, et
 //! donne son adresse locale à l'interface. Sans lui, elle garde les appels de la WebView.
 //!
 //! `PEERVOX_VOICE_ENGINE=off` force ce repli ; un chemin désigne un autre moteur.
@@ -17,14 +17,14 @@ pub struct Running {
     url: String,
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 #[tauri::command(async)]
 pub fn voice_engine(_app: AppHandle, _engine: State<'_, VoiceEngine>) -> Result<String, String> {
-    Err("moteur vocal réservé à Linux".into())
+    Err("moteur vocal réservé à Linux et macOS".into())
 }
 
 /// Démarre le moteur au besoin et rend son adresse, clé comprise.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[tauri::command(async)]
 pub fn voice_engine(app: AppHandle, engine: State<'_, VoiceEngine>) -> Result<String, String> {
     let mut running = engine.0.lock().map_err(|e| e.to_string())?;
@@ -40,15 +40,15 @@ pub fn voice_engine(app: AppHandle, engine: State<'_, VoiceEngine>) -> Result<St
             .map_err(|e| e.to_string())?
             .with_file_name("peervox-voice"),
     };
-    let (started, errors) = linux::start(&program)?;
+    let (started, errors) = unix::start(&program)?;
     let url = started.url.clone();
     *running = Some(started);
-    std::thread::spawn(move || linux::keep_errors(&app, errors));
+    std::thread::spawn(move || unix::keep_errors(&app, errors));
     Ok(url)
 }
 
-#[cfg(target_os = "linux")]
-mod linux {
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod unix {
     use std::io::{BufRead, BufReader};
     use std::path::Path;
     use std::process::{ChildStderr, Command, Stdio};

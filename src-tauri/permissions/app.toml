@@ -74,5 +74,5 @@ commands.allow = ["send_notification"]
 
 [[permission]]
 identifier = "voice-engine-command"
-description = "Autorise le lancement du moteur vocal natif (Linux)."
+description = "Autorise le lancement du moteur vocal natif (Linux, macOS)."
 commands.allow = ["voice_engine"]
