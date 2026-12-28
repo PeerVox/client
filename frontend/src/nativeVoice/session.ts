@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { AudioManager } from '../audio/AudioManager';
 import { resolveVoiceGateConfig } from '../audio/voiceGate';
 import { logDiagnostic } from '../platform/diagnostics';
-import { isTauriShell } from '../platform/platform';
+import { isElectronMac, isMobileOs, isTauriShell } from '../platform/platform';
 import { useVoiceStore } from '../stores/voiceStore';
 import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
 import { isWebKitGtk } from '../utils/webkitGtk';
@@ -16,10 +16,15 @@ export function nativeEngine(): EngineLink | null {
   return link?.alive ? link : null;
 }
 
-/** Démarre le moteur au besoin (application Linux seulement) ; `null` s'il est indisponible. */
+/** Applications livrées avec le moteur : Linux et macOS (un iPhone se dit aussi « darwin »). */
+function hasNativeEngine(): boolean {
+  return isTauriShell() && (isWebKitGtk() || (isElectronMac() && !isMobileOs()));
+}
+
+/** Démarre le moteur au besoin (application Linux ou macOS) ; `null` s'il est indisponible. */
 export function ensureNativeEngine(): Promise<EngineLink | null> {
   if (nativeEngine()) return Promise.resolve(link);
-  if (!isTauriShell() || !isWebKitGtk()) return Promise.resolve(null);
+  if (!hasNativeEngine()) return Promise.resolve(null);
   opening ??= (async () => {
     try {
       // Un moteur qui ne démarre pas ne doit pas retenir l'appel.

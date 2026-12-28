@@ -223,7 +223,7 @@ fn open_camera(
     show: impl Fn(VideoFrame<I420Buffer>) + Send + 'static,
     ended: impl Fn() + Send + Sync + 'static,
 ) -> Result<gst::Pipeline> {
-    let source = crate::device("Video/Source", label, "CAMERA", "pipewiresrc")?;
+    let source = crate::device("Video/Source", label, "CAMERA", crate::DEFAULTS[2])?;
     let wanted = format!("width={width},height={height}");
     let rest = gst::parse::bin_from_description(
         &format!(
@@ -312,7 +312,7 @@ fn open_camera(
     Ok(pipeline)
 }
 
-/// Ouvre le sélecteur du portail ; rend la capture à la première image.
+/// Ouvre le sélecteur du portail (Linux) ou capte l'écran principal (macOS) ; rend la capture à la première image.
 /// `ended` est appelé si le bureau met fin au partage.
 pub async fn screen(
     width: u32,
@@ -332,6 +332,16 @@ pub async fn screen(
     let runtime = tokio::runtime::Handle::current();
     std::thread::spawn(move || {
         let _runtime = runtime.enter(); // NativeVideoSource lance une tâche tokio
+
+        // macOS : le sélecteur du système exige une application à fenêtres, ce que ce programme
+        // n'est pas ; l'écran principal est partagé.
+        #[cfg(target_os = "macos")]
+        let mut options = {
+            let mut options = DesktopCapturerOptions::new(DesktopCaptureSourceType::Screen);
+            options.set_sck_system_picker(false);
+            options
+        };
+        #[cfg(not(target_os = "macos"))]
         let mut options = DesktopCapturerOptions::new(DesktopCaptureSourceType::Generic);
         options.set_include_cursor(true);
         let Some(mut capturer) = DesktopCapturer::new(options) else {
@@ -342,7 +352,11 @@ pub async fn screen(
         let (failed, limits, start) = (over.clone(), shared.clone(), Instant::now());
         let mut ready = Some(ready);
         let mut source: Option<NativeVideoSource> = None;
-        capturer.start_capture(None, move |result| match result {
+        #[cfg(target_os = "macos")]
+        let chosen = capturer.get_source_list().into_iter().next();
+        #[cfg(not(target_os = "macos"))]
+        let chosen = None;
+        capturer.start_capture(chosen, move |result| match result {
             Ok(shot) => {
                 let (w, h) = (shot.width() & !1, shot.height() & !1);
                 if w < 2 || h < 2 {

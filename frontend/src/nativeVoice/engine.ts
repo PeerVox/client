@@ -1,5 +1,5 @@
 /**
- * Liaison avec le moteur vocal natif (Linux, voice-engine/) : requêtes et événements en
+ * Liaison avec le moteur vocal natif (Linux et macOS, voice-engine/) : requêtes et événements en
  * JSON, images en binaire. Le moteur est un programme à part, joint par une connexion
  * locale dont l'adresse contient une clé tirée à chaque lancement.
  */
