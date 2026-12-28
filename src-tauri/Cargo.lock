@@ -2945,6 +2945,7 @@ dependencies = [
 name = "peervox-secrets"
 version = "0.0.1"
 dependencies = [
+ "base64 0.23.1",
  "keyring",
  "thiserror 2.0.21",
 ]
