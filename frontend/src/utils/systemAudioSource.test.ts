@@ -6,7 +6,7 @@ const api = vi.hoisted(() => ({
   listSystemAudioApps: vi.fn(),
 }));
 const platform = vi.hoisted(() => ({ getElectronAPI: vi.fn(), isElectron: () => false }));
-vi.mock('../platform/platform', () => ({ defaultShareAudio: () => false, ...platform }));
+vi.mock('../platform/platform', () => ({ defaultShareAudio: () => false, isTauriShell: () => false, ...platform }));
 vi.mock('../audio/AudioManager', () => ({
   AudioManager: { getInstance: () => ({ setInputVolume: vi.fn() }) },
 }));

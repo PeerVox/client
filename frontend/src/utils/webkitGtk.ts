@@ -26,7 +26,7 @@
  * corrigé dans le module GStreamer (`src-tauri/gst`).
  */
 import type { Room } from 'livekit-client';
-import { isLinuxDesktop } from './rtcDiagnostics';
+import { isLinuxDesktop } from '../platform/platform';
 
 export function isWebKitGtk(): boolean {
   if (!isLinuxDesktop()) return false;
