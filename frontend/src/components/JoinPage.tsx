@@ -13,7 +13,7 @@ import { isAlreadyMemberError, isJoinRequestPendingError, isNotRequestableError,
 import { sendInviteJoinRequest, type InviteRequestOutcome } from '../utils/inviteJoinRequest';
 import { FallbackNotice } from './modals/RemotePasswordStep';
 import { homeHost } from '../platform/homeInstance';
-import { isTauri } from '../platform/tauriBridge';
+import { isTauriShell } from '../platform/platform';
 import { openExternal } from '../platform/openExternal';
 
 type JoinPhase = 'preview' | 'connect' | 'fallback' | 'other-instance' | 'already-member' | 'request-sent';
@@ -253,7 +253,7 @@ export function JoinPage() {
       setError(t('auth:join.errors.domainOnly'));
       return;
     }
-    if (isTauri()) {
+    if (isTauriShell()) {
       // Navigating the webview would replace the app (and expose its IPC bridge
       // to the other instance). Open the target outside the app instead.
       openExternal(targetUrl);

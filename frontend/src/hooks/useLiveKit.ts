@@ -15,7 +15,6 @@ import {
   TrackEvent,
 } from 'livekit-client';
 import { getApiForOrigin, getChannelOrigin, getMyUserIdForOrigin, useSpaceStore } from '../stores/spaceStore';
-import { isLinuxDesktop } from '../utils/rtcDiagnostics';
 import { disableSignalResume, isWebKitGtk, renegotiateAfterPublish } from '../utils/webkitGtk';
 import { startRtcTelemetry } from '../utils/rtcTelemetry';
 import { homeIdentityOf } from '../utils/identity';
@@ -55,7 +54,7 @@ import { getMediaStreamTrack } from '../utils/livekitInternals';
 import { deactivate as deactivateHwOverdrive } from '../utils/hwOverdrive';
 import { asNativeRoom, NativeRoom } from '../nativeVoice/room';
 import { ensureNativeEngine, hasNativeEngine } from '../nativeVoice/session';
-import { isMacApp, plainMicConstraints } from '../platform/platform';
+import { isMacApp, plainMicConstraints, isLinuxDesktop } from '../platform/platform';
 
 let _activeRoom: Room | null = null;
 /**
