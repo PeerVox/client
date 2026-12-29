@@ -55,13 +55,11 @@ pub fn build_macos() -> Result<()> {
     );
     let gst = Path::new("/Library/Frameworks/GStreamer.framework/Versions/1.0");
     let pkg_config = gst.join("bin/pkg-config");
-    for (tool, args, hint) in [("node", &["--version"][..], "Installer Node.js 22.")] {
-        let found = Command::new(tool).args(args).output();
-        ensure!(
-            found.is_ok_and(|out| out.status.success()),
-            "Prérequis absent. {hint}"
-        );
-    }
+    let node = Command::new("node").arg("--version").output();
+    ensure!(
+        node.is_ok_and(|out| out.status.success()),
+        "Prérequis absent. Installer Node.js 22."
+    );
     ensure!(pkg_config.is_file(), "SDK GStreamer officiel absent : installer les paquets runtime et de développement 1.28.10.");
     check(Command::new(&pkg_config).arg("--version"))?;
     check(Command::new(&pkg_config).args(["--exists", "gstreamer-app-1.0", "gstreamer-video-1.0"]))
@@ -138,6 +136,12 @@ fn bundle_gstreamer_macos(root: &Path) -> Result<()> {
         .context("copie du framework GStreamer officiel")?;
 
     let bundled_version = destination.join("Versions/1.0");
+    // Assistant de l'horloge réseau PTP : inutile au moteur, et son en-tête Mach-O n'a pas
+    // la place des nouveaux chemins (install_name_tool refuse de le relocaliser).
+    let ptp_helper = bundled_version.join("libexec/gstreamer-1.0/gst-ptp-helper");
+    if ptp_helper.exists() {
+        std::fs::remove_file(&ptp_helper).context("retrait de gst-ptp-helper")?;
+    }
     let mut binaries = Vec::new();
     collect_macho_candidates(&bundled_version, &mut binaries)?;
     binaries.push(engine.clone());
@@ -215,7 +219,7 @@ fn relocate_gstreamer_binary(binary: &Path, version: &Path, engine: &Path) -> Re
 
     let dependencies = output(Command::new("otool").args(["-L", &path]))?;
     for line in dependencies.lines().skip(1) {
-        let Some(old) = line.trim().split_whitespace().next() else {
+        let Some(old) = line.split_whitespace().next() else {
             continue;
         };
         let Some(suffix) = framework_suffix(old, source_prefix) else {
