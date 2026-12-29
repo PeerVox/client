@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { homeOrigin } from './homeInstance';
-import { isTauri } from './tauriBridge';
+import { isTauriShell } from './platform';
 
 /**
  * Ouvre une URL hors de l'application.
@@ -16,7 +16,7 @@ import { isTauri } from './tauriBridge';
 const ALLOWED_PROTOCOLS = new Set(['https:', 'mailto:', 'tel:']);
 
 export function openExternal(url: string): void {
-  if (!isTauri()) {
+  if (!isTauriShell()) {
     window.open(url, '_blank', 'noopener');
     return;
   }
