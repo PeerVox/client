@@ -7,6 +7,8 @@ mod diagnostics;
 #[cfg(target_os = "linux")]
 mod gst_fix;
 mod model;
+#[cfg(target_os = "linux")]
+mod ptt_portal;
 #[cfg(windows)]
 mod stale_ui;
 mod state;
