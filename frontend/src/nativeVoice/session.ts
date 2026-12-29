@@ -28,8 +28,10 @@ export function ensureNativeEngine(): Promise<EngineLink | null> {
   opening ??= (async () => {
     try {
       // Un moteur qui ne démarre pas ne doit pas retenir l'appel.
-      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000));
-      link = await EngineLink.open(await Promise.race([invoke<string>('voice_engine'), timeout]));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 10_000); });
+      const url = await Promise.race([invoke<string>('voice_engine'), timeout]).finally(() => clearTimeout(timer));
+      link = await EngineLink.open(url);
       logDiagnostic('voice', 'moteur natif prêt');
       return link;
     } catch (err) {
@@ -45,7 +47,15 @@ export function ensureNativeEngine(): Promise<EngineLink | null> {
 /** Nom affiché d'un périphérique : le moteur ne connaît pas les identifiants de la WebView. */
 export async function deviceLabel(id: string | null, kind: MediaDeviceKind): Promise<string | null> {
   if (!id || id === 'default') return null;
-  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  return labelIn(await listDevices(), id, kind);
+}
+
+function listDevices(): Promise<MediaDeviceInfo[]> {
+  return navigator.mediaDevices.enumerateDevices().catch(() => []);
+}
+
+function labelIn(devices: MediaDeviceInfo[], id: string | null, kind: MediaDeviceKind): string | null {
+  if (!id || id === 'default') return null;
   return devices.find((d) => d.kind === kind && d.deviceId === id)?.label || null;
 }
 
@@ -57,10 +67,12 @@ async function currentSettings(): Promise<Record<string, unknown>> {
     pushToTalk: s.pttActive,
   });
   const separate = s.streamOutputDeviceId !== STREAM_OUTPUT_FOLLOW_VOICE;
+  // Une seule énumération par envoi (jusqu'à trois auparavant).
+  const devices = await listDevices();
   return {
-    input: await deviceLabel(s.inputDeviceId, 'audioinput'),
-    output: await deviceLabel(s.outputDeviceId, 'audiooutput'),
-    streamOutput: separate ? await deviceLabel(s.streamOutputDeviceId, 'audiooutput') : null,
+    input: labelIn(devices, s.inputDeviceId, 'audioinput'),
+    output: labelIn(devices, s.outputDeviceId, 'audiooutput'),
+    streamOutput: separate ? labelIn(devices, s.streamOutputDeviceId, 'audiooutput') : null,
     separateStream: separate,
     echoCancellation: s.echoCancellation,
     noiseSuppression: s.noiseSuppression && !s.rnnoiseEnabled,
@@ -80,9 +92,15 @@ export async function followAudioSettings(engine: EngineLink): Promise<() => voi
   AudioManager.getInstance().setNativeCall(true);
   let sent = '';
   let queue: Promise<void> = Promise.resolve();
+  // Un envoi en attente lira l'état le plus récent : faire glisser le volume ne
+  // met donc en file qu'un envoi, pas un par cran.
+  let waiting = false;
   const push = () => {
+    if (waiting) return queue;
+    waiting = true;
     queue = queue
       .then(async () => {
+        waiting = false;
         const settings = await currentSettings();
         const text = JSON.stringify(settings);
         if (text === sent) return;

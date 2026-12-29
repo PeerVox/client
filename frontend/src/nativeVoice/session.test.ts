@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const invoke = vi.hoisted(() => vi.fn(() => Promise.reject(new Error('absent'))));
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 
-import { ensureNativeEngine } from './session';
+vi.mock('../audio/AudioManager', () => ({
+  AudioManager: { getInstance: () => ({ setNativeCall: () => {} }) },
+}));
+
+import { ensureNativeEngine, followAudioSettings } from './session';
+import { useVoiceStore } from '../stores/voiceStore';
+import type { EngineLink } from './engine';
 
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
@@ -39,5 +45,28 @@ describe('ensureNativeEngine', () => {
     shell(platform, userAgent, tauri);
     expect(await ensureNativeEngine()).toBeNull();
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('followAudioSettings', () => {
+  it('enumerates devices once per push and coalesces a burst of changes', async () => {
+    const enumerateDevices = vi.fn(async () => [
+      { kind: 'audioinput', deviceId: 'mic', label: 'Micro USB' },
+      { kind: 'audiooutput', deviceId: 'spk', label: 'Casque' },
+    ] as MediaDeviceInfo[]);
+    Object.defineProperty(navigator, 'mediaDevices', { value: { enumerateDevices }, configurable: true });
+    useVoiceStore.setState({ inputDeviceId: 'mic', outputDeviceId: 'spk', inputVolume: 100 });
+    const request = vi.fn(async () => ({}));
+    const stop = await followAudioSettings({ request } as unknown as EngineLink);
+    expect(enumerateDevices).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]).toMatchObject(['audio', { settings: { input: 'Micro USB', output: 'Casque' } }]);
+
+    for (let volume = 90; volume >= 0; volume -= 10) useVoiceStore.setState({ inputVolume: volume });
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1]).toMatchObject(['audio', { settings: { inputGain: 0 } }]);
+    stop();
   });
 });
