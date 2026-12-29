@@ -42,10 +42,16 @@ function sanitizeClick(raw: unknown): NotificationOptions | null {
 }
 
 /** Le Rust valide des Snowflake (chiffres) et rejette la notification sinon : on omet les ids invalides (ex. `@me`). */
-function nativeNotificationIds(options?: NotificationOptions): { channelId?: string; spaceId?: string } {
+/** `userId` est indispensable au clic : sans lui, le contrôleur n'a pas de cible (`localClickTarget`). */
+function nativeNotificationIds(options?: NotificationOptions): { channelId?: string; spaceId?: string; userId?: string } {
   const isId = (v: unknown): v is string => typeof v === 'string' && /^\d+$/.test(v);
-  if (!isId(options?.channelId)) return {};
-  return isId(options.spaceId) ? { channelId: options.channelId, spaceId: options.spaceId } : { channelId: options.channelId };
+  const ids: { channelId?: string; spaceId?: string; userId?: string } = {};
+  if (isId(options?.channelId)) {
+    ids.channelId = options.channelId;
+    if (isId(options.spaceId)) ids.spaceId = options.spaceId;
+  }
+  if (isId(options?.userId)) ids.userId = options.userId;
+  return ids;
 }
 
 function emitNotificationClick(raw: unknown): void {
@@ -79,9 +85,8 @@ function buildBridge(): PeerVoxElectronAPI {
 
     // Notification native via la commande Rust `send_notification` ; repli sur
     // l'API Notification de la WebView si la commande échoue (ex. refus de l'OS).
-    // Le plugin Rust n'expose pas de clic sur desktop : seul le repli WebView
-    // (onclick) ou l'événement `peervox://notification-click` (à émettre côté
-    // Rust) déclenchent la navigation.
+    // Le clic natif (Linux, Windows, macOS : `on_action("tap")` du plugin) revient par
+    // l'événement `peervox://notification-click`, avec les identifiants passés ici.
     showNotification: (title, body, options) => {
       invoke('send_notification', { title, body, ...nativeNotificationIds(options) }).catch(() => {
         if ('Notification' in window && Notification.permission === 'granted') {
