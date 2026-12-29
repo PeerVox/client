@@ -1,6 +1,6 @@
 name: macOS
 
-# Application macOS de test (architecture du runner) : .app et .dmg signés ad hoc, en artefact du run.
+# Application macOS (arm64) de test : .app et .dmg signés ad hoc, en artefact du run.
 # Pas encore publiée : il manque la signature Developer ID, la notarisation et GStreamer
 # embarqué (le moteur vocal utilise celui de Homebrew, à installer sur le Mac de test).
 on:
@@ -23,10 +23,9 @@ concurrency:
 
 jobs:
   app:
-    name: macOS (.app + .dmg de test)
-    # Mac auto-hébergé du mainteneur : les runners macOS de GitHub sont souvent
-    # indisponibles. Le code externe (forks, Dependabot) reste sur macos-latest.
-    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'macos-latest' || fromJSON('["self-hosted","macOS"]') }}
+    name: macOS arm64 (.app + .dmg de test)
+    # Runner GitHub gratuit (dépôt public), Apple Silicon.
+    runs-on: macos-latest
     timeout-minutes: 90
     defaults:
       run:
@@ -37,6 +36,7 @@ jobs:
       - name: Install toolchain and GStreamer
         run: |
           set -euo pipefail
+          test "$(uname -m)" = arm64
           brew install gstreamer pkgconf
           rustup toolchain install stable --profile minimal
           node --version
@@ -65,15 +65,6 @@ jobs:
           # Bibliothèques hors système : tant qu'elles pointent vers Homebrew, l'app n'est pas autonome.
           otool -L "$engine" | grep -v -E '/usr/lib/|/System/' || true
 
-      # Nom Rust de l'architecture (arm64 -> aarch64), pour nommer le .dmg et l'artefact.
-      - name: Architecture
-        id: arch
-        run: |
-          case "$(uname -m)" in
-            arm64) echo arch=aarch64 >> "$GITHUB_OUTPUT" ;;
-            *) echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT" ;;
-          esac
-
       - name: Ad hoc signature and DMG
         run: |
           set -euo pipefail
@@ -81,7 +72,7 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           mkdir -p dist
-          hdiutil create -volname PeerVox -srcfolder "$app" -ov -format UDZO "dist/PeerVox-${GITHUB_SHA::7}-macos-${{ steps.arch.outputs.arch }}.dmg"
+          hdiutil create -volname PeerVox -srcfolder "$app" -ov -format UDZO "dist/PeerVox-${GITHUB_SHA::7}-macos-aarch64.dmg"
           printf '%s\n' \
             'Application de test, signée ad hoc (pas de Developer ID ni de notarisation).' \
             'Prérequis sur le Mac : brew install gstreamer (moteur vocal).' \
@@ -90,6 +81,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: peervox-macos-${{ steps.arch.outputs.arch }}
+          name: peervox-macos-aarch64
           path: dist/
           retention-days: 14

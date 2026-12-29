@@ -192,6 +192,24 @@ jobs:
           # Seul main écrit le cache : les PR le lisent sans le gonfler.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # Mac auto-hébergé : le runner tourne en service, hors session ouverte. Le trousseau de
+      # session y reste verrouillé et le premier accès attend une fenêtre de déverrouillage que
+      # personne ne voit (test keyring_persistence bloqué jusqu'au délai du job). Trousseau
+      # jetable, déverrouillé, le temps du job ; la liste et le trousseau par défaut sont rétablis.
+      - name: Temporary keychain (self-hosted macOS)
+        if: runner.os == 'macOS' && runner.environment == 'self-hosted'
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/peervox-ci.keychain-db"
+          security list-keychains -d user > "$RUNNER_TEMP/keychains.txt"
+          security default-keychain -d user > "$RUNNER_TEMP/default-keychain.txt"
+          security create-keychain -p ci "$keychain"
+          # Sans verrouillage automatique ni délai.
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p ci "$keychain"
+          xargs security list-keychains -d user -s "$keychain" < "$RUNNER_TEMP/keychains.txt"
+          security default-keychain -d user -s "$keychain"
+
       # Le shell Tauri et les crates qu'il embarque (clippy n'analyse que les membres du workspace).
       - name: Tests and Clippy
         env:
@@ -204,3 +222,11 @@ jobs:
           cargo clippy --locked --all-targets "${crates[@]}" -- -D warnings
           cargo test --locked --manifest-path src-tauri/Cargo.toml
           cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+
+      - name: Restore keychains (self-hosted macOS)
+        if: always() && runner.os == 'macOS' && runner.environment == 'self-hosted'
+        run: |
+          set -uo pipefail
+          test -s "$RUNNER_TEMP/keychains.txt" && xargs security list-keychains -d user -s < "$RUNNER_TEMP/keychains.txt"
+          test -s "$RUNNER_TEMP/default-keychain.txt" && xargs security default-keychain -d user -s < "$RUNNER_TEMP/default-keychain.txt"
+          security delete-keychain "$RUNNER_TEMP/peervox-ci.keychain-db" 2>/dev/null || true
