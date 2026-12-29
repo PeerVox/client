@@ -31,7 +31,7 @@ fn require_secure_store_with(available: bool) -> Result<()> {
     bail!(
         "trousseau sécurisé indisponible dans cette préversion : les jetons ne sont pas \
          enregistrés dans le trousseau du système, la commande est désactivée \
-         (voir docs/RELEASE_CHECKLIST.md, blocage n° 1)"
+         (voir le wiki, page « État des critères de release », blocage n° 1)"
     )
 }
 
