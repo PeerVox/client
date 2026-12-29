@@ -997,10 +997,6 @@ async fn main() -> Result<()> {
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .map_err(|_| anyhow!("rustls"))?;
-    std::thread::spawn(|| {
-        let _ = std::io::stdin().read_to_end(&mut Vec::new());
-        std::process::exit(0);
-    });
     let mut random = [0u8; 24];
     getrandom::fill(&mut random).map_err(|e| anyhow!("aléa : {e}"))?;
     let key: String = random.iter().map(|b| format!("{b:02x}")).collect();
@@ -1010,6 +1006,12 @@ async fn main() -> Result<()> {
         json!({"port": listener.local_addr()?.port(), "key": key})
     );
     std::io::stdout().flush()?;
+    // Arrêt quand l'application ferme stdin. Lancé après l'annonce du port : avec un stdin
+    // déjà fermé, l'arrêt pouvait gagner la course et le port n'était jamais écrit.
+    std::thread::spawn(|| {
+        let _ = std::io::stdin().read_to_end(&mut Vec::new());
+        std::process::exit(0);
+    });
     loop {
         let (stream, _) = listener.accept().await?;
         let key = key.clone();
