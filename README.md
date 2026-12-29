@@ -29,21 +29,23 @@ Estimation au 25/12/2026.
 
 L'interface n'entre pas dans ce calcul : elle reste en React, reprise de PeerVox/PeerVox ([ADR-0007](docs/adr/0007-tauri2-et-reutilisation-frontend.md)).
 
-## Installation (Linux x86_64)
+## Installation
 
-Tant que le dépôt est privé, il faut être connecté avec le [CLI GitHub](https://cli.github.com) (`gh auth login`) :
+Les versions sont publiées sur la page [Releases](https://github.com/PeerVox/client/releases).
 
-```sh
-gh api -H 'Accept: application/vnd.github.raw' repos/PeerVox/client/contents/install.sh | bash
-```
+| OS | Fichier | Mise à jour intégrée |
+|---|---|---|
+| Linux x86_64 | `install.sh` ci-dessous (AppImage, deb ou rpm) | ✅ AppImage |
+| Windows x64 | `PeerVox-<version>-win-x64-setup.exe` (installeur) ou `-win-x64.exe` (portable) | ✅ installeur |
+| macOS | pas encore de paquet : [compilation depuis les sources](docs/BUILD_MACOS.md) | — |
 
-Quand le dépôt sera public :
+### Linux
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/PeerVox/client/main/install.sh | bash
 ```
 
-Le script propose la version et le format (AppImage, deb ou rpm), vérifie l'empreinte SHA-256 publiée par GitHub et installe l'AppImage dans `/opt/peervox` (avec `sudo`). Sous Arch, il choisit l'AppImage Arch.
+Le script propose la version et le format (AppImage, deb ou rpm), vérifie l'empreinte SHA-256 publiée par GitHub (et refuse un fichier sans empreinte) et installe l'AppImage dans `/opt/peervox` (avec `sudo`). Sous Arch, il choisit l'AppImage Arch.
 
 Options, à placer après `bash -s --` :
 
@@ -58,11 +60,19 @@ Options, à placer après `bash -s --` :
 
 Le dossier `/opt/peervox` appartient à l'utilisateur qui installe, pour que la mise à jour intégrée puisse remplacer l'AppImage.
 
-À partir de la rc.44, l'application se met à jour seule depuis GitHub, **une fois le dépôt public**. Tant qu'il est privé, relancez le script.
+### Windows
+
+Téléchargez l'installeur `PeerVox-<version>-win-x64-setup.exe` depuis les [Releases](https://github.com/PeerVox/client/releases) et lancez-le ; l'application se met ensuite à jour seule. L'EXE portable `-win-x64.exe` se lance sans installation mais ne se met pas à jour.
+
+Les exécutables ne sont pas encore signés (Authenticode) : Windows SmartScreen affiche un avertissement au premier lancement (« Informations complémentaires » → « Exécuter quand même »).
+
+### macOS
+
+Aucun paquet n'est publié pour l'instant ; la publication (application signée et notarisée par Apple) est en préparation. En attendant : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md).
 
 ## Compilation depuis les sources
 
-- macOS : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md) (aucun paquet publié pour l'instant)
+- macOS : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md)
 - Windows : [`docs/BUILD_WINDOWS.md`](docs/BUILD_WINDOWS.md)
 
 ## Principes

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { installInstanceRouting, resolveInstanceUrl } from './instanceRouting';
+import { installInstanceRouting, resolveCssUrls, resolveInstanceUrl } from './instanceRouting';
 
 const I = 'https://chat.example';
 const P = 'tauri://localhost';
@@ -40,5 +40,23 @@ describe('installInstanceRouting : propriété src des médias', () => {
     const sound = new Image();
     sound.src = '/sounds/join.ogg';
     expect(sound.getAttribute('src')).toBe('/sounds/join.ogg');
+  });
+});
+
+describe('installInstanceRouting : images de fond (bannières)', () => {
+  it('réécrit les url() d\'instance, garde les autres', () => {
+    expect(resolveCssUrls('url(/api/uploads/b.png)', I, P)).toBe('url(https://chat.example/api/uploads/b.png)');
+    expect(resolveCssUrls('url("/uploads/b.png")', I, P)).toBe('url("https://chat.example/uploads/b.png")');
+    expect(resolveCssUrls('linear-gradient(red, blue)', I, P)).toBe('linear-gradient(red, blue)');
+    expect(resolveCssUrls('url(https://other.example/b.png)', I, P)).toBe('url(https://other.example/b.png)');
+  });
+  it('réécrit style.backgroundImage et setProperty', () => {
+    installInstanceRouting('https://chat.example');
+    const div = document.createElement('div');
+    div.style.backgroundImage = 'url(/api/uploads/banner.png)';
+    expect(div.style.backgroundImage).toContain('https://chat.example/api/uploads/banner.png');
+    const other = document.createElement('div');
+    other.style.setProperty('background-image', 'url(/uploads/x.png)');
+    expect(other.style.getPropertyValue('background-image')).toContain('https://chat.example/uploads/x.png');
   });
 });

@@ -29,6 +29,15 @@ describe('useDevtoolsShortcut', () => {
     expect(toggleDevtools).toHaveBeenCalledTimes(1);
   });
 
+  it('macOS : Cmd+Option+I bascule aussi les devtools', () => {
+    setup({ tauri: true, ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' });
+    toggleDevtools.mockResolvedValue(undefined);
+    renderHook(() => useDevtoolsShortcut());
+    fireEvent.keyDown(window, { code: 'KeyI', metaKey: true, altKey: true });
+    fireEvent.keyDown(window, { code: 'KeyI', metaKey: true });
+    expect(toggleDevtools).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['navigateur', { tauri: false }],
     ['mobile', { tauri: true, ua: 'Mozilla/5.0 (Linux; Android 14)' }],

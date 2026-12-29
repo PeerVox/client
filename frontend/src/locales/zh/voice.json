@@ -165,6 +165,7 @@
     "systemAudioAddFailed": "无法将系统音频添加到直播中。",
     "systemAudioAdding": "正在添加系统音频…",
     "systemAudioLiveUnavailable": "系统音频只能在开始直播时添加。请重新开始直播以包含系统音频。",
+    "systemAudioNativeUnavailable": "原生语音引擎暂不支持传输屏幕共享的音频。",
     "softwareH264Fallback": "硬件 H264 编码不可用。正在使用软件 OpenH264；切换为 VP9 可能会获得更好的性能。",
     "degradation": {
       "maintainResolution": "保持分辨率",

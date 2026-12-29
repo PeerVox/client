@@ -7,7 +7,7 @@
 // trousseau est indisponible, et de source de migration (ancienne session).
 import { invoke } from '@tauri-apps/api/core';
 import { homeOrigin } from './homeInstance';
-import { isTauri } from './tauriBridge';
+import { isTauriShell } from './platform';
 
 const KEY = 'backspace_token';
 let memory: string | null = null;
@@ -24,13 +24,13 @@ function lsRemove(): void {
 
 /** Lecture synchrone (en-têtes d'API) : mémoire d'abord sous Tauri, sinon localStorage. */
 export function getSessionToken(): string | null {
-  if (!isTauri()) return lsGet();
+  if (!isTauriShell()) return lsGet();
   return memory ?? lsGet();
 }
 
 /** Enregistre le jeton. Sous Tauri : trousseau, repli localStorage si le trousseau échoue. */
 export function setSessionToken(token: string): void {
-  if (!isTauri()) {
+  if (!isTauriShell()) {
     lsSet(token);
     return;
   }
@@ -43,7 +43,7 @@ export function setSessionToken(token: string): void {
 /** Efface le jeton (mémoire, trousseau et ancien stockage). */
 export function clearSessionToken(): void {
   lsRemove();
-  if (!isTauri()) return;
+  if (!isTauriShell()) return;
   memory = null;
   invoke('token_delete', { origin: homeOrigin() }).catch(() => {});
 }
@@ -54,7 +54,7 @@ export function clearSessionToken(): void {
  * trousseau puis effacé du localStorage ; si la migration échoue, il y reste.
  */
 export async function loadSessionToken(): Promise<string | null> {
-  if (!isTauri()) return lsGet();
+  if (!isTauriShell()) return lsGet();
   const origin = homeOrigin();
   let stored: string | null = null;
   try {

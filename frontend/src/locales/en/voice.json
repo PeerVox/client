@@ -165,6 +165,7 @@
     "systemAudioAddFailed": "Could not add system audio to the stream.",
     "systemAudioAdding": "Adding system audio…",
     "systemAudioLiveUnavailable": "System audio can only be added when a stream starts. Restart the stream to include it.",
+    "systemAudioNativeUnavailable": "The native voice engine does not send screen share audio yet.",
     "softwareH264Fallback": "Hardware H264 encoding is unavailable. Software OpenH264 is in use; VP9 may perform better.",
     "degradation": {
       "maintainResolution": "hold resolution",

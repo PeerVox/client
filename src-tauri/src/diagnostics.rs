@@ -88,7 +88,9 @@ fn write(app: &AppHandle, entry: &DiagnosticEntry) -> Result<(), String> {
     append_entry(&dir.join(LOG_FILE), entry)
 }
 
-#[tauri::command]
+/// `async` : une commande synchrone tourne sur le thread principal, qui porte l'interface ;
+/// une rafale d'erreurs JavaScript y ferait autant d'écritures disque bloquantes.
+#[tauri::command(async)]
 pub fn diagnostics_log(app: AppHandle, entry: DiagnosticEntry) -> Result<(), String> {
     write(&app, &entry)
 }

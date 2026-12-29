@@ -30,6 +30,12 @@ export function defaultShareAudio(): boolean {
 /** Plateformes dont la fenêtre garde les décorations natives (feux tricolores macOS). */
 const NATIVE_DECORATION_PLATFORMS: ReadonlyArray<PeerVoxElectronAPI['platform']> = ['darwin'];
 
+/** Linux de bureau (pas Android), d'après l'user-agent. */
+export function isLinuxDesktop(): boolean {
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  return /linux/i.test(ua) && !/android/i.test(ua);
+}
+
 /** Android / iOS (shell mobile Tauri) : jamais de contrôles de fenêtre desktop. */
 export function isMobileOs(): boolean {
   return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);

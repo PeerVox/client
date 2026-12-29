@@ -165,6 +165,7 @@
     "systemAudioAddFailed": "Não foi possível adicionar o áudio do sistema à transmissão.",
     "systemAudioAdding": "Adicionando áudio do sistema…",
     "systemAudioLiveUnavailable": "O áudio do sistema só pode ser adicionado quando a transmissão começa. Reinicie a transmissão para incluí-lo.",
+    "systemAudioNativeUnavailable": "O motor de voz nativo ainda não transmite o áudio da partilha de ecrã.",
     "softwareH264Fallback": "A codificação H264 por hardware não está disponível. O OpenH264 por software está em uso; o VP9 pode ter melhor desempenho.",
     "degradation": {
       "maintainResolution": "manter resolução",
