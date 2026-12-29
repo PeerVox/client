@@ -24,4 +24,4 @@
 
 ## Signalement
 
-Toute vulnérabilité découverte est signalée immédiatement dans `PROGRESS.md` et bloquante pour la release concernée.
+Toute vulnérabilité découverte est signalée de façon privée (onglet *Security* du dépôt, « Report a vulnerability »), jamais dans une issue publique, et bloque la release concernée.
