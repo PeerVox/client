@@ -4,6 +4,17 @@ name: Moteur vocal Linux
 # Appelé par ci.yml et release.yml ; le binaire est l'artefact `voice-engine`.
 on:
   workflow_call:
+    inputs:
+      # Préfixe sccache : la release a le sien, pour qu'aucune PR n'alimente le cache
+      # dont sort le binaire publié.
+      cache:
+        type: string
+        default: voice
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: false
+      AWS_SECRET_ACCESS_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -75,7 +86,7 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: xtask sccache voice
+        run: xtask sccache "${{ inputs.cache }}"
 
       # Tout en profil release : libwebrtc n'est liée et compilée qu'une fois.
       - name: Clippy, tests and build
