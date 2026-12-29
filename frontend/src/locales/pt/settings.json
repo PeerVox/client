@@ -373,7 +373,8 @@
     },
     "hookError": {
       "title": "Atalhos globais indisponíveis",
-      "description": "Falha ao iniciar o monitor de entrada. No Linux, seu usuário pode precisar estar no grupo <code>input</code>."
+      "description": "Falha ao iniciar o monitor de entrada. No Linux, seu usuário pode precisar estar no grupo <code>input</code>.",
+      "waylandPortal": "O seu ambiente de trabalho não aceitou o atalho global de push-to-talk do PeerVox (portal Wayland GlobalShortcuts). Só funciona enquanto o PeerVox ou outra janela X11 estiver em foco. O GNOME 48+ e o KDE Plasma 6 suportam o portal."
     },
     "conflict": {
       "message": "<strong>{{combo}}</strong> já está atribuído a <strong>{{action}}</strong>. Substituir?",

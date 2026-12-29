@@ -193,7 +193,16 @@ function buildBridge(): PeerVoxElectronAPI {
       return () => { stopped = true; off?.(); };
     },
     onAccessibilityStatus: noopUnsub,
-    onKeybindHookError: noopUnsub,
+    // Repli du PTT global sous Wayland (portail GlobalShortcuts refusé ou absent).
+    onKeybindHookError: (cb) => {
+      let off: UnlistenFn | null = null;
+      let stopped = false;
+      void Promise.resolve(listen<unknown>('peervox://keybind-hook-error', (e) => {
+        const p = e.payload as { message?: unknown } | null;
+        if (p && typeof p.message === 'string' && p.message) cb({ message: p.message });
+      })).then((u) => { if (stopped) u(); else off = u; }).catch(() => {});
+      return () => { stopped = true; off?.(); };
+    },
     checkAccessibility: async () => true,
 
     rendererReady: () => {},

@@ -260,6 +260,24 @@ describe('PTT global', () => {
     off();
     expect(unlisten).toHaveBeenCalled();
   });
+
+  it('onKeybindHookError relaie le repli du portail Wayland, ignore le reste', async () => {
+    const unlisten = vi.fn();
+    listen.mockResolvedValue(unlisten);
+    await import('./tauriBridge');
+    const cb = vi.fn();
+    const off = window.peervox!.onKeybindHookError(cb);
+    expect(listen).toHaveBeenCalledWith('peervox://keybind-hook-error', expect.any(Function));
+    const handler = listen.mock.calls[0][1] as (e: { payload: unknown }) => void;
+    handler({ payload: { message: 'PTT_WAYLAND_PORTAL_FALLBACK: refus' } });
+    handler({ payload: { message: '' } });
+    handler({ payload: null });
+    expect(cb.mock.calls).toEqual([[{ message: 'PTT_WAYLAND_PORTAL_FALLBACK: refus' }]]);
+    await vi.waitFor(() => expect(listen).toHaveBeenCalled());
+    await Promise.resolve();
+    off();
+    expect(unlisten).toHaveBeenCalled();
+  });
 });
 
 describe('badge et démarrage automatique', () => {
