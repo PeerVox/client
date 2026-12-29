@@ -371,11 +371,15 @@ export function KeybindsPanel() {
         <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-3.5">
           <div className="text-sm text-amber-200 font-medium">{t('keybinds.hookError.title')}</div>
           <div className="text-xs text-amber-200/70 mt-1">
-            <Trans
-              t={t}
-              i18nKey="keybinds.hookError.description"
-              components={{ code: <code className="bg-black/20 px-1 rounded" /> }}
-            />
+            {hookError.startsWith('PTT_WAYLAND_PORTAL') ? (
+              t('keybinds.hookError.waylandPortal')
+            ) : (
+              <Trans
+                t={t}
+                i18nKey="keybinds.hookError.description"
+                components={{ code: <code className="bg-black/20 px-1 rounded" /> }}
+              />
+            )}
           </div>
         </div>
       )}
@@ -387,7 +391,7 @@ export function KeybindsPanel() {
         </div>
       )}
 
-      {/* Tauri : pas de raccourcis globaux (syncKeybinds = false), seulement dans la fenêtre */}
+      {/* Tauri : seul le push-to-talk est global (ptt_set_shortcut), le reste n'agit que dans la fenêtre */}
       {isTauriShell() && (
         <div className="text-xs text-txt-tertiary px-1">
           {t('keybinds.note.tauriLocalOnly')}

@@ -372,7 +372,8 @@
     },
     "hookError": {
       "title": "Global Shortcuts Unavailable",
-      "description": "Failed to start input listener. On Linux, your user may need to be in the <code>input</code> group."
+      "description": "Failed to start input listener. On Linux, your user may need to be in the <code>input</code> group.",
+      "waylandPortal": "Your desktop did not accept PeerVox's global push-to-talk shortcut (Wayland GlobalShortcuts portal). It only works while PeerVox or another X11 window is focused. GNOME 48+ and KDE Plasma 6 support the portal."
     },
     "conflict": {
       "message": "<strong>{{combo}}</strong> is already bound to <strong>{{action}}</strong>. Overwrite?",

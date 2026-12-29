@@ -372,7 +372,8 @@
     },
     "hookError": {
       "title": "Globale Tastenkürzel nicht verfügbar",
-      "description": "Der Eingabe-Listener konnte nicht gestartet werden. Unter Linux muss dein Benutzer eventuell in der Gruppe <code>input</code> sein."
+      "description": "Der Eingabe-Listener konnte nicht gestartet werden. Unter Linux muss dein Benutzer eventuell in der Gruppe <code>input</code> sein.",
+      "waylandPortal": "Deine Arbeitsumgebung hat das globale Push-to-Talk-Kürzel von PeerVox nicht angenommen (Wayland-Portal GlobalShortcuts). Es funktioniert nur, solange PeerVox oder ein anderes X11-Fenster im Vordergrund ist. GNOME 48+ und KDE Plasma 6 unterstützen das Portal."
     },
     "conflict": {
       "message": "<strong>{{combo}}</strong> ist bereits mit <strong>{{action}}</strong> belegt. Überschreiben?",
