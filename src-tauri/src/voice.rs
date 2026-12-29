@@ -57,9 +57,12 @@ mod unix {
 
     use super::Running;
 
-    /// Un moteur qui n'annonce pas son adresse à temps est arrêté : l'interface repasse
-    /// alors par la WebView au lieu d'attendre (et de garder le verrou) indéfiniment.
-    const START_TIMEOUT: Duration = Duration::from_secs(10);
+    /// Un moteur qui n'annonce pas son adresse à temps est arrêté, au lieu d'attendre (et de
+    /// garder le verrou) indéfiniment. Large : le moteur n'annonce son adresse qu'après
+    /// `gst::init`, dont le premier scan des plugins peut durer plusieurs dizaines de secondes
+    /// (premier lancement, GStreamer mis à jour) ; l'interface, elle, repasse par la WebView
+    /// au bout de 10 s sans attendre ce délai.
+    const START_TIMEOUT: Duration = Duration::from_secs(60);
 
     #[derive(serde::Deserialize)]
     struct Address {
