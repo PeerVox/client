@@ -103,6 +103,11 @@ function paint(frame: ArrayBuffer, target: HTMLCanvasElement): boolean {
 }
 
 const HIDDEN_POLL_MS = 500;
+/**
+ * Taille affichée relue au plus à ce rythme : la lire à chaque image (30 i/s par vidéo) force
+ * une mise en page synchrone dès que React a touché au DOM entre deux images.
+ */
+const MEASURE_MS = 250;
 
 /**
  * Affiche une vidéo dans `canvas`, à la taille affichée. Une seule image est demandée à
@@ -117,6 +122,8 @@ export function showFrames(
   let seen = 0;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let box: DOMRect | null = null;
+  let measuredAt = 0;
   const slot = link.openSlot((frame) => {
     if (stopped) return;
     if (!frame) {
@@ -130,7 +137,11 @@ export function showFrames(
   });
   function ask(): void {
     if (stopped) return;
-    const box = canvas.getBoundingClientRect();
+    const now = performance.now();
+    if (!box || now - measuredAt >= MEASURE_MS) {
+      box = canvas.getBoundingClientRect();
+      measuredAt = now;
+    }
     if (document.hidden || box.width < 1 || box.height < 1) {
       timer = setTimeout(ask, HIDDEN_POLL_MS);
       return;
