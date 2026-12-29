@@ -158,8 +158,16 @@ fn collect_macho_candidates(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Re
         let ty = entry.file_type()?;
         if ty.is_dir() {
             collect_macho_candidates(&path, out)?;
-        } else if ty.is_file() && is_macho(&path)? {
-            out.push(path);
+        } else if ty.is_file() {
+            // Bibliothèques statiques : seulement pour l'édition de liens, jamais chargées par
+            // l'application. `file` les décrit « Mach-O universal » (archives par architecture),
+            // mais install_name_tool les refuse : retirées du bundle, qui s'en trouve allégé.
+            if path.extension().is_some_and(|ext| ext == "a") {
+                std::fs::remove_file(&path)
+                    .with_context(|| format!("retrait de {}", path.display()))?;
+            } else if is_macho(&path)? {
+                out.push(path);
+            }
         }
     }
     Ok(())
