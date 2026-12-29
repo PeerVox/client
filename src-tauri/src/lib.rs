@@ -78,19 +78,9 @@ fn window_close(window: WebviewWindow) -> Result<(), String> {
     window.close().map_err(|e| e.to_string())
 }
 
-fn focus_window(window: &WebviewWindow) -> Result<(), String> {
-    if window.is_minimized().map_err(|e| e.to_string())? {
-        window.unminimize().map_err(|e| e.to_string())?;
-    }
-    if !window.is_visible().map_err(|e| e.to_string())? {
-        window.show().map_err(|e| e.to_string())?;
-    }
-    window.set_focus().map_err(|e| e.to_string())
-}
-
 #[tauri::command]
 fn window_focus(window: WebviewWindow) -> Result<(), String> {
-    focus_window(&window)
+    crate::window::reveal(&window)
 }
 
 fn is_trusted_permission_url(url: &url::Url) -> bool {
@@ -162,7 +152,7 @@ fn is_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     window.is_fullscreen().map_err(|e| e.to_string())
 }
 
-/// Ctrl+Shift+I : ouvre/ferme l'inspecteur web (devtools Tauri 2).
+/// Ctrl+Shift+I (Cmd+Option+I sous macOS) : ouvre/ferme l'inspecteur web (devtools Tauri 2).
 /// L'API n'existe qu'en debug ou avec la feature Cargo `devtools` (builds RC et
 /// builds de diagnostic) ; hors de ce build la commande rejette au lieu
 /// d'exposer l'inspecteur, donc la fonctionnalité reste réservée aux RC.
@@ -292,7 +282,7 @@ pub fn run() {
                         return;
                     };
                     if let Some(window) = click_app.get_webview_window("main") {
-                        let _ = focus_window(&window);
+                        let _ = crate::window::reveal(&window);
                     }
                     let mut payload = serde_json::Map::new();
                     for key in ["channelId", "spaceId"] {

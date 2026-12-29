@@ -3,7 +3,8 @@
 // Le frontend upstream appelle l'instance en chemins relatifs (/api, /uploads,
 // /ws) parce qu'Electron charge la page depuis l'instance. Embarqué, la page est
 // `tauri://localhost` : on réécrit ces chemins vers l'origine d'instance
-// configurée, au niveau fetch / XHR / WebSocket / src des médias, sans toucher
+// configurée, au niveau fetch / XHR / WebSocket / src des médias / url() des
+// images de fond, sans toucher
 // aux composants. Le serveur répond en CORS réfléchi (packages/server/src/index.ts),
 // le WebSocket n'est pas soumis au CORS.
 
@@ -31,6 +32,14 @@ export function resolveInstanceUrl(url: string, instance: string, pageOrigin = w
 }
 
 const MEDIA_TAGS = new Set(['IMG', 'VIDEO', 'AUDIO', 'SOURCE']);
+
+/** Réécrit chaque `url(...)` d'une valeur CSS (`url(/api/uploads/b.png)`, guillemets ou non). */
+export function resolveCssUrls(value: string, instance: string, pageOrigin = window.location.origin): string {
+  return value.replace(/url\((['"]?)([^'")]+)\1\)/g, (match, quote: string, url: string) => {
+    const target = resolveInstanceUrl(url.trim(), instance, pageOrigin);
+    return target === url.trim() ? match : `url(${quote}${target}${quote})`;
+  });
+}
 
 /** Installe les redirections. Idempotent, sans effet sans instance. */
 export function installInstanceRouting(instance: string): void {
@@ -72,6 +81,31 @@ export function installInstanceRouting(instance: string): void {
       },
     });
   }
+
+  // Bannières de profil : `style={{ backgroundImage: `url(${src})` }}` (React passe par
+  // la propriété, ou `setProperty`). Le prototype qui porte l'accesseur varie selon le
+  // moteur (CSSStyleDeclaration, CSSStyleProperties, CSS2Properties) : on le cherche.
+  const rewriteCss = (value: string) => resolveCssUrls(String(value), instance);
+  let styleProto: object | null = Object.getPrototypeOf(document.createElement('div').style);
+  while (styleProto && !Object.getOwnPropertyDescriptor(styleProto, 'backgroundImage')) {
+    styleProto = Object.getPrototypeOf(styleProto);
+  }
+  const bg = styleProto && Object.getOwnPropertyDescriptor(styleProto, 'backgroundImage');
+  if (styleProto && bg?.set) {
+    const nativeSet = bg.set;
+    Object.defineProperty(styleProto, 'backgroundImage', {
+      ...bg,
+      set(this: CSSStyleDeclaration, value: string) {
+        nativeSet.call(this, rewriteCss(value));
+      },
+    });
+  }
+  const declaration = CSSStyleDeclaration.prototype;
+  const nativeSetProperty = declaration.setProperty;
+  declaration.setProperty = function (this: CSSStyleDeclaration, name: string, value: string | null, priority?: string) {
+    const routed = value && /^background(-image)?$/.test(name) ? rewriteCss(value) : value;
+    return nativeSetProperty.call(this, name, routed, priority);
+  };
 
   const nativeSetAttribute = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (this: Element, name: string, value: string) {

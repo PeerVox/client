@@ -165,6 +165,7 @@
     "systemAudioAddFailed": "Systemaudio konnte dem Stream nicht hinzugefügt werden.",
     "systemAudioAdding": "Systemaudio wird hinzugefügt…",
     "systemAudioLiveUnavailable": "Systemaudio lässt sich nur beim Start eines Streams hinzufügen. Starte den Stream neu, um es einzuschließen.",
+    "systemAudioNativeUnavailable": "Die native Sprach-Engine überträgt den Ton der Bildschirmfreigabe noch nicht.",
     "softwareH264Fallback": "Hardware-H264-Kodierung ist nicht verfügbar. OpenH264 wird als Software-Encoder verwendet; VP9 kann schneller sein.",
     "degradation": {
       "maintainResolution": "Auflösung halten",

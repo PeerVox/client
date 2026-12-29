@@ -35,12 +35,19 @@ jobs:
   checks:
     name: Contrôles
     uses: ./.github/workflows/ci.yml
-    secrets: inherit
+    # Seuls les identifiants du cache : la clé de signature ne quitte pas ce fichier.
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
   voice-engine:
     name: Moteur vocal
     uses: ./.github/workflows/voice-engine.yml
-    secrets: inherit
+    with:
+      cache: release-voice
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
   linux-x64:
     name: Linux x64 DEB/RPM/AppImage
@@ -49,7 +56,7 @@ jobs:
     # Debian 12 : la glibc la plus ancienne prise en charge par les paquets.
     container:
       image: node:22-bookworm
-    timeout-minutes: 150
+    timeout-minutes: 45
     env:
       APPIMAGE_EXTRACT_AND_RUN: '1'
       TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
@@ -169,7 +176,7 @@ jobs:
     # là où le job Debian 12 produit un binaire incompatible avec GStreamer 1.28.
     container:
       image: archlinux:base
-    timeout-minutes: 150
+    timeout-minutes: 45
     env:
       APPIMAGE_EXTRACT_AND_RUN: '1'
       PEERVOX_BUILD_VARIANT: arch
@@ -181,7 +188,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pacman -Sy --noconfirm
+          pacman -Syu --noconfirm
           pacman -S --needed --noconfirm \
             base-devel rust nodejs npm curl jq file patchelf git openssh \
             webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
@@ -285,7 +292,7 @@ jobs:
     container:
       # Debian 13 : NSIS >= 3.09 (Win\RestartManager.nsh absent de la 3.08 de Debian 12)
       image: node:22-trixie
-    timeout-minutes: 150
+    timeout-minutes: 45
     env:
       TARGET: x86_64-pc-windows-msvc
       TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}

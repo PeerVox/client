@@ -151,6 +151,19 @@ describe('StreamQualityControls System Audio while live', () => {
     expect(screen.getByText(/System audio can only be added when a stream starts/)).toBeInTheDocument();
   });
 
+  it('is off, disabled and explained with the native engine (no screen audio yet)', () => {
+    native.engine = {};
+    try {
+      useVoiceStore.setState({ screenShareConfig: { ...useVoiceStore.getState().screenShareConfig, shareAudio: true } });
+      render(<StreamQualityControls />);
+      expect(audioSwitch()).toBeDisabled();
+      expect(audioSwitch()).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByText(/native voice engine does not send screen share audio/)).toBeInTheDocument();
+    } finally {
+      native.engine = null;
+    }
+  });
+
   it('can be turned back on when the capture is held', () => {
     useVoiceStore.setState({ isScreenSharing: true, screenShareAudio: 'held' });
     render(<StreamQualityControls />);

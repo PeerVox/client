@@ -1,0 +1,86 @@
+name: macOS
+
+# Application macOS (arm64) de test : .app et .dmg signés ad hoc, en artefact du run.
+# Pas encore publiée : il manque la signature Developer ID, la notarisation et GStreamer
+# embarqué (le moteur vocal utilise celui de Homebrew, à installer sur le Mac de test).
+on:
+  pull_request:
+    paths:
+      - .github/workflows/macos.yml
+      - voice-engine/**
+      - src-tauri/**
+      - xtask/**
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: macOS arm64 (.app + .dmg de test)
+    # Runner GitHub gratuit (dépôt public), Apple Silicon.
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain and GStreamer
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          brew install gstreamer pkgconf
+          rustup toolchain install stable --profile minimal
+          node --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            voice-engine -> target
+            src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Même commande que sur un Mac de développement (docs/BUILD_MACOS.md).
+      - name: Build voice engine, frontend and app
+        run: |
+          set -euo pipefail
+          cargo install --debug --locked --path xtask
+          xtask build-macos
+
+      - name: Check the engine starts, and stops with its input
+        run: |
+          set -euo pipefail
+          engine=src-tauri/target/release/bundle/macos/PeerVox.app/Contents/MacOS/peervox-voice
+          test -x "$engine"
+          perl -e 'alarm 20; exec @ARGV' "$engine" </dev/null | tee adresse.json
+          grep -q '"port"' adresse.json
+          # Bibliothèques hors système : tant qu'elles pointent vers Homebrew, l'app n'est pas autonome.
+          otool -L "$engine" | grep -v -E '/usr/lib/|/System/' || true
+
+      - name: Ad hoc signature and DMG
+        run: |
+          set -euo pipefail
+          app=src-tauri/target/release/bundle/macos/PeerVox.app
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          mkdir -p dist
+          hdiutil create -volname PeerVox -srcfolder "$app" -ov -format UDZO "dist/PeerVox-${GITHUB_SHA::7}-macos-aarch64.dmg"
+          printf '%s\n' \
+            'Application de test, signée ad hoc (pas de Developer ID ni de notarisation).' \
+            'Prérequis sur le Mac : brew install gstreamer (moteur vocal).' \
+            'Premier lancement : clic droit > Ouvrir, ou xattr -dr com.apple.quarantine /Applications/PeerVox.app' \
+            > dist/LISEZMOI-macos.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: peervox-macos-aarch64
+          path: dist/
+          retention-days: 14

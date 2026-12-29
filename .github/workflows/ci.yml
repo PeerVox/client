@@ -8,6 +8,11 @@ on:
     branches: [main]
   # Appelé par release.yml : un tag passe exactement ces contrôles.
   workflow_call:
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: false
+      AWS_SECRET_ACCESS_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -37,7 +42,10 @@ jobs:
     name: Moteur vocal
     if: github.workflow == 'CI'
     uses: ./.github/workflows/voice-engine.yml
-    secrets: inherit
+    # Seuls les identifiants du cache, pas tous les secrets du dépôt.
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
   frontend:
     name: Frontend
@@ -72,7 +80,7 @@ jobs:
     runs-on: ${{ (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON('["self-hosted","peervox"]') }}
     container:
       image: node:22-bookworm
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 

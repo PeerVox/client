@@ -52,8 +52,17 @@ mod unix {
     use std::io::{BufRead, BufReader};
     use std::path::Path;
     use std::process::{ChildStderr, Command, Stdio};
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     use super::Running;
+
+    /// Un moteur qui n'annonce pas son adresse à temps est arrêté, au lieu d'attendre (et de
+    /// garder le verrou) indéfiniment. Large : le moteur n'annonce son adresse qu'après
+    /// `gst::init`, dont le premier scan des plugins peut durer plusieurs dizaines de secondes
+    /// (premier lancement, GStreamer mis à jour) ; l'interface, elle, repasse par la WebView
+    /// au bout de 10 s sans attendre ce délai.
+    const START_TIMEOUT: Duration = Duration::from_secs(60);
 
     #[derive(serde::Deserialize)]
     struct Address {
@@ -62,6 +71,10 @@ mod unix {
     }
 
     pub fn start(program: &Path) -> Result<(Running, ChildStderr), String> {
+        start_within(program, START_TIMEOUT)
+    }
+
+    fn start_within(program: &Path, timeout: Duration) -> Result<(Running, ChildStderr), String> {
         let mut child = Command::new(program)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -74,11 +87,20 @@ mod unix {
         let (Some(output), Some(errors)) = (child.stdout.take(), child.stderr.take()) else {
             return Err("sorties du moteur absentes".into());
         };
-        let mut line = String::new();
-        let read = BufReader::new(output).read_line(&mut line);
-        let address = read
-            .map_err(|e| e.to_string())
-            .and_then(|_| serde_json::from_str::<Address>(&line).map_err(|e| e.to_string()));
+        // Lecture dans un thread : `read_line` n'a pas de délai. Le thread se termine de
+        // lui-même quand le moteur, tué au-delà du délai, ferme sa sortie.
+        let (sent, received) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            let read = BufReader::new(output).read_line(&mut line).map(|_| line);
+            let _ = sent.send(read);
+        });
+        let address = match received.recv_timeout(timeout) {
+            Ok(read) => read
+                .map_err(|e| e.to_string())
+                .and_then(|line| serde_json::from_str::<Address>(&line).map_err(|e| e.to_string())),
+            Err(_) => Err(format!("aucune adresse après {} s", timeout.as_secs())),
+        };
         match address {
             Ok(Address { port, key }) => {
                 let url = format!("ws://127.0.0.1:{port}/{key}");
@@ -129,6 +151,18 @@ mod unix {
             assert!(start(Path::new("/nulle/part/peervox-voice")).is_err());
             let program = script("muet", "exit 3");
             assert!(start(&program).is_err());
+            std::fs::remove_file(program).unwrap();
+        }
+
+        #[test]
+        fn arrete_un_moteur_qui_ne_repond_pas() {
+            let program = script("bloque", "exec sleep 30");
+            let started = std::time::Instant::now();
+            let error = start_within(&program, Duration::from_millis(300))
+                .err()
+                .unwrap();
+            assert!(error.contains("aucune adresse"), "{error}");
+            assert!(started.elapsed() < Duration::from_secs(5));
             std::fs::remove_file(program).unwrap();
         }
     }

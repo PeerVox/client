@@ -147,19 +147,22 @@ main() {
   [ -n "$url" ] || die "aucun fichier PeerVox-$version-$suffix (voir --list)."
 
   TMP="$(mktemp -d)"
-  trap 'rm -r -- "$TMP"' EXIT
+  # -f : sous « curl … | bash », une question de rm lirait sa réponse dans le script.
+  trap 'rm -rf -- "$TMP"' EXIT
   local file="$TMP/PeerVox-$version-$suffix"
   say "Téléchargement de PeerVox $version ($suffix)…"
   fetch "$url" application/octet-stream >"$file" || die 'téléchargement interrompu.'
-  if [ "$digest" != - ]; then
-    printf '%s  %s\n' "${digest#sha256:}" "$file" | sha256sum -c --quiet || die 'empreinte SHA-256 incorrecte.'
-  else
-    say 'Attention : GitHub ne fournit pas d’empreinte, intégrité non vérifiée.'
-  fi
+  # Sans empreinte, rien ne prouve que le fichier est celui publié : on refuse.
+  [ "$digest" != - ] || die 'GitHub ne fournit pas d’empreinte SHA-256 pour ce fichier, installation refusée.'
+  printf '%s  %s\n' "${digest#sha256:}" "$file" | sha256sum -c --quiet || die 'empreinte SHA-256 incorrecte.'
 
   case "$format" in
-    deb) chmod 755 "$TMP"; as_owner /usr apt-get install -y "$file"; return 0 ;;
-    rpm) as_owner /usr dnf install -y "$file"; return 0 ;;
+    deb)
+      command -v apt-get >/dev/null || die 'apt-get introuvable : choisissez --format appimage.'
+      chmod 755 "$TMP"; as_owner /usr apt-get install -y "$file"; return 0 ;;
+    rpm)
+      command -v dnf >/dev/null || die 'dnf introuvable : choisissez --format appimage.'
+      as_owner /usr dnf install -y "$file"; return 0 ;;
   esac
 
   chmod +x "$file"

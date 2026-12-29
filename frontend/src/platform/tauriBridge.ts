@@ -10,6 +10,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { setHomeInstance } from './homeInstance';
 import { installInstanceRouting } from './instanceRouting';
+import { isTauriShell } from './platform';
 import type { NotificationOptions } from './notifications';
 import { pttShortcutFromKeybinds } from './pttShortcut';
 import * as tauriUpdater from './tauriUpdater';
@@ -212,7 +213,7 @@ function buildBridge(): PeerVoxElectronAPI {
 
 /** Installe `window.peervox` uniquement dans une WebView Tauri. */
 export function installTauriBridge(): void {
-  if (!isTauri()) return;
+  if (!isTauriShell()) return;
   if (window.peervox) return;
   window.peervox = buildBridge();
   tauriUpdater.startAutoChecks();
@@ -259,14 +260,12 @@ export const nativeApi = {
     listen<string>('peervox://session-restore-unavailable', (e) => cb(e.payload)),
 };
 
-export const isTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-
 /**
  * Résout l'instance configurée (persistée côté Rust) et active le routage des
  * URLs relatives. `null` hors Tauri (rien à faire) ou sans instance (sélecteur).
  */
 export async function bootInstance(): Promise<{ tauri: boolean; instance: string | null }> {
-  if (!isTauri()) return { tauri: false, instance: null };
+  if (!isTauriShell()) return { tauri: false, instance: null };
   const instance = await invoke<string | null>('instance_url_get').catch(() => null);
   if (instance) {
     setHomeInstance(instance);
