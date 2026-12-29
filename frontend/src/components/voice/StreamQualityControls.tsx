@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useVoiceStore } from '../../stores/voiceStore';
 import type { ScreenShareConfig, ScreenShareAudioState } from '../../stores/voiceStore';
 import { buildScreenShareOptions, effectiveScreenShareConfig, imposedVideoCodec } from '../../utils/screenShare';
+import { nativeEngine } from '../../nativeVoice/session';
 import { DEFAULT_STREAMING_LIMITS } from '../../stores/settingsStore';
 import { useStreamHostLimits } from '../../utils/streamHostLimits';
 import { hostOf } from '../../utils/identity';
@@ -134,7 +135,12 @@ export function StreamQualityControls() {
   const imposedCodec = imposedVideoCodec();
   const isScreenSharing = useVoiceStore((s) => s.isScreenSharing);
   const liveAudio = useVoiceStore((s) => s.screenShareAudio);
-  const audioSwitch = systemAudioSwitch(isScreenSharing, liveAudio, config.shareAudio);
+  // Le moteur natif (Linux, macOS) ne capture pas encore le son du partage d'écran :
+  // un interrupteur actif promettrait un son que les spectateurs n'entendraient pas.
+  const nativeWithoutAudio = !!nativeEngine();
+  const audioSwitch = nativeWithoutAudio
+    ? { checked: false, disabled: true, cannotAddLive: false, adding: false }
+    : systemAudioSwitch(isScreenSharing, liveAudio, config.shareAudio);
   const ownAudio = useOwnAudioInSystemAudio();
   const audioNote = systemAudioNote(electronPlatform ?? null, ownAudio, audioSwitch.checked);
 
@@ -313,12 +319,17 @@ export function StreamQualityControls() {
                 {t('voice:streamSettings.systemAudioLiveUnavailable')}
               </div>
             )}
+            {nativeWithoutAudio && (
+              <div className="text-[10px] text-txt-tertiary mt-0.5">
+                {t('voice:streamSettings.systemAudioNativeUnavailable')}
+              </div>
+            )}
             {audioSwitch.adding && (
               <div className="text-[10px] text-txt-tertiary mt-0.5" role="status">
                 {t('voice:streamSettings.systemAudioAdding')}
               </div>
             )}
-            {audioNote && !audioSwitch.adding && (
+            {audioNote && !audioSwitch.adding && !nativeWithoutAudio && (
               <div
                 className={`text-[10px] mt-0.5 ${audioNote.tone === 'warning' ? 'text-accent-amber/80' : 'text-txt-tertiary'}`}
               >

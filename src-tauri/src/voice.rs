@@ -55,6 +55,8 @@ mod unix {
     use std::io::{BufRead, BufReader};
     use std::path::Path;
     use std::process::{ChildStderr, Command, Stdio};
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     use super::Running;
     #[cfg(target_os = "macos")]
@@ -101,7 +103,29 @@ mod unix {
                 registry: registry_dir.join("registry.bin"),
             })
         }
+
+        /// GStreamer embarqué seulement : ni Homebrew ni `DYLD_*` hérités.
+        fn apply(&self, command: &mut Command) {
+            command
+                .env_remove("DYLD_LIBRARY_PATH")
+                .env_remove("DYLD_FRAMEWORK_PATH")
+                .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
+                .env("GST_PLUGIN_PATH", &self.plugins)
+                .env("GST_PLUGIN_SYSTEM_PATH", &self.plugins)
+                .env("GST_PLUGIN_SYSTEM_PATH_1_0", &self.plugins)
+                .env("GST_PLUGIN_PATH_1_0", &self.plugins)
+                .env("GST_PLUGIN_SCANNER", &self.scanner)
+                .env("GST_REGISTRY", &self.registry)
+                .env("GIO_EXTRA_MODULES", &self.gio_modules);
+        }
     }
+
+    /// Un moteur qui n'annonce pas son adresse à temps est arrêté, au lieu d'attendre (et de
+    /// garder le verrou) indéfiniment. Large : le moteur n'annonce son adresse qu'après
+    /// `gst::init`, dont le premier scan des plugins peut durer plusieurs dizaines de secondes
+    /// (premier lancement, GStreamer mis à jour) ; l'interface, elle, repasse par la WebView
+    /// au bout de 10 s sans attendre ce délai.
+    const START_TIMEOUT: Duration = Duration::from_secs(60);
 
     #[derive(serde::Deserialize)]
     struct Address {
@@ -109,9 +133,21 @@ mod unix {
         key: String,
     }
 
-    pub fn start(
+    #[cfg(target_os = "macos")]
+    pub fn start(program: &Path, gst: GStreamerPaths) -> Result<(Running, ChildStderr), String> {
+        start_within(program, |command| gst.apply(command), START_TIMEOUT)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn start(program: &Path) -> Result<(Running, ChildStderr), String> {
+        start_within(program, |_| {}, START_TIMEOUT)
+    }
+
+    /// `configure` ajoute ce qui est propre à l'OS (chemins GStreamer embarqués sous macOS).
+    fn start_within(
         program: &Path,
-        #[cfg(target_os = "macos")] gst: GStreamerPaths,
+        configure: impl FnOnce(&mut Command),
+        timeout: Duration,
     ) -> Result<(Running, ChildStderr), String> {
         let mut command = Command::new(program);
         command
@@ -121,29 +157,27 @@ mod unix {
             // Le correctif de `gst_fix` ne vise que le processus web.
             .env_remove("GST_TRACERS")
             .env_remove("BSMIDFIX_LOG");
-        #[cfg(target_os = "macos")]
-        command
-            .env_remove("DYLD_LIBRARY_PATH")
-            .env_remove("DYLD_FRAMEWORK_PATH")
-            .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
-            .env("GST_PLUGIN_PATH", &gst.plugins)
-            .env("GST_PLUGIN_SYSTEM_PATH", &gst.plugins)
-            .env("GST_PLUGIN_SYSTEM_PATH_1_0", &gst.plugins)
-            .env("GST_PLUGIN_PATH_1_0", &gst.plugins)
-            .env("GST_PLUGIN_SCANNER", &gst.scanner)
-            .env("GST_REGISTRY", &gst.registry)
-            .env("GIO_EXTRA_MODULES", &gst.gio_modules);
+        configure(&mut command);
         let mut child = command
             .spawn()
             .map_err(|e| format!("{} : {e}", program.display()))?;
         let (Some(output), Some(errors)) = (child.stdout.take(), child.stderr.take()) else {
             return Err("sorties du moteur absentes".into());
         };
-        let mut line = String::new();
-        let read = BufReader::new(output).read_line(&mut line);
-        let address = read
-            .map_err(|e| e.to_string())
-            .and_then(|_| serde_json::from_str::<Address>(&line).map_err(|e| e.to_string()));
+        // Lecture dans un thread : `read_line` n'a pas de délai. Le thread se termine de
+        // lui-même quand le moteur, tué au-delà du délai, ferme sa sortie.
+        let (sent, received) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            let read = BufReader::new(output).read_line(&mut line).map(|_| line);
+            let _ = sent.send(read);
+        });
+        let address = match received.recv_timeout(timeout) {
+            Ok(read) => read
+                .map_err(|e| e.to_string())
+                .and_then(|line| serde_json::from_str::<Address>(&line).map_err(|e| e.to_string())),
+            Err(_) => Err(format!("aucune adresse après {} s", timeout.as_secs())),
+        };
         match address {
             Ok(Address { port, key }) => {
                 let url = format!("ws://127.0.0.1:{port}/{key}");
@@ -178,23 +212,9 @@ mod unix {
             path
         }
 
-        /// `start` reçoit en plus les chemins GStreamer sous macOS ; sans effet sur ces scripts.
-        #[cfg(target_os = "macos")]
+        /// Même chemin que `start` sur tous les OS, sans configuration propre à l'OS.
         fn launch(program: &Path) -> Result<(Running, ChildStderr), String> {
-            start(
-                program,
-                GStreamerPaths {
-                    plugins: std::path::PathBuf::new(),
-                    scanner: std::path::PathBuf::new(),
-                    gio_modules: std::path::PathBuf::new(),
-                    registry: std::path::PathBuf::new(),
-                },
-            )
-        }
-
-        #[cfg(not(target_os = "macos"))]
-        fn launch(program: &Path) -> Result<(Running, ChildStderr), String> {
-            start(program)
+            start_within(program, |_| {}, START_TIMEOUT)
         }
 
         #[test]
@@ -213,6 +233,18 @@ mod unix {
             assert!(launch(Path::new("/nulle/part/peervox-voice")).is_err());
             let program = script("muet", "exit 3");
             assert!(launch(&program).is_err());
+            std::fs::remove_file(program).unwrap();
+        }
+
+        #[test]
+        fn arrete_un_moteur_qui_ne_repond_pas() {
+            let program = script("bloque", "exec sleep 30");
+            let started = std::time::Instant::now();
+            let error = start_within(&program, |_| {}, Duration::from_millis(300))
+                .err()
+                .unwrap();
+            assert!(error.contains("aucune adresse"), "{error}");
+            assert!(started.elapsed() < Duration::from_secs(5));
             std::fs::remove_file(program).unwrap();
         }
     }
