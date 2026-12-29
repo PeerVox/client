@@ -2,7 +2,7 @@
 //! Principe repris de `desktop.md` « Auto-Update » : tout cas incertain est `Manual` (un lien
 //! de téléchargement marche toujours ; promettre une installation automatique qui échoue
 //! en silence est pire). Aucun accès réseau ici : le flux de versions et l'installation
-//! restent à brancher (voir `docs/PACKAGING.md`).
+//! restent à brancher (voir la page « Packaging » du wiki).
 use serde_json::Value;
 use std::cmp::Ordering;
 

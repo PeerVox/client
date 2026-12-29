@@ -371,7 +371,8 @@
     },
     "hookError": {
       "title": "全局快捷键不可用",
-      "description": "无法启动输入监听器。在 Linux 上，您的用户可能需要加入 <code>input</code> 用户组。"
+      "description": "无法启动输入监听器。在 Linux 上，您的用户可能需要加入 <code>input</code> 用户组。",
+      "waylandPortal": "你的桌面环境未接受 PeerVox 的全局按键说话快捷键（Wayland GlobalShortcuts 门户）。仅当 PeerVox 或其他 X11 窗口获得焦点时才有效。GNOME 48+ 和 KDE Plasma 6 支持该门户。"
     },
     "conflict": {
       "message": "<strong>{{combo}}</strong> 已绑定至 <strong>{{action}}</strong>。是否覆盖？",
