@@ -10,10 +10,33 @@ Aucun paquet macOS n'est publié : il faut compiler l'application sur un Mac (Ap
 - Outils en ligne de commande Xcode (compilateur C et SDK macOS) : `xcode-select --install` ;
 - Rust stable, avec [rustup](https://rustup.rs) ;
 - [Node.js](https://nodejs.org) 22, la version utilisée par la CI (`npx` télécharge pnpm et l'outil Tauri) ;
-- GStreamer, avec [Homebrew](https://brew.sh) : `brew install gstreamer pkgconf` ;
+- GStreamer officiel 1.28.10 (paquets runtime et développement, liens et SHA-256 ci-dessous) ;
 - un accès au dépôt GitHub, tant qu'il est privé.
 
-Si la compilation de `aws-lc-sys` réclame CMake, l'installer avec `brew install cmake`.
+```sh
+mkdir -p "$HOME/Downloads/peervox-gstreamer"
+cd "$HOME/Downloads/peervox-gstreamer"
+curl --fail --location --retry 3 \
+  https://gstreamer.freedesktop.org/data/pkg/osx/1.28.10/gstreamer-1.0-1.28.10-universal.pkg \
+  --output runtime.pkg
+curl --fail --location --retry 3 \
+  https://gstreamer.freedesktop.org/data/pkg/osx/1.28.10/gstreamer-1.0-devel-1.28.10-universal.pkg \
+  --output devel.pkg
+printf '%s  %s\n' \
+  aefcfc170d13fdefc88823bfd0705da5e6cf7d9e99fd4c6f97145777aa3a67b9 runtime.pkg \
+  1ba986f922cf2c939b4cf43492f683cb787c4aa8ef52b43b6239c6f6dc5c6a40 devel.pkg \
+  | shasum -a 256 --check
+sudo installer -pkg runtime.pkg -target /
+sudo installer -pkg devel.pkg -target /
+```
+
+Les deux installateurs placent le SDK dans `/Library/Frameworks/GStreamer.framework`. `xtask build-macos`
+compile contre ce SDK, copie le framework dans `PeerVox.app/Contents/Frameworks`, puis relocalise ses
+install names pour que l'application n'ait pas besoin de cette installation système. Le moteur utilise
+les plugins embarqués et crée son registre dans le cache utilisateur. L'installateur runtime universel
+est aussi utilisé par la CI macOS; aucun GStreamer Homebrew n'est requis.
+
+Si `aws-lc-sys` réclame CMake, l'installer avec `brew install cmake`.
 
 ## Construire l'application
 
@@ -24,10 +47,10 @@ cargo xtask build-macos
 open src-tauri/target/release/bundle/macos/PeerVox.app
 ```
 
-La commande construit le moteur vocal (`voice-engine/`), l'interface, puis l'application. La première
-fois, elle télécharge aussi le SDK LiveKit et libwebrtc.
+La commande construit le moteur vocal (`voice-engine/`), l'interface, puis l'application autonome. La
+première fois, elle télécharge aussi le SDK LiveKit et libwebrtc.
 
-Pour l'installer, la glisser dans `Applications`. GStreamer doit rester installé sur ce Mac.
+Pour l'installer, la glisser dans `Applications`. GStreamer est embarqué dans l'application.
 
 Le paquet vise l'architecture du Mac qui compile.
 

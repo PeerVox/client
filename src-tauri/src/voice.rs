@@ -40,6 +40,9 @@ pub fn voice_engine(app: AppHandle, engine: State<'_, VoiceEngine>) -> Result<St
             .map_err(|e| e.to_string())?
             .with_file_name("peervox-voice"),
     };
+    #[cfg(target_os = "macos")]
+    let (started, errors) = unix::start(&program, unix::GStreamerPaths::for_app(&app)?)?;
+    #[cfg(target_os = "linux")]
     let (started, errors) = unix::start(&program)?;
     let url = started.url.clone();
     *running = Some(started);
@@ -54,6 +57,51 @@ mod unix {
     use std::process::{ChildStderr, Command, Stdio};
 
     use super::Running;
+    #[cfg(target_os = "macos")]
+    use tauri::Manager;
+
+    #[cfg(target_os = "macos")]
+    pub struct GStreamerPaths {
+        plugins: std::path::PathBuf,
+        scanner: std::path::PathBuf,
+        gio_modules: std::path::PathBuf,
+        registry: std::path::PathBuf,
+    }
+
+    #[cfg(target_os = "macos")]
+    impl GStreamerPaths {
+        pub fn for_app(app: &tauri::AppHandle) -> Result<Self, String> {
+            let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+            let contents = executable
+                .parent()
+                .and_then(std::path::Path::parent)
+                .ok_or_else(|| "dossier Contents de l'application introuvable".to_owned())?;
+            let version = contents.join("Frameworks/GStreamer.framework/Versions/Current");
+            let plugins = version.join("lib/gstreamer-1.0");
+            let scanner = version.join("libexec/gstreamer-1.0/gst-plugin-scanner");
+            let gio_modules = version.join("lib/gio/modules");
+            for path in [&plugins, &scanner, &gio_modules] {
+                if !path.exists() {
+                    return Err(format!(
+                        "ressource GStreamer embarquée absente : {}",
+                        path.display()
+                    ));
+                }
+            }
+            let registry_dir = app
+                .path()
+                .app_cache_dir()
+                .map_err(|error| error.to_string())?
+                .join("gstreamer");
+            std::fs::create_dir_all(&registry_dir).map_err(|error| error.to_string())?;
+            Ok(Self {
+                plugins,
+                scanner,
+                gio_modules,
+                registry: registry_dir.join("registry.bin"),
+            })
+        }
+    }
 
     #[derive(serde::Deserialize)]
     struct Address {
@@ -61,14 +109,31 @@ mod unix {
         key: String,
     }
 
-    pub fn start(program: &Path) -> Result<(Running, ChildStderr), String> {
-        let mut child = Command::new(program)
+    pub fn start(
+        program: &Path,
+        #[cfg(target_os = "macos")] gst: GStreamerPaths,
+    ) -> Result<(Running, ChildStderr), String> {
+        let mut command = Command::new(program);
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             // Le correctif de `gst_fix` ne vise que le processus web.
             .env_remove("GST_TRACERS")
-            .env_remove("BSMIDFIX_LOG")
+            .env_remove("BSMIDFIX_LOG");
+        #[cfg(target_os = "macos")]
+        command
+            .env_remove("DYLD_LIBRARY_PATH")
+            .env_remove("DYLD_FRAMEWORK_PATH")
+            .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
+            .env("GST_PLUGIN_PATH", &gst.plugins)
+            .env("GST_PLUGIN_SYSTEM_PATH", &gst.plugins)
+            .env("GST_PLUGIN_SYSTEM_PATH_1_0", &gst.plugins)
+            .env("GST_PLUGIN_PATH_1_0", &gst.plugins)
+            .env("GST_PLUGIN_SCANNER", &gst.scanner)
+            .env("GST_REGISTRY", &gst.registry)
+            .env("GIO_EXTRA_MODULES", &gst.gio_modules);
+        let mut child = command
             .spawn()
             .map_err(|e| format!("{} : {e}", program.display()))?;
         let (Some(output), Some(errors)) = (child.stdout.take(), child.stderr.take()) else {
@@ -113,10 +178,29 @@ mod unix {
             path
         }
 
+        /// `start` reçoit en plus les chemins GStreamer sous macOS ; sans effet sur ces scripts.
+        #[cfg(target_os = "macos")]
+        fn launch(program: &Path) -> Result<(Running, ChildStderr), String> {
+            start(
+                program,
+                GStreamerPaths {
+                    plugins: std::path::PathBuf::new(),
+                    scanner: std::path::PathBuf::new(),
+                    gio_modules: std::path::PathBuf::new(),
+                    registry: std::path::PathBuf::new(),
+                },
+            )
+        }
+
+        #[cfg(not(target_os = "macos"))]
+        fn launch(program: &Path) -> Result<(Running, ChildStderr), String> {
+            start(program)
+        }
+
         #[test]
         fn lit_l_adresse_puis_arrete_le_moteur_avec_son_entree() {
             let program = script("ok", r#"echo '{"port":4242,"key":"abc"}'; cat >/dev/null"#);
-            let (mut running, _errors) = start(&program).unwrap();
+            let (mut running, _errors) = launch(&program).unwrap();
             assert_eq!(running.url, "ws://127.0.0.1:4242/abc");
             assert!(running.child.try_wait().unwrap().is_none());
             drop(running.child.stdin.take());
@@ -126,9 +210,9 @@ mod unix {
 
         #[test]
         fn signale_un_moteur_absent_ou_muet() {
-            assert!(start(Path::new("/nulle/part/peervox-voice")).is_err());
+            assert!(launch(Path::new("/nulle/part/peervox-voice")).is_err());
             let program = script("muet", "exit 3");
-            assert!(start(&program).is_err());
+            assert!(launch(&program).is_err());
             std::fs::remove_file(program).unwrap();
         }
     }

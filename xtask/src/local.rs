@@ -1,6 +1,6 @@
 //! Commandes lancées à la main sur un poste de développement.
 
-use std::process::Command;
+use std::{path::Path, process::Command};
 
 use anyhow::{bail, ensure, Context, Result};
 
@@ -53,21 +53,19 @@ pub fn build_macos() -> Result<()> {
         cfg!(target_os = "macos"),
         "Cette commande doit être exécutée sur un Mac."
     );
-    for (tool, args, hint) in [
-        ("node", &["--version"][..], "Installer Node.js 22."),
-        ("pkg-config", &["--version"], "brew install pkgconf"),
-        (
-            "pkg-config",
-            &["--exists", "gstreamer-app-1.0", "gstreamer-video-1.0"],
-            "brew install gstreamer",
-        ),
-    ] {
+    let gst = Path::new("/Library/Frameworks/GStreamer.framework/Versions/1.0");
+    let pkg_config = gst.join("bin/pkg-config");
+    for (tool, args, hint) in [("node", &["--version"][..], "Installer Node.js 22.")] {
         let found = Command::new(tool).args(args).output();
         ensure!(
             found.is_ok_and(|out| out.status.success()),
             "Prérequis absent. {hint}"
         );
     }
+    ensure!(pkg_config.is_file(), "SDK GStreamer officiel absent : installer les paquets runtime et de développement 1.28.10.");
+    check(Command::new(&pkg_config).arg("--version"))?;
+    check(Command::new(&pkg_config).args(["--exists", "gstreamer-app-1.0", "gstreamer-video-1.0"]))
+        .context("SDK GStreamer officiel incomplet")?;
     let root = repo_root()?;
     let (engine, shell) = (root.join("voice-engine"), root.join("src-tauri"));
     if !engine.join("sdk").exists() {
@@ -76,6 +74,8 @@ pub fn build_macos() -> Result<()> {
     check(
         Command::new("cargo")
             .args(["build", "--release", "--locked"])
+            .env("PKG_CONFIG", &pkg_config)
+            .env("PKG_CONFIG_PATH", gst.join("lib/pkgconfig"))
             .current_dir(&engine),
     )
     .context("moteur vocal")?;
@@ -105,8 +105,180 @@ pub fn build_macos() -> Result<()> {
             .arg(r#"{"build":{"beforeBuildCommand":null},"bundle":{"externalBin":["binaries/peervox-voice"]}}"#)
             .current_dir(&shell),
     )?;
+    bundle_gstreamer_macos(&root)?;
     println!("Application : src-tauri/target/release/bundle/macos/PeerVox.app");
     Ok(())
+}
+
+/// Copie le framework officiel dans l'app et relocalise ses install names.
+fn bundle_gstreamer_macos(root: &Path) -> Result<()> {
+    ensure!(
+        cfg!(target_os = "macos"),
+        "Le framework GStreamer macOS ne peut être empaqueté que sur macOS."
+    );
+    let source = Path::new("/Library/Frameworks/GStreamer.framework");
+    let version = source.join("Versions/1.0");
+    ensure!(
+        version.is_dir(),
+        "Framework GStreamer officiel absent : {}",
+        source.display()
+    );
+
+    let app = root.join("src-tauri/target/release/bundle/macos/PeerVox.app");
+    let contents = app.join("Contents");
+    let engine = contents.join("MacOS/peervox-voice");
+    ensure!(
+        engine.is_file(),
+        "Moteur vocal absent : {}",
+        engine.display()
+    );
+    let destination = contents.join("Frameworks/GStreamer.framework");
+    std::fs::create_dir_all(destination.parent().unwrap())?;
+    check(Command::new("ditto").arg(source).arg(&destination))
+        .context("copie du framework GStreamer officiel")?;
+
+    let bundled_version = destination.join("Versions/1.0");
+    let mut binaries = Vec::new();
+    collect_macho_candidates(&bundled_version, &mut binaries)?;
+    binaries.push(engine.clone());
+    for binary in binaries {
+        relocate_gstreamer_binary(&binary, &bundled_version, &engine)?;
+    }
+    Ok(())
+}
+
+fn collect_macho_candidates(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let ty = entry.file_type()?;
+        if ty.is_dir() {
+            collect_macho_candidates(&path, out)?;
+        } else if ty.is_file() && is_macho(&path)? {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn is_macho(path: &Path) -> Result<bool> {
+    let output = Command::new("file")
+        .args(["-b", path.to_str().context("chemin non UTF-8")?])
+        .output()?;
+    Ok(output.status.success() && String::from_utf8_lossy(&output.stdout).contains("Mach-O"))
+}
+
+fn relocate_gstreamer_binary(binary: &Path, version: &Path, engine: &Path) -> Result<()> {
+    let version = version.canonicalize()?;
+    let source_prefix = "/Library/Frameworks/GStreamer.framework/";
+    let path = binary.display().to_string();
+    let engine_rpath = "@loader_path/../Frameworks/GStreamer.framework/Versions/1.0";
+    let framework_rpath = if binary == engine {
+        engine_rpath.to_owned()
+    } else {
+        let parent = binary.parent().context("binaire GStreamer sans parent")?;
+        let parent = parent.canonicalize()?;
+        let relative = parent
+            .strip_prefix(&version)
+            .context("chemin hors framework GStreamer")?;
+        let depth = relative.components().count();
+        if depth == 0 {
+            "@loader_path".to_owned()
+        } else {
+            format!("@loader_path/{}", vec![".."; depth].join("/"))
+        }
+    };
+
+    let is_dylib = binary
+        .extension()
+        .is_some_and(|ext| ext == "dylib" || ext == "so")
+        || binary.file_name().is_some_and(|name| name == "GStreamer");
+    if is_dylib {
+        let dylib_id = output(Command::new("otool").args(["-D", &path]))?;
+        if let Some(old) = dylib_id.lines().skip(1).map(str::trim).find(|id| {
+            id.starts_with(source_prefix)
+                && (id.contains("/Versions/1.0/") || id.contains("/Versions/Current/"))
+        }) {
+            let suffix = old
+                .split_once("/Versions/")
+                .and_then(|(_, versioned)| versioned.split_once('/'))
+                .map(|(_, suffix)| suffix)
+                .context("install name GStreamer invalide")?;
+            check(Command::new("install_name_tool").args([
+                "-id",
+                &format!("@rpath/{suffix}"),
+                &path,
+            ]))
+            .with_context(|| format!("relocalisation de l'identifiant {old} dans {path}"))?;
+        }
+    }
+
+    let dependencies = output(Command::new("otool").args(["-L", &path]))?;
+    for line in dependencies.lines().skip(1) {
+        let Some(old) = line.trim().split_whitespace().next() else {
+            continue;
+        };
+        let Some(suffix) = framework_suffix(old, source_prefix) else {
+            if old.starts_with("/opt/homebrew/") || old.starts_with("/usr/local/") {
+                bail!(
+                    "Le binaire {} dépend encore de Homebrew : {old}",
+                    binary.display()
+                );
+            }
+            continue;
+        };
+        check(Command::new("install_name_tool").args([
+            "-change",
+            old,
+            &format!("@rpath/{suffix}"),
+            &path,
+        ]))
+        .with_context(|| format!("relocalisation de {old} dans {path}"))?;
+    }
+
+    let rpaths = [framework_rpath.clone(), format!("{framework_rpath}/lib")];
+    let load_commands = output(Command::new("otool").args(["-l", &path]))?;
+    let mut existing_rpaths = Vec::new();
+    let mut lines = load_commands.lines();
+    while let Some(line) = lines.next() {
+        if line.trim() == "cmd LC_RPATH" {
+            let _ = lines.next(); // cmdsize
+            if let Some(path_line) = lines.next() {
+                if let Some(old) = path_line.trim().strip_prefix("path ") {
+                    existing_rpaths.push(old.split_whitespace().next().unwrap_or(old));
+                }
+            }
+        }
+    }
+    for old in existing_rpaths {
+        if old.starts_with("/opt/homebrew/") || old.starts_with("/usr/local/") {
+            bail!(
+                "Le binaire {} conserve un LC_RPATH Homebrew : {old}",
+                binary.display()
+            );
+        }
+        if old.starts_with("/Library/Frameworks/GStreamer.framework/") {
+            check(Command::new("install_name_tool").args(["-delete_rpath", old, &path]))?;
+        }
+    }
+    let load_commands = output(Command::new("otool").args(["-l", &path]))?;
+    for rpath in rpaths {
+        if !load_commands.lines().any(|line| {
+            line.trim()
+                .strip_prefix("path ")
+                .is_some_and(|existing| existing.split_whitespace().next() == Some(rpath.as_str()))
+        }) {
+            check(Command::new("install_name_tool").args(["-add_rpath", &rpath, &path]))
+                .with_context(|| format!("ajout du chemin runtime à {path}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn framework_suffix<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
+    let versioned = path.strip_prefix(prefix)?.strip_prefix("Versions/")?;
+    let (_, suffix) = versioned.split_once('/')?;
+    Some(suffix)
 }
 
 pub fn integration_test() -> Result<()> {
