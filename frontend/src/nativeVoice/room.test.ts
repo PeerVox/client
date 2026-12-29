@@ -181,6 +181,21 @@ describe('NativeRoom', () => {
     expect(audio.setNativeCall).toHaveBeenLastCalledWith(false);
   });
 
+  it('ne rejoint pas le salon si on le quitte pendant la préparation du son', async () => {
+    const other = fakeEngine();
+    let ready!: () => void;
+    other.answers.audio = new Promise<void>((resolve) => { ready = resolve; });
+    const leaving = new NativeRoom(other.link);
+    const joining = leaving.connect('wss://exemple', 'jeton');
+    await vi.waitFor(() => expect(other.ops('audio')).toHaveLength(1));
+    await leaving.disconnect();
+    ready();
+    await expect(joining).rejects.toThrow('cancelled');
+    expect(other.ops('connect')).toEqual([]);
+    expect(leaving.state).toBe(ConnectionState.Disconnected);
+    expect(audio.setNativeCall).toHaveBeenLastCalledWith(false);
+  });
+
   it('remplace la vidéo par un canvas de même apparence, puis la rend', async () => {
     const publication = (await room.localParticipant.setCameraEnabled(true))!;
     const box = document.createElement('div');

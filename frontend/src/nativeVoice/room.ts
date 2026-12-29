@@ -288,7 +288,14 @@ export class NativeRoom extends Emitter {
     this.stopListening = this.engineLink.on((event) => this.receive(event));
     this.setState(ConnectionState.Connecting);
     try {
-      this.stopAudioSettings = await followAudioSettings(this.engineLink);
+      const stopAudioSettings = await followAudioSettings(this.engineLink);
+      // Quitté pendant la préparation du son : `finish` est déjà passé, rien ne l'arrêterait,
+      // et `connect` partirait après `disconnect`, laissant le moteur dans le salon.
+      if (!this.stopListening) {
+        stopAudioSettings();
+        throw new Error('Voice connection cancelled');
+      }
+      this.stopAudioSettings = stopAudioSettings;
       const self = await this.engineLink.request<{ identity: string; sid: string; name: string }>('connect', { url, token });
       if (!this.stopListening) throw new Error('Voice connection cancelled');
       this.localParticipant.identity = self.identity;
