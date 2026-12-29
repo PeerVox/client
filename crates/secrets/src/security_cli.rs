@@ -16,6 +16,8 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use crate::error::SecretsError;
 
 #[cfg(target_os = "macos")]
+// Les tests de `TokenStore` utilisent un store mémoire et excluent les appels macOS.
+#[cfg_attr(test, allow(dead_code))]
 pub const PROGRAM: &str = "/usr/bin/security";
 /// Nom propre à cette méthode : relire les anciens éléments redemanderait le mot de passe.
 const SERVICE: &str = "chat.backspace.client";
