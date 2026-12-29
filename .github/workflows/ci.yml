@@ -192,22 +192,29 @@ jobs:
           # Seul main écrit le cache : les PR le lisent sans le gonfler.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # Mac auto-hébergé : le runner tourne en service, hors session ouverte. Le trousseau de
-      # session y reste verrouillé et le premier accès attend une fenêtre de déverrouillage que
+      # Mac auto-hébergé : le runner tourne en service, hors session ouverte, et son compte n'a
+      # pas de trousseau par défaut. Le premier accès au trousseau attend alors une fenêtre que
       # personne ne voit (test keyring_persistence bloqué jusqu'au délai du job). Trousseau
-      # jetable, déverrouillé, le temps du job ; la liste et le trousseau par défaut sont rétablis.
+      # jetable, déverrouillé, le temps du job ; liste et trousseau par défaut rétablis ensuite.
+      # Compatible avec le bash 3.2 de macOS (pas de mapfile) et le xargs BSD.
       - name: Temporary keychain (self-hosted macOS)
         if: runner.os == 'macOS' && runner.environment == 'self-hosted'
         run: |
           set -euo pipefail
           keychain="$RUNNER_TEMP/peervox-ci.keychain-db"
-          security list-keychains -d user > "$RUNNER_TEMP/keychains.txt"
-          security default-keychain -d user > "$RUNNER_TEMP/default-keychain.txt"
+          security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//' > "$RUNNER_TEMP/keychains.txt"
+          # Absent sur ce Mac : rien à rétablir dans ce cas.
+          security default-keychain -d user 2>/dev/null | sed -e 's/^[[:space:]]*"//' -e 's/"$//' \
+            > "$RUNNER_TEMP/default-keychain.txt" || true
           security create-keychain -p ci "$keychain"
           # Sans verrouillage automatique ni délai.
           security set-keychain-settings "$keychain"
           security unlock-keychain -p ci "$keychain"
-          xargs security list-keychains -d user -s "$keychain" < "$RUNNER_TEMP/keychains.txt"
+          keychains=("$keychain")
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then keychains+=("$line"); fi
+          done < "$RUNNER_TEMP/keychains.txt"
+          security list-keychains -d user -s "${keychains[@]}"
           security default-keychain -d user -s "$keychain"
 
       # Le shell Tauri et les crates qu'il embarque (clippy n'analyse que les membres du workspace).
@@ -227,6 +234,13 @@ jobs:
         if: always() && runner.os == 'macOS' && runner.environment == 'self-hosted'
         run: |
           set -uo pipefail
-          test -s "$RUNNER_TEMP/keychains.txt" && xargs security list-keychains -d user -s < "$RUNNER_TEMP/keychains.txt"
-          test -s "$RUNNER_TEMP/default-keychain.txt" && xargs security default-keychain -d user -s < "$RUNNER_TEMP/default-keychain.txt"
+          keychains=()
+          if [ -f "$RUNNER_TEMP/keychains.txt" ]; then
+            while IFS= read -r line; do
+              if [ -n "$line" ]; then keychains+=("$line"); fi
+            done < "$RUNNER_TEMP/keychains.txt"
+          fi
+          security list-keychains -d user -s ${keychains[@]+"${keychains[@]}"}
+          default=$(cat "$RUNNER_TEMP/default-keychain.txt" 2>/dev/null || true)
+          [ -n "$default" ] && security default-keychain -d user -s "$default"
           security delete-keychain "$RUNNER_TEMP/peervox-ci.keychain-db" 2>/dev/null || true
