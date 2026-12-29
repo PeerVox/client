@@ -167,7 +167,10 @@ jobs:
             os: windows-latest
           - name: macOS
             os: macos-latest
-    runs-on: ${{ matrix.os }}
+            # Mac auto-hébergé du mainteneur : les runners macOS de GitHub sont souvent
+            # indisponibles. Le code externe (forks, Dependabot) reste sur macos-latest.
+            self-hosted: '["self-hosted","macOS"]'
+    runs-on: ${{ matrix.self-hosted && !(github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && fromJSON(matrix.self-hosted) || matrix.os }}
     timeout-minutes: 45
     defaults:
       run:
