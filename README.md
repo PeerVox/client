@@ -27,7 +27,7 @@ Estimation au 25/12/2026.
 | Son par application au partage d'écran, sous Linux | ⏳ à écrire |
 | `install.sh` et quelques petits scripts | conservés tels quels |
 
-L'interface n'entre pas dans ce calcul : elle reste en React, reprise de PeerVox/PeerVox ([ADR-0007](docs/adr/0007-tauri2-et-reutilisation-frontend.md)).
+L'interface n'entre pas dans ce calcul : elle reste en React, reprise de PeerVox/PeerVox ([ADR-0007](https://github.com/PeerVox/client/wiki/ADR-0007-tauri2-et-reutilisation-frontend)).
 
 ## Installation
 
@@ -73,7 +73,7 @@ Aucun paquet n'est publié pour l'instant ; la publication (application signée 
 ## Compilation depuis les sources
 
 - macOS : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md)
-- Windows : [`docs/BUILD_WINDOWS.md`](docs/BUILD_WINDOWS.md)
+- Windows : [Compilation Windows](https://github.com/PeerVox/client/wiki/Compilation-Windows)
 
 ## Principes
 
@@ -84,21 +84,15 @@ Aucun paquet n'est publié pour l'instant ; la publication (application signée 
 
 ## État
 
-Voir `PROGRESS.md`, `ROADMAP.md`, `BACKLOG.md` et `docs/RELEASE_CHECKLIST.md` (état réel des critères V1.0.0). Installation : `docs/INSTALL.md` ; utilisation : `docs/USER_GUIDE.md`.
+Toute la documentation est dans le [wiki](https://github.com/PeerVox/client/wiki) : [installation](https://github.com/PeerVox/client/wiki/Installation), [guide utilisateur](https://github.com/PeerVox/client/wiki/Guide-utilisateur), [feuille de route](https://github.com/PeerVox/client/wiki/Feuille-de-route), [état des critères de release](https://github.com/PeerVox/client/wiki/%C3%89tat-des-crit%C3%A8res-de-release), [journal du projet](https://github.com/PeerVox/client/wiki/Journal-du-projet).
 
 ## Arborescence documentaire
 
 | Fichier | Rôle |
 |---|---|
 | `AGENTS.md` | Organisation des agents et responsabilités |
-| `ARCHITECTURE.md` | Architecture Rust cible |
-| `ROADMAP.md` | Jalons M0 → M10 |
-| `BACKLOG.md` | Tâches, dépendances, critères d'acceptation |
-| `PROTOCOL.md` | Contrats réseau (REST, WebSocket, auth, fédération) |
-| `FEATURE_PARITY.md` | Matrice de parité fonctionnelle avec l'original |
-| `PROGRESS.md` | Avancement réel et preuves |
-| `TESTING.md` | Stratégie de tests et gates qualité |
 | `SECURITY.md` | Exigences et audits de sécurité |
 | `CHANGELOG.md` | Journal des versions |
-| `docs/adr/` | Décisions d'architecture |
+| `docs/BUILD_MACOS.md` | Compilation macOS |
+| [Wiki](https://github.com/PeerVox/client/wiki) | Architecture, protocole, tests, packaging, décisions d'architecture (ADR), parité, feuille de route |
 | `analysis/` | Livrables de rétro-ingénierie Phase 1 |
