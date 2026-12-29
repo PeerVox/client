@@ -146,62 +146,50 @@ jobs:
           sccache --show-stats || true
           rm -rf target src-tauri/target src-tauri/gst/target
 
-  # Windows n'est construit qu'au tag (release.yml) : sans ce job, une erreur propre à
-  # Windows passe toutes les PR. Même chaîne que la release (cargo-xwin depuis Linux) ;
-  # pas de tests : ils exigeraient un vrai Windows.
-  windows:
-    name: Windows (clippy)
-    runs-on: ${{ (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON('["self-hosted","peervox"]') }}
-    container:
-      image: node:22-trixie
+  # Windows et macOS ne sont construits qu'au tag (macOS jamais) : sans ce job, une erreur
+  # propre à ces OS passe toutes les PR. Runners GitHub (gratuits, dépôt public), sans le
+  # cache Ceph interne : cache Cargo de GitHub à la place.
+  native:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    env:
-      TARGET: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install build dependencies
+      - name: Install Rust
         run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
-            build-essential clang lld llvm cmake nasm perl curl file pkg-config libssl-dev
-
-      - name: Install Rust, xtask and cargo-xwin
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Sur les runners auto-hébergés, /github/home peut garder un Rust incomplet d'un job précédent.
-          if [ "$HOME" = /github/home ]; then rm -rf "$HOME/.rustup" "$HOME/.cargo"; fi
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy
-          source "$HOME/.cargo/env"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustup target add "$TARGET"
-          cargo install --debug --locked --path xtask
-          xtask install cargo-xwin
-          xtask llvm-tools "$HOME/.llvm-tools"
-          echo "$HOME/.llvm-tools" >> "$GITHUB_PATH"
-          echo "XWIN_CACHE_DIR=$HOME/.cache/cargo-xwin" >> "$GITHUB_ENV"
+          rustup toolchain install stable --profile minimal --component clippy
           # Tauri exige un dossier d'assets ; le vrai frontend a son propre job.
           mkdir -p frontend/dist && echo '<!doctype html>' > frontend/dist/index.html
 
-      - name: Start sccache
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        run: xtask sccache ci-windows
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            src-tauri -> target
+          # Seul main écrit le cache : les PR le lisent sans le gonfler.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # Le shell Tauri et les crates qu'il embarque (clippy n'analyse que les membres du workspace).
-      - name: Clippy (x86_64-pc-windows-msvc)
-        shell: bash
+      - name: Tests and Clippy
+        env:
+          # Comme sous Linux : les tests du trousseau écrivent puis lancent un faux outil.
+          RUST_TEST_THREADS: '1'
         run: |
           set -euo pipefail
-          xtask cached -- cargo xwin clippy --target "$TARGET" --locked --all-targets \
-            -p peervox-protocol -p peervox-transport -p peervox-core -p peervox-secrets -- -D warnings
-          xtask cached --dir src-tauri -- cargo xwin clippy --target "$TARGET" --locked --all-targets -- -D warnings
-
-      - name: Sccache statistics and disk cleanup
-        if: always()
-        shell: bash
-        run: |
-          sccache --show-stats || true
-          rm -rf target src-tauri/target
+          crates=(-p peervox-protocol -p peervox-transport -p peervox-core -p peervox-secrets)
+          cargo test --locked "${crates[@]}"
+          cargo clippy --locked --all-targets "${crates[@]}" -- -D warnings
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
