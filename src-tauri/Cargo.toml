@@ -49,6 +49,10 @@ tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-updater = "=2.14.1"
 tauri-plugin-process = "=2.4.0"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.11", default-features = false, features = ["tokio"] }
+futures-util = "0.3"
+
 # Workspace Cargo indépendant : le shell Tauri reste optionnel et n'alourdit
 # pas les builds/tests historiques avant validation des prérequis WebView.
 [workspace]
