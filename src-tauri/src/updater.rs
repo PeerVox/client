@@ -122,11 +122,16 @@ async fn check_inner<R: Runtime>(
     channel: &str,
 ) -> Result<serde_json::Value, String> {
     let current = webview.app_handle().package_info().version.to_string();
-    let mut found = check_manifest(webview, channel).await;
-    if channel == "preview" {
-        let stable = check_manifest(webview, "stable").await;
-        found = newest(found, stable, |update| Version::parse(&update.version));
-    }
+    let found = if channel == "preview" {
+        // Les deux manifestes en même temps : un aller-retour réseau au lieu de deux.
+        let (preview, stable) = tokio::join!(
+            check_manifest(webview, channel),
+            check_manifest(webview, "stable")
+        );
+        newest(preview, stable, |update| Version::parse(&update.version))
+    } else {
+        check_manifest(webview, channel).await
+    };
     let Some(update) = found? else {
         return Ok(serde_json::json!({
             "rid": null,
