@@ -135,6 +135,27 @@ fn bundle_gstreamer_macos(root: &Path) -> Result<()> {
     check(Command::new("ditto").arg(source).arg(&destination))
         .context("copie du framework GStreamer officiel")?;
 
+    // codesign refuse à la racine d'un framework tout ce qui n'est pas `Versions` ou un lien
+    // standard (« unsealed contents present in the root directory ») : le framework officiel y
+    // ajoute des raccourcis (Commands, Libraries…), inutiles à l'application.
+    for entry in std::fs::read_dir(&destination)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if ["Versions", "GStreamer", "Resources", "Headers"]
+            .iter()
+            .any(|keep| name == *keep)
+        {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        }
+        .with_context(|| format!("retrait de {}", path.display()))?;
+    }
+
     let bundled_version = destination.join("Versions/1.0");
     // Assistant de l'horloge réseau PTP : inutile au moteur, et son en-tête Mach-O n'a pas
     // la place des nouveaux chemins (install_name_tool refuse de le relocaliser).
