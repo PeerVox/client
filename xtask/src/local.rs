@@ -142,6 +142,20 @@ fn bundle_gstreamer_macos(root: &Path) -> Result<()> {
     if ptp_helper.exists() {
         std::fs::remove_file(&ptp_helper).context("retrait de gst-ptp-helper")?;
     }
+    // Plugins GTK (gtksink, gtk4paintablesink…) : inutiles au moteur, et GTK 3 et GTK 4 chargés
+    // ensemble dans un processus y dupliquent des classes Objective-C. Le contrôle CI les refuse.
+    let plugins = bundled_version.join("lib/gstreamer-1.0");
+    for entry in std::fs::read_dir(&plugins)? {
+        let path = entry?.path();
+        let gtk = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.to_ascii_lowercase().starts_with("libgstgtk"));
+        if gtk {
+            std::fs::remove_file(&path)
+                .with_context(|| format!("retrait de {}", path.display()))?;
+        }
+    }
     let mut binaries = Vec::new();
     collect_macho_candidates(&bundled_version, &mut binaries)?;
     binaries.push(engine.clone());
