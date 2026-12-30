@@ -88,11 +88,14 @@ fn write(app: &AppHandle, entry: &DiagnosticEntry) -> Result<(), String> {
     append_entry(&dir.join(LOG_FILE), entry)
 }
 
-/// `async` : une commande synchrone tourne sur le thread principal, qui porte l'interface ;
-/// une rafale d'erreurs JavaScript y ferait autant d'écritures disque bloquantes.
-#[tauri::command(async)]
-pub fn diagnostics_log(app: AppHandle, entry: DiagnosticEntry) -> Result<(), String> {
-    write(&app, &entry)
+/// Écriture dans le pool bloquant : une commande synchrone tourne sur le thread principal, qui
+/// porte l'interface, et `command(async)` sur une fonction synchrone bloque un thread du
+/// runtime async. Une rafale d'erreurs JavaScript ferait autant d'écritures disque bloquantes.
+#[tauri::command]
+pub async fn diagnostics_log(app: AppHandle, entry: DiagnosticEntry) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || write(&app, &entry))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
