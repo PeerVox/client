@@ -3,7 +3,7 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
-## [Non publié]
+## [1.0.0-rc.52]
 
 ### Windows
 - Une ancienne interface gardée en cache par WebView2 pouvait s'afficher malgré les mises à jour, sans le bouton AFK par exemple. Ce cache est effacé au démarrage ; la session et les réglages sont gardés.
@@ -12,13 +12,40 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 - Le moteur vocal ne s'arrête plus en plein appel quand d'autres programmes remplissent la mémoire. L'appel retombait alors sur WebKitGTK, qui pouvait planter au partage d'écran ou à la caméra.
 - Un message prévient quand un appel se fait sans le moteur natif.
 
-### Vocal sous macOS
+### macOS
 - Les appels passent par le moteur natif, comme sous Linux : anti-écho, suppression de bruit RNNoise et sortie son ne dépendent plus de WebKit, qui basculait tout le son en mode appel.
 - Changer de salon ne ferme plus le micro ni la sortie.
-- `cargo xtask build-macos` construit le moteur, l'interface et l'application. GStreamer (Homebrew) est requis.
+- `cargo xtask build-macos` construit le moteur, l'interface et l'application, GStreamer embarqué.
 - Le mode appel de macOS n'est plus déclenché : ni par un micro Bluetooth pris par défaut, ni par la WebView quand le moteur manque. Dans ce dernier cas, un message l'indique.
 - Trousseau : plus de mot de passe demandé à chaque lancement. Il faut se reconnecter une fois.
+- GStreamer 1.28.10 est embarqué dans l'application : plus besoin de l'installer avec Homebrew.
+- Application de test arm64 (.dmg) jointe à la release : signature ad hoc, sans Developer ID ni notarisation (premier lancement : clic droit > Ouvrir). Pas encore de mise à jour automatique.
+- L'inspecteur web s'ouvre avec Cmd+Option+I.
 - Limites connues : le partage envoie l'écran principal, sans choix de fenêtre.
+
+### Tous les systèmes
+- Les bannières de profil s'affichent de nouveau dans l'application de bureau.
+- Cliquer sur une notification ouvre le canal concerné (Linux, Windows, macOS).
+- Mises à jour : la progression du téléchargement ne sollicite plus l'interface à chaque paquet reçu ; sur le canal preview, la vérification interroge les deux canaux en même temps.
+- Rejoindre un salon vocal ou écrire dans le journal de diagnostic ne bloque plus les autres actions de l'application pendant le démarrage du moteur vocal.
+
+### Linux
+- Les installations .deb et .rpm reçoivent les mises à jour automatiques.
+- Wayland : le push-to-talk global passe par le portail GlobalShortcuts ; un message prévient quand il retombe sur X11.
+- `install.sh` : nettoyage sûr, empreinte du paquet obligatoire, apt et dnf vérifiés.
+
+### Vocal et vidéo avec le moteur natif (Linux, macOS)
+- Quitter un salon pendant la connexion ne laisse plus le moteur dans l'appel, micro ouvert.
+- Regarder puis quitter un partage d'écran ou une caméra libère sa mémoire tout de suite, au lieu de la garder jusqu'à la fin de l'appel.
+- Son plus régulier : plus d'allocation mémoire à chaque bloc de 10 ms côté micro et sortie.
+- Changer plusieurs réglages audio à la suite n'envoie plus une rafale de requêtes au moteur.
+- Moins de recalculs de mise en page avec plusieurs vidéos affichées ; la qualité de connexion n'est signalée qu'à son changement.
+- Le son système du partage d'écran est signalé indisponible avec le moteur natif.
+- Démarrage du moteur : délai porté à 60 s pour le premier scan de GStreamer ; le moteur ne s'arrête plus avant d'avoir annoncé son adresse.
+- Linux : la surveillance de la mémoire du moteur est moins coûteuse quand la machine en manque.
+
+### Sécurité
+- zbus et zvariant mis à jour (RUSTSEC-2026-0740, RUSTSEC-2026-0741).
 
 ## [1.0.0-rc.51]
 
