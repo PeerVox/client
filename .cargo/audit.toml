@@ -7,4 +7,12 @@ ignore = [
     # tauri-plugin-notification, tauri-plugin-opener et mundy (Iced) ; la branche 6 est à jour.
     # À retirer dès que ces dépendances passent à zbus >= 6.9.0. Ajouté le 27/12/2026.
     "RUSTSEC-2026-0724",
+    # zbus < 5.19.2 / 6.10.0 et zvariant < 5.15.2 : un message D-Bus peut épuiser la mémoire ou
+    # faire paniquer. Les copies compilées sont corrigées (zbus 5.19.2 et 6.11.0, zvariant
+    # 5.15.2). Reste la branche 4 (zbus 4.4.0, zvariant 4.2.0), sans correctif, tirée par
+    # keyring -> secret-service 4 : présente dans Cargo.lock mais compilée pour aucune cible
+    # (`cargo tree --target all -i zbus@4.4.0` vide). À retirer quand keyring quitte
+    # secret-service 4. Ajouté le 30/12/2026.
+    "RUSTSEC-2026-0740",
+    "RUSTSEC-2026-0741",
 ]
