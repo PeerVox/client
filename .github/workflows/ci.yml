@@ -177,6 +177,12 @@ jobs:
 
       - name: Install Rust
         run: |
+          # Mac auto-hébergé : le service du runner ne reprend pas forcément le PATH de la
+          # session (rustup introuvable après un redémarrage du service). Sans effet ailleurs.
+          if ! command -v rustup >/dev/null && [ -x "$HOME/.cargo/bin/rustup" ]; then
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup toolchain install stable --profile minimal --component clippy
           # Tauri exige un dossier d'assets ; le vrai frontend a son propre job.
           mkdir -p frontend/dist && echo '<!doctype html>' > frontend/dist/index.html
