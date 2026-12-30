@@ -11,6 +11,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Appelé par release.yml : au tag, le .dmg est publié avec les autres paquets.
+  workflow_call:
 
 permissions:
   contents: read
@@ -130,13 +132,16 @@ jobs:
           done
 
       - name: Ad hoc signature and DMG
+        env:
+          # Au tag, le fichier porte la version, comme les autres paquets (PeerVox-v1.0.0-rc.52-…).
+          BUILD_ID: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           set -euo pipefail
           app=src-tauri/target/release/bundle/macos/PeerVox.app
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           mkdir -p dist
-          hdiutil create -volname PeerVox -srcfolder "$app" -ov -format UDZO "dist/PeerVox-${GITHUB_SHA::7}-macos-aarch64.dmg"
+          hdiutil create -volname PeerVox -srcfolder "$app" -ov -format UDZO "dist/PeerVox-${BUILD_ID:-${GITHUB_SHA::7}}-macos-aarch64.dmg"
           printf '%s\n' \
             'Application de test, signée ad hoc (pas de Developer ID ni de notarisation).' \
             'GStreamer 1.28.10 est embarqué dans PeerVox.app.' \
@@ -145,6 +150,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: peervox-macos-aarch64
+          # Au tag, release.yml publie tous les artefacts distribution-*.
+          name: ${{ github.ref_type == 'tag' && 'distribution-macos-aarch64' || 'peervox-macos-aarch64' }}
           path: dist/
           retention-days: 14
