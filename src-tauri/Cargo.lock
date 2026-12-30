@@ -72,7 +72,7 @@ dependencies = [
  "serde_repr",
  "tokio",
  "url",
- "zbus 5.19.0",
+ "zbus 5.19.2",
 ]
 
 [[package]]
