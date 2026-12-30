@@ -138,11 +138,14 @@ jobs:
           printf 'Construit sur GNU/Linux x64; non testé en exécution sur une machine Linux cible.\n' > dist/STATUS-linux-x64.txt
           echo "Linux x64 bundle: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Sign generic Linux AppImage for updater
+      - name: Sign Linux x64 packages for updater
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: xtask sign "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage" linux-x86_64-appimage
+        run: |
+          xtask sign "dist/PeerVox-${BUILD_ID}-linux-x64.AppImage" linux-x86_64-appimage
+          xtask sign "dist/PeerVox-${BUILD_ID}-linux-x64.deb" linux-x86_64-deb
+          xtask sign "dist/PeerVox-${BUILD_ID}-linux-x64.rpm" linux-x86_64-rpm
 
       - name: Transmit updater signature
         uses: actions/upload-artifact@v7

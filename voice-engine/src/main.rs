@@ -146,6 +146,9 @@ struct Call {
     received: HashSet<String>,
     /// Son distant : `sid` de piste → identité, pour les niveaux des voix.
     voices: HashMap<String, String>,
+    /// Réception de chaque piste distante, par `sid` : le flux natif ne se termine pas avec la
+    /// piste, la tâche doit être arrêtée au désabonnement.
+    streams: HashMap<String, JoinHandle<()>>,
     tasks: Vec<JoinHandle<()>>,
 }
 
@@ -518,7 +521,7 @@ impl Engine {
 
     async fn leave(&self) {
         let call = std::mem::take(&mut *self.call.lock().unwrap());
-        for task in &call.tasks {
+        for task in call.tasks.iter().chain(call.streams.values()) {
             task.abort();
         }
         for (_, task) in self.frames.lock().unwrap().drain() {
@@ -564,6 +567,9 @@ impl Engine {
                 let mut call = self.call.lock().unwrap();
                 call.received.remove(&sid);
                 call.voices.remove(&sid);
+                if let Some(task) = call.streams.remove(&sid) {
+                    task.abort();
+                }
                 if let Some(watched) = call.videos.remove(&sid) {
                     watched.slot.close();
                 }
@@ -630,12 +636,16 @@ impl Engine {
                 if !stream {
                     call.voices.insert(sid.clone(), identity);
                 }
-                call.tasks.push(tokio::spawn(async move {
+                let key = sid.clone();
+                let task = tokio::spawn(async move {
                     let mut frames = NativeAudioStream::new(track.rtc_track(), 48_000, 2);
                     while let Some(frame) = frames.next().await {
                         engine.audio.push(&sid, &frame.data);
                     }
-                }));
+                });
+                if let Some(previous) = call.streams.insert(key, task) {
+                    previous.abort();
+                }
             }
             RemoteTrack::Video(track) => {
                 let slot = Arc::new(video::Slot::default());
@@ -647,15 +657,18 @@ impl Engine {
                     enabled: true,
                 };
                 let mut call = self.call.lock().unwrap();
-                if let Some(previous) = call.videos.insert(sid, watched) {
+                if let Some(previous) = call.videos.insert(sid.clone(), watched) {
                     previous.slot.close();
                 }
-                call.tasks.push(tokio::spawn(async move {
+                let task = tokio::spawn(async move {
                     let mut frames = NativeVideoStream::new(track.rtc_track());
                     while let Some(frame) = frames.next().await {
                         slot.put(frame.buffer.to_i420());
                     }
-                }));
+                });
+                if let Some(previous) = call.streams.insert(sid, task) {
+                    previous.abort();
+                }
             }
         }
     }
@@ -956,18 +969,32 @@ fn own_memory() -> u64 {
 /// Arrête le programme s'il s'emballe, avant que la machine manque de mémoire. Les tampons de
 /// la carte graphique échappent aux limites par processus : on surveille la mémoire disponible.
 fn guard_memory() {
-    std::thread::spawn(|| loop {
-        if let Some(available) = proc_kb("/proc/meminfo", "MemAvailable:") {
-            if must_stop(available, own_memory) {
-                eprintln!(
-                    "moteur vocal arrêté : {} Mo de mémoire disponible, {} Mo pris par le moteur",
-                    available / 1024,
-                    own_memory() / 1024
-                );
-                std::process::exit(3);
+    std::thread::spawn(|| {
+        // `own_memory` lit un fichier par descripteur ouvert : sous 1 Go disponible, elle serait
+        // relue 10 fois par seconde, au moment où la machine peine déjà. Une seconde suffit pour
+        // l'emballement ; le seuil critique, lui, reste vérifié à chaque tour.
+        let mut own: Option<(Instant, u64)> = None;
+        loop {
+            if let Some(available) = proc_kb("/proc/meminfo", "MemAvailable:") {
+                let measured = || match own {
+                    Some((at, kb)) if at.elapsed() < Duration::from_secs(1) => kb,
+                    _ => {
+                        let kb = own_memory();
+                        own = Some((Instant::now(), kb));
+                        kb
+                    }
+                };
+                if must_stop(available, measured) {
+                    eprintln!(
+                        "moteur vocal arrêté : {} Mo de mémoire disponible, {} Mo pris par le moteur",
+                        available / 1024,
+                        own_memory() / 1024
+                    );
+                    std::process::exit(3);
+                }
             }
+            std::thread::sleep(Duration::from_millis(100));
         }
-        std::thread::sleep(Duration::from_millis(100));
     });
 }
 

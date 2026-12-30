@@ -13,17 +13,29 @@ use bs_protocol::{
     ChosenStatus, ClientEvent, CreateDmRequest, LoginRequest, RegisterRequest, Secret, Snowflake,
 };
 use bs_transport::HttpClient;
+#[cfg(target_os = "linux")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, State};
 #[cfg(desktop)]
-use tauri_plugin_global_shortcut::GlobalShortcutExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use tauri_plugin_notification::NotificationExt;
 
 #[derive(Default)]
-pub(crate) struct PttShortcutState(Mutex<Option<String>>);
+pub(crate) struct PttShortcutState {
+    shortcut: Mutex<Option<String>>,
+    #[cfg(target_os = "linux")]
+    portal_stop: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    #[cfg(target_os = "linux")]
+    portal_active: AtomicBool,
+    #[cfg(target_os = "linux")]
+    native_fallback: AtomicBool,
+    #[cfg(target_os = "linux")]
+    operation: tokio::sync::Mutex<()>,
+}
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn ptt_set_shortcut(
+pub async fn ptt_set_shortcut(
     app: AppHandle,
     state: State<'_, PttShortcutState>,
     shortcut: Option<String>,
@@ -31,7 +43,6 @@ pub fn ptt_set_shortcut(
     #[cfg(desktop)]
     {
         use std::str::FromStr;
-        use tauri_plugin_global_shortcut::Shortcut;
 
         let shortcut = shortcut
             .map(|value| value.trim().to_owned())
@@ -45,8 +56,20 @@ pub fn ptt_set_shortcut(
             .transpose()
             .map_err(|_| "Raccourci PTT invalide".to_owned())?;
 
+        #[cfg(target_os = "linux")]
+        {
+            let session_type = std::env::var("XDG_SESSION_TYPE").ok();
+            let wayland_display = std::env::var("WAYLAND_DISPLAY").ok();
+            if crate::ptt_portal::is_wayland_session(
+                session_type.as_deref(),
+                wayland_display.as_deref(),
+            ) {
+                return set_wayland_ptt(&app, &state, shortcut, parsed).await;
+            }
+        }
+
         let mut current = state
-            .0
+            .shortcut
             .lock()
             .map_err(|_| "État des raccourcis indisponible".to_owned())?;
         if *current == shortcut {
@@ -73,6 +96,124 @@ pub fn ptt_set_shortcut(
     {
         let _ = (app, state, shortcut);
         Err("Raccourcis globaux indisponibles sur cette plateforme".to_owned())
+    }
+}
+
+#[cfg(all(desktop, target_os = "linux"))]
+async fn set_wayland_ptt(
+    app: &AppHandle,
+    state: &PttShortcutState,
+    shortcut: Option<String>,
+    parsed: Option<Shortcut>,
+) -> Result<(), String> {
+    use std::str::FromStr;
+
+    let _operation = state.operation.lock().await;
+    let (previous, previous_was_portal, same_shortcut) = {
+        let current = state
+            .shortcut
+            .lock()
+            .map_err(|_| "État des raccourcis indisponible".to_owned())?;
+        (
+            current.clone(),
+            state.portal_active.load(Ordering::Acquire),
+            *current == shortcut,
+        )
+    };
+    if same_shortcut {
+        if previous_was_portal {
+            return Ok(());
+        }
+        if state.native_fallback.load(Ordering::Acquire) {
+            return Err("PTT_WAYLAND_PORTAL_FALLBACK: raccourci actif via le repli X11".into());
+        }
+        return Ok(());
+    }
+
+    if let Some(stop) = state
+        .portal_stop
+        .lock()
+        .map_err(|_| "État des raccourcis indisponible".to_owned())?
+        .take()
+    {
+        let _ = stop.send(());
+    }
+    if let Some(previous) = &previous {
+        if !previous_was_portal {
+            app.global_shortcut()
+                .unregister(previous.as_str())
+                .map_err(|_| "Impossible de remplacer le raccourci PTT".to_owned())?;
+        }
+    }
+    state.portal_active.store(false, Ordering::Release);
+    state.native_fallback.store(false, Ordering::Release);
+
+    let Some(shortcut_value) = shortcut else {
+        *state
+            .shortcut
+            .lock()
+            .map_err(|_| "État des raccourcis indisponible".to_owned())? = None;
+        return Ok(());
+    };
+
+    let portal_result = match crate::ptt_portal::portal_trigger(&shortcut_value) {
+        Some(trigger) => crate::ptt_portal::register(app.clone(), trigger)
+            .await
+            .map(Some),
+        None => Err("raccourci non convertible au format XDG".to_owned()),
+    };
+    match portal_result {
+        Ok(task) => {
+            *state
+                .shortcut
+                .lock()
+                .map_err(|_| "État des raccourcis indisponible".to_owned())? = Some(shortcut_value);
+            *state
+                .portal_stop
+                .lock()
+                .map_err(|_| "État des raccourcis indisponible".to_owned())? = task;
+            state.portal_active.store(true, Ordering::Release);
+            Ok(())
+        }
+        Err(portal_error) => {
+            let fallback =
+                parsed.is_some_and(|parsed| app.global_shortcut().register(parsed).is_ok());
+            let message = if fallback {
+                *state
+                    .shortcut
+                    .lock()
+                    .map_err(|_| "État des raccourcis indisponible".to_owned())? =
+                    Some(shortcut_value);
+                state.native_fallback.store(true, Ordering::Release);
+                format!("PTT_WAYLAND_PORTAL_FALLBACK: {portal_error}")
+            } else {
+                if let Some(previous) = &previous {
+                    if let Ok(previous_shortcut) = Shortcut::from_str(previous) {
+                        if app.global_shortcut().register(previous_shortcut).is_ok() {
+                            *state
+                                .shortcut
+                                .lock()
+                                .map_err(|_| "État des raccourcis indisponible".to_owned())? =
+                                Some(previous.clone());
+                            state.native_fallback.store(true, Ordering::Release);
+                        } else {
+                            *state
+                                .shortcut
+                                .lock()
+                                .map_err(|_| "État des raccourcis indisponible".to_owned())? = None;
+                        }
+                    }
+                } else {
+                    *state
+                        .shortcut
+                        .lock()
+                        .map_err(|_| "État des raccourcis indisponible".to_owned())? = None;
+                }
+                format!("PTT_WAYLAND_PORTAL_FALLBACK_FAILED: {portal_error}")
+            };
+            crate::ptt_portal::emit_fallback(app, &message);
+            Err(message)
+        }
     }
 }
 
@@ -615,6 +756,7 @@ pub fn send_notification(
     body: String,
     channel_id: Option<String>,
     space_id: Option<String>,
+    user_id: Option<String>,
 ) -> Result<(), String> {
     validate_notification_text(&title, &body)?;
     if let Some(channel_id) = &channel_id {
@@ -623,6 +765,9 @@ pub fn send_notification(
     if let Some(space_id) = &space_id {
         validate_snowflake(space_id, "d'espace")?;
     }
+    if let Some(user_id) = &user_id {
+        validate_snowflake(user_id, "d'utilisateur")?;
+    }
 
     let mut notification = app.notification().builder().title(title).body(body);
     if let Some(channel_id) = channel_id {
@@ -630,6 +775,10 @@ pub fn send_notification(
     }
     if let Some(space_id) = space_id {
         notification = notification.extra("spaceId", space_id);
+    }
+    // Sans l'auteur, le frontend ne sait pas où mener le clic (`localClickTarget`).
+    if let Some(user_id) = user_id {
+        notification = notification.extra("userId", user_id);
     }
     notification
         .show()

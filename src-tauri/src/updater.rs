@@ -122,11 +122,16 @@ async fn check_inner<R: Runtime>(
     channel: &str,
 ) -> Result<serde_json::Value, String> {
     let current = webview.app_handle().package_info().version.to_string();
-    let mut found = check_manifest(webview, channel).await;
-    if channel == "preview" {
-        let stable = check_manifest(webview, "stable").await;
-        found = newest(found, stable, |update| Version::parse(&update.version));
-    }
+    let found = if channel == "preview" {
+        // Les deux manifestes en même temps : un aller-retour réseau au lieu de deux.
+        let (preview, stable) = tokio::join!(
+            check_manifest(webview, channel),
+            check_manifest(webview, "stable")
+        );
+        newest(preview, stable, |update| Version::parse(&update.version))
+    } else {
+        check_manifest(webview, channel).await
+    };
     let Some(update) = found? else {
         return Ok(serde_json::json!({
             "rid": null,
@@ -198,10 +203,14 @@ async fn install_inner<R: Runtime>(webview: &Webview<R>, rid: u32) -> Result<(),
         .resources_table()
         .get::<Update>(rid)
         .map_err(|e| e.to_string())?;
+    let mut progress = Progress::default();
     let result = update
         .download_and_install(
             |chunk, total| {
-                let _ = webview.emit("updater-download", DownloadEvent::Progress { chunk, total });
+                if let Some(chunk) = progress.add(chunk, total) {
+                    let _ =
+                        webview.emit("updater-download", DownloadEvent::Progress { chunk, total });
+                }
             },
             || {
                 let _ = webview.emit("updater-download", DownloadEvent::Finished);
@@ -219,6 +228,33 @@ async fn install_inner<R: Runtime>(webview: &Webview<R>, rid: u32) -> Result<(),
         return Err(message);
     }
     Ok(())
+}
+
+/// Regroupe les paquets réseau (quelques Ko chacun) : un événement par point de pourcentage,
+/// ou par Mio sans taille connue, au lieu de milliers d'appels à la WebView pour une
+/// progression que l'interface n'affiche qu'au pourcent près. `chunk` reste le nombre
+/// d'octets depuis l'événement précédent : la somme côté interface ne change pas.
+#[cfg(desktop)]
+#[derive(Default)]
+struct Progress {
+    done: u64,
+    pending: u64,
+}
+
+#[cfg(desktop)]
+impl Progress {
+    fn add(&mut self, chunk: usize, total: Option<u64>) -> Option<usize> {
+        let before = self.done;
+        self.done += chunk as u64;
+        self.pending += chunk as u64;
+        let step = match total {
+            Some(total) if total > 0 => total.div_ceil(100),
+            _ => 1 << 20,
+        };
+        let finished = total.is_some_and(|total| self.done >= total);
+        (finished || before / step != self.done / step)
+            .then(|| std::mem::take(&mut self.pending) as usize)
+    }
 }
 
 #[cfg(not(desktop))]
@@ -270,6 +306,21 @@ mod tests {
             .path()
             .ends_with("/latest-preview.json"));
         assert!(channel_endpoint("nightly").is_err());
+    }
+
+    #[test]
+    fn progression_regroupee_par_pourcent_sans_perte() {
+        let mut progress = Progress::default();
+        let total = 1_000_000u64;
+        let emitted: Vec<usize> = (0..250)
+            .filter_map(|_| progress.add(4_000, Some(total)))
+            .collect();
+        assert_eq!(emitted.len(), 100);
+        assert_eq!(emitted.iter().sum::<usize>() as u64, total);
+        // Sans taille connue : un événement par Mio.
+        let mut progress = Progress::default();
+        let emitted = (0..1024).filter_map(|_| progress.add(4096, None)).count();
+        assert_eq!(emitted, 4);
     }
 
     #[test]

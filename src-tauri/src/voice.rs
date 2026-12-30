@@ -4,7 +4,7 @@
 //! `PEERVOX_VOICE_ENGINE=off` force ce repli ; un chemin désigne un autre moteur.
 use std::sync::Mutex;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 #[derive(Default)]
 pub struct VoiceEngine(#[allow(dead_code)] Mutex<Option<Running>>);
@@ -17,16 +17,25 @@ pub struct Running {
     url: String,
 }
 
+/// Démarre le moteur au besoin et rend son adresse, clé comprise.
+///
+/// Le démarrage attend l'annonce du moteur (jusqu'à 60 s au premier scan des plugins
+/// GStreamer) : il tourne dans le pool bloquant. Une fonction synchrone marquée
+/// `command(async)` bloquerait un thread du runtime async, partagé par toutes les commandes.
+#[tauri::command]
+pub async fn voice_engine(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || start_or_reuse(app.clone(), app.state()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-#[tauri::command(async)]
-pub fn voice_engine(_app: AppHandle, _engine: State<'_, VoiceEngine>) -> Result<String, String> {
+fn start_or_reuse(_app: AppHandle, _engine: State<'_, VoiceEngine>) -> Result<String, String> {
     Err("moteur vocal réservé à Linux et macOS".into())
 }
 
-/// Démarre le moteur au besoin et rend son adresse, clé comprise.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-#[tauri::command(async)]
-pub fn voice_engine(app: AppHandle, engine: State<'_, VoiceEngine>) -> Result<String, String> {
+fn start_or_reuse(app: AppHandle, engine: State<'_, VoiceEngine>) -> Result<String, String> {
     let mut running = engine.0.lock().map_err(|e| e.to_string())?;
     if let Some(current) = running.as_mut() {
         if matches!(current.child.try_wait(), Ok(None)) {
