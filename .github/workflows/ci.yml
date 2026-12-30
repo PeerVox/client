@@ -180,6 +180,17 @@ jobs:
 
       - name: Install Rust
         run: |
+          # Mac auto-hébergé : rustup peut manquer au PATH du service, ou au compte du runner
+          # (disparu le 30/12/2026). Installé alors pour ce seul compte, sans sudo ni retouche
+          # des profils shell. Sans effet sur les runners où rustup est trouvé.
+          if ! command -v rustup >/dev/null; then
+            if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
+            fi
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup toolchain install stable --profile minimal --component clippy
           # Tauri exige un dossier d'assets ; le vrai frontend a son propre job.
           mkdir -p frontend/dist && echo '<!doctype html>' > frontend/dist/index.html
