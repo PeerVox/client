@@ -40,6 +40,9 @@ pub fn voice_engine(app: AppHandle, engine: State<'_, VoiceEngine>) -> Result<St
             .map_err(|e| e.to_string())?
             .with_file_name("peervox-voice"),
     };
+    #[cfg(target_os = "macos")]
+    let (started, errors) = unix::start(&program, unix::GStreamerPaths::for_app(&app)?)?;
+    #[cfg(target_os = "linux")]
     let (started, errors) = unix::start(&program)?;
     let url = started.url.clone();
     *running = Some(started);
@@ -56,6 +59,66 @@ mod unix {
     use std::time::Duration;
 
     use super::Running;
+    #[cfg(target_os = "macos")]
+    use tauri::Manager;
+
+    #[cfg(target_os = "macos")]
+    pub struct GStreamerPaths {
+        plugins: std::path::PathBuf,
+        scanner: std::path::PathBuf,
+        gio_modules: std::path::PathBuf,
+        registry: std::path::PathBuf,
+    }
+
+    #[cfg(target_os = "macos")]
+    impl GStreamerPaths {
+        pub fn for_app(app: &tauri::AppHandle) -> Result<Self, String> {
+            let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+            let contents = executable
+                .parent()
+                .and_then(std::path::Path::parent)
+                .ok_or_else(|| "dossier Contents de l'application introuvable".to_owned())?;
+            let version = contents.join("Frameworks/GStreamer.framework/Versions/Current");
+            let plugins = version.join("lib/gstreamer-1.0");
+            let scanner = version.join("libexec/gstreamer-1.0/gst-plugin-scanner");
+            let gio_modules = version.join("lib/gio/modules");
+            for path in [&plugins, &scanner, &gio_modules] {
+                if !path.exists() {
+                    return Err(format!(
+                        "ressource GStreamer embarquée absente : {}",
+                        path.display()
+                    ));
+                }
+            }
+            let registry_dir = app
+                .path()
+                .app_cache_dir()
+                .map_err(|error| error.to_string())?
+                .join("gstreamer");
+            std::fs::create_dir_all(&registry_dir).map_err(|error| error.to_string())?;
+            Ok(Self {
+                plugins,
+                scanner,
+                gio_modules,
+                registry: registry_dir.join("registry.bin"),
+            })
+        }
+
+        /// GStreamer embarqué seulement : ni Homebrew ni `DYLD_*` hérités.
+        fn apply(&self, command: &mut Command) {
+            command
+                .env_remove("DYLD_LIBRARY_PATH")
+                .env_remove("DYLD_FRAMEWORK_PATH")
+                .env_remove("DYLD_FALLBACK_LIBRARY_PATH")
+                .env("GST_PLUGIN_PATH", &self.plugins)
+                .env("GST_PLUGIN_SYSTEM_PATH", &self.plugins)
+                .env("GST_PLUGIN_SYSTEM_PATH_1_0", &self.plugins)
+                .env("GST_PLUGIN_PATH_1_0", &self.plugins)
+                .env("GST_PLUGIN_SCANNER", &self.scanner)
+                .env("GST_REGISTRY", &self.registry)
+                .env("GIO_EXTRA_MODULES", &self.gio_modules);
+        }
+    }
 
     /// Un moteur qui n'annonce pas son adresse à temps est arrêté, au lieu d'attendre (et de
     /// garder le verrou) indéfiniment. Large : le moteur n'annonce son adresse qu'après
@@ -70,18 +133,32 @@ mod unix {
         key: String,
     }
 
-    pub fn start(program: &Path) -> Result<(Running, ChildStderr), String> {
-        start_within(program, START_TIMEOUT)
+    #[cfg(target_os = "macos")]
+    pub fn start(program: &Path, gst: GStreamerPaths) -> Result<(Running, ChildStderr), String> {
+        start_within(program, |command| gst.apply(command), START_TIMEOUT)
     }
 
-    fn start_within(program: &Path, timeout: Duration) -> Result<(Running, ChildStderr), String> {
-        let mut child = Command::new(program)
+    #[cfg(not(target_os = "macos"))]
+    pub fn start(program: &Path) -> Result<(Running, ChildStderr), String> {
+        start_within(program, |_| {}, START_TIMEOUT)
+    }
+
+    /// `configure` ajoute ce qui est propre à l'OS (chemins GStreamer embarqués sous macOS).
+    fn start_within(
+        program: &Path,
+        configure: impl FnOnce(&mut Command),
+        timeout: Duration,
+    ) -> Result<(Running, ChildStderr), String> {
+        let mut command = Command::new(program);
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             // Le correctif de `gst_fix` ne vise que le processus web.
             .env_remove("GST_TRACERS")
-            .env_remove("BSMIDFIX_LOG")
+            .env_remove("BSMIDFIX_LOG");
+        configure(&mut command);
+        let mut child = command
             .spawn()
             .map_err(|e| format!("{} : {e}", program.display()))?;
         let (Some(output), Some(errors)) = (child.stdout.take(), child.stderr.take()) else {
@@ -135,10 +212,15 @@ mod unix {
             path
         }
 
+        /// Même chemin que `start` sur tous les OS, sans configuration propre à l'OS.
+        fn launch(program: &Path) -> Result<(Running, ChildStderr), String> {
+            start_within(program, |_| {}, START_TIMEOUT)
+        }
+
         #[test]
         fn lit_l_adresse_puis_arrete_le_moteur_avec_son_entree() {
             let program = script("ok", r#"echo '{"port":4242,"key":"abc"}'; cat >/dev/null"#);
-            let (mut running, _errors) = start(&program).unwrap();
+            let (mut running, _errors) = launch(&program).unwrap();
             assert_eq!(running.url, "ws://127.0.0.1:4242/abc");
             assert!(running.child.try_wait().unwrap().is_none());
             drop(running.child.stdin.take());
@@ -148,9 +230,9 @@ mod unix {
 
         #[test]
         fn signale_un_moteur_absent_ou_muet() {
-            assert!(start(Path::new("/nulle/part/peervox-voice")).is_err());
+            assert!(launch(Path::new("/nulle/part/peervox-voice")).is_err());
             let program = script("muet", "exit 3");
-            assert!(start(&program).is_err());
+            assert!(launch(&program).is_err());
             std::fs::remove_file(program).unwrap();
         }
 
@@ -158,7 +240,7 @@ mod unix {
         fn arrete_un_moteur_qui_ne_repond_pas() {
             let program = script("bloque", "exec sleep 30");
             let started = std::time::Instant::now();
-            let error = start_within(&program, Duration::from_millis(300))
+            let error = start_within(&program, |_| {}, Duration::from_millis(300))
                 .err()
                 .unwrap();
             assert!(error.contains("aucune adresse"), "{error}");
