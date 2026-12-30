@@ -756,6 +756,7 @@ pub fn send_notification(
     body: String,
     channel_id: Option<String>,
     space_id: Option<String>,
+    user_id: Option<String>,
 ) -> Result<(), String> {
     validate_notification_text(&title, &body)?;
     if let Some(channel_id) = &channel_id {
@@ -764,6 +765,9 @@ pub fn send_notification(
     if let Some(space_id) = &space_id {
         validate_snowflake(space_id, "d'espace")?;
     }
+    if let Some(user_id) = &user_id {
+        validate_snowflake(user_id, "d'utilisateur")?;
+    }
 
     let mut notification = app.notification().builder().title(title).body(body);
     if let Some(channel_id) = channel_id {
@@ -771,6 +775,10 @@ pub fn send_notification(
     }
     if let Some(space_id) = space_id {
         notification = notification.extra("spaceId", space_id);
+    }
+    // Sans l'auteur, le frontend ne sait pas où mener le clic (`localClickTarget`).
+    if let Some(user_id) = user_id {
+        notification = notification.extra("userId", user_id);
     }
     notification
         .show()

@@ -189,6 +189,18 @@ describe('clic de notification', () => {
     expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b' });
   });
 
+  it('transmet userId, sans lequel le clic natif ne mène nulle part', async () => {
+    await import('./tauriBridge');
+    invoke.mockResolvedValue(undefined);
+    window.peervox!.showNotification('t', 'b', { channelId: '123', spaceId: '45', userId: '678' });
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123', spaceId: '45', userId: '678' });
+    // Demande d'ami : pas de canal, l'auteur suffit.
+    window.peervox!.showNotification('t', 'b', { userId: '678' });
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', userId: '678' });
+    window.peervox!.showNotification('t', 'b', { channelId: '123', userId: 'remote@x' });
+    expect(invoke).toHaveBeenLastCalledWith('send_notification', { title: 't', body: 'b', channelId: '123' });
+  });
+
   it("n'envoie pas d'identifiant non numérique (le Rust rejetterait la notification)", async () => {
     await import('./tauriBridge');
     invoke.mockResolvedValue(undefined);

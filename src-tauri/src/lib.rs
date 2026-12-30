@@ -285,7 +285,7 @@ pub fn run() {
                         let _ = crate::window::reveal(&window);
                     }
                     let mut payload = serde_json::Map::new();
-                    for key in ["channelId", "spaceId"] {
+                    for key in ["channelId", "spaceId", "userId"] {
                         if let Some(serde_json::Value::String(value)) =
                             notification.extra().get(key)
                         {
@@ -293,7 +293,8 @@ pub fn run() {
                                 .insert(key.to_owned(), serde_json::Value::String(value.clone()));
                         }
                     }
-                    if payload.contains_key("channelId") {
+                    // Une demande d'ami n'a pas de canal : l'auteur suffit au frontend.
+                    if payload.contains_key("channelId") || payload.contains_key("userId") {
                         let _ = click_app.emit(
                             "peervox://notification-click",
                             serde_json::Value::Object(payload),
