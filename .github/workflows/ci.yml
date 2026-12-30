@@ -167,7 +167,10 @@ jobs:
             os: windows-latest
           - name: macOS
             os: macos-latest
-    runs-on: ${{ matrix.os }}
+            # Mac auto-hébergé du mainteneur : les runners macOS de GitHub sont souvent
+            # indisponibles. Le code externe (forks, Dependabot) reste sur macos-latest.
+            self-hosted: '["self-hosted","macOS"]'
+    runs-on: ${{ matrix.self-hosted && !(github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') && fromJSON(matrix.self-hosted) || matrix.os }}
     timeout-minutes: 45
     defaults:
       run:
@@ -177,6 +180,17 @@ jobs:
 
       - name: Install Rust
         run: |
+          # Mac auto-hébergé : rustup peut manquer au PATH du service, ou au compte du runner
+          # (disparu le 30/12/2026). Installé alors pour ce seul compte, sans sudo ni retouche
+          # des profils shell. Sans effet sur les runners où rustup est trouvé.
+          if ! command -v rustup >/dev/null; then
+            if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
+            fi
+            export PATH="$HOME/.cargo/bin:$PATH"
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
           rustup toolchain install stable --profile minimal --component clippy
           # Tauri exige un dossier d'assets ; le vrai frontend a son propre job.
           mkdir -p frontend/dist && echo '<!doctype html>' > frontend/dist/index.html
@@ -188,6 +202,31 @@ jobs:
             src-tauri -> target
           # Seul main écrit le cache : les PR le lisent sans le gonfler.
           save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # Mac auto-hébergé : le runner tourne en service, hors session ouverte, et son compte n'a
+      # pas de trousseau par défaut. Le premier accès au trousseau attend alors une fenêtre que
+      # personne ne voit (test keyring_persistence bloqué jusqu'au délai du job). Trousseau
+      # jetable, déverrouillé, le temps du job ; liste et trousseau par défaut rétablis ensuite.
+      # Compatible avec le bash 3.2 de macOS (pas de mapfile) et le xargs BSD.
+      - name: Temporary keychain (self-hosted macOS)
+        if: runner.os == 'macOS' && runner.environment == 'self-hosted'
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/peervox-ci.keychain-db"
+          security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//' > "$RUNNER_TEMP/keychains.txt"
+          # Absent sur ce Mac : rien à rétablir dans ce cas.
+          security default-keychain -d user 2>/dev/null | sed -e 's/^[[:space:]]*"//' -e 's/"$//' \
+            > "$RUNNER_TEMP/default-keychain.txt" || true
+          security create-keychain -p ci "$keychain"
+          # Sans verrouillage automatique ni délai.
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p ci "$keychain"
+          keychains=("$keychain")
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then keychains+=("$line"); fi
+          done < "$RUNNER_TEMP/keychains.txt"
+          security list-keychains -d user -s "${keychains[@]}"
+          security default-keychain -d user -s "$keychain"
 
       # Le shell Tauri et les crates qu'il embarque (clippy n'analyse que les membres du workspace).
       - name: Tests and Clippy
@@ -201,3 +240,18 @@ jobs:
           cargo clippy --locked --all-targets "${crates[@]}" -- -D warnings
           cargo test --locked --manifest-path src-tauri/Cargo.toml
           cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+
+      - name: Restore keychains (self-hosted macOS)
+        if: always() && runner.os == 'macOS' && runner.environment == 'self-hosted'
+        run: |
+          set -uo pipefail
+          keychains=()
+          if [ -f "$RUNNER_TEMP/keychains.txt" ]; then
+            while IFS= read -r line; do
+              if [ -n "$line" ]; then keychains+=("$line"); fi
+            done < "$RUNNER_TEMP/keychains.txt"
+          fi
+          security list-keychains -d user -s ${keychains[@]+"${keychains[@]}"}
+          default=$(cat "$RUNNER_TEMP/default-keychain.txt" 2>/dev/null || true)
+          [ -n "$default" ] && security default-keychain -d user -s "$default"
+          security delete-keychain "$RUNNER_TEMP/peervox-ci.keychain-db" 2>/dev/null || true
