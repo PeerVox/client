@@ -177,9 +177,14 @@ jobs:
 
       - name: Install Rust
         run: |
-          # Mac auto-hébergé : le service du runner ne reprend pas forcément le PATH de la
-          # session (rustup introuvable après un redémarrage du service). Sans effet ailleurs.
-          if ! command -v rustup >/dev/null && [ -x "$HOME/.cargo/bin/rustup" ]; then
+          # Mac auto-hébergé : rustup peut manquer au PATH du service, ou au compte du runner
+          # (disparu le 30/12/2026). Installé alors pour ce seul compte, sans sudo ni retouche
+          # des profils shell. Sans effet sur les runners où rustup est trouvé.
+          if ! command -v rustup >/dev/null; then
+            if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
+            fi
             export PATH="$HOME/.cargo/bin:$PATH"
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           fi
