@@ -416,35 +416,40 @@ impl Audio {
                             .iter()
                             .map(|b| i16::from_le_bytes(*b)),
                     );
-                    while pending.len() >= BLOCK {
-                        let mut block: Vec<i16> = pending.drain(..BLOCK).collect();
-                        let settings = shared.settings.lock().unwrap().clone();
+                    // Thread de streaming cadencé par le micro, 100 blocs par seconde : blocs sur
+                    // la pile, sans allocation (pas d'attente sur l'allocateur, pas de gigue).
+                    for chunk in pending.as_chunks::<BLOCK>().0 {
+                        let mut block = *chunk;
+                        // Seuls les réglages utiles : cloner `Settings` copierait aussi les noms
+                        // des périphériques.
+                        let (rnnoise, input_gain, threshold_db, gating) = {
+                            let s = shared.settings.lock().unwrap();
+                            (s.rnnoise, s.input_gain, s.threshold_db, s.gating)
+                        };
                         if let Some(apm) = shared.apm.lock().unwrap().as_mut() {
                             // Estimation de départ ; l'anti-écho affine lui-même ce délai.
                             let _ = apm.set_stream_delay_ms(80);
                             let _ = apm.process_stream(&mut block, RATE, 1);
                         }
-                        let mut wave: Vec<f32> = block.iter().map(|s| *s as f32).collect();
-                        if settings.rnnoise {
+                        let mut wave = block.map(|s| s as f32);
+                        if rnnoise {
                             let mut clean = [0f32; BLOCK];
                             denoise.process_frame(&mut clean, &wave);
-                            wave.copy_from_slice(&clean);
+                            wave = clean;
                         }
-                        wave.iter_mut().for_each(|s| *s *= settings.input_gain);
-                        *shared.mic.lock().unwrap() =
-                            gate.run(&mut wave, settings.threshold_db, settings.gating);
+                        wave.iter_mut().for_each(|s| *s *= input_gain);
+                        *shared.mic.lock().unwrap() = gate.run(&mut wave, threshold_db, gating);
+                        let samples = wave.map(|s| s.clamp(-32768.0, 32767.0) as i16);
                         let frame = AudioFrame {
-                            data: wave
-                                .iter()
-                                .map(|s| s.clamp(-32768.0, 32767.0) as i16)
-                                .collect::<Vec<_>>()
-                                .into(),
+                            data: (&samples[..]).into(),
                             sample_rate: RATE as u32,
                             num_channels: 1,
                             samples_per_channel: BLOCK as u32,
                         };
                         let _ = futures_util::FutureExt::now_or_never(out.capture_frame(&frame));
                     }
+                    let used = pending.len() / BLOCK * BLOCK;
+                    pending.drain(..used);
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .build(),
@@ -486,7 +491,7 @@ impl Audio {
             gst_app::AppSrcCallbacks::builder()
                 .need_data(move |source, _| {
                     let keep = |of_stream: bool| !separate || of_stream == stream;
-                    let mut mixed = shared.mixer.lock().unwrap().mix(keep);
+                    let mixed = shared.mixer.lock().unwrap().mix(keep);
                     if !stream {
                         if let Some(apm) = shared.apm.lock().unwrap().as_mut() {
                             // La référence de l'anti-écho est une copie : la sortie reste intacte.
@@ -494,7 +499,11 @@ impl Audio {
                             let _ = apm.process_reverse_stream(&mut reference, RATE, 2);
                         }
                     }
-                    let bytes: Vec<u8> = mixed.iter_mut().flat_map(|s| s.to_le_bytes()).collect();
+                    // Taille connue d'avance : une allocation au lieu d'une dizaine (flat_map).
+                    let mut bytes = Vec::with_capacity(mixed.len() * 2);
+                    for sample in mixed {
+                        bytes.extend_from_slice(&sample.to_le_bytes());
+                    }
                     let mut buffer = gst::Buffer::from_mut_slice(bytes);
                     if let Some(b) = buffer.get_mut() {
                         b.set_pts(gst::ClockTime::from_mseconds(blocks * 10));
