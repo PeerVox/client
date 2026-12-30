@@ -146,6 +146,9 @@ struct Call {
     received: HashSet<String>,
     /// Son distant : `sid` de piste → identité, pour les niveaux des voix.
     voices: HashMap<String, String>,
+    /// Réception de chaque piste distante, par `sid` : le flux natif ne se termine pas avec la
+    /// piste, la tâche doit être arrêtée au désabonnement.
+    streams: HashMap<String, JoinHandle<()>>,
     tasks: Vec<JoinHandle<()>>,
 }
 
@@ -518,7 +521,7 @@ impl Engine {
 
     async fn leave(&self) {
         let call = std::mem::take(&mut *self.call.lock().unwrap());
-        for task in &call.tasks {
+        for task in call.tasks.iter().chain(call.streams.values()) {
             task.abort();
         }
         for (_, task) in self.frames.lock().unwrap().drain() {
@@ -564,6 +567,9 @@ impl Engine {
                 let mut call = self.call.lock().unwrap();
                 call.received.remove(&sid);
                 call.voices.remove(&sid);
+                if let Some(task) = call.streams.remove(&sid) {
+                    task.abort();
+                }
                 if let Some(watched) = call.videos.remove(&sid) {
                     watched.slot.close();
                 }
@@ -630,12 +636,16 @@ impl Engine {
                 if !stream {
                     call.voices.insert(sid.clone(), identity);
                 }
-                call.tasks.push(tokio::spawn(async move {
+                let key = sid.clone();
+                let task = tokio::spawn(async move {
                     let mut frames = NativeAudioStream::new(track.rtc_track(), 48_000, 2);
                     while let Some(frame) = frames.next().await {
                         engine.audio.push(&sid, &frame.data);
                     }
-                }));
+                });
+                if let Some(previous) = call.streams.insert(key, task) {
+                    previous.abort();
+                }
             }
             RemoteTrack::Video(track) => {
                 let slot = Arc::new(video::Slot::default());
@@ -647,15 +657,18 @@ impl Engine {
                     enabled: true,
                 };
                 let mut call = self.call.lock().unwrap();
-                if let Some(previous) = call.videos.insert(sid, watched) {
+                if let Some(previous) = call.videos.insert(sid.clone(), watched) {
                     previous.slot.close();
                 }
-                call.tasks.push(tokio::spawn(async move {
+                let task = tokio::spawn(async move {
                     let mut frames = NativeVideoStream::new(track.rtc_track());
                     while let Some(frame) = frames.next().await {
                         slot.put(frame.buffer.to_i420());
                     }
-                }));
+                });
+                if let Some(previous) = call.streams.insert(sid, task) {
+                    previous.abort();
+                }
             }
         }
     }
