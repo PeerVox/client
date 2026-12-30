@@ -181,6 +181,18 @@ describe('NativeRoom', () => {
     expect(audio.setNativeCall).toHaveBeenLastCalledWith(false);
   });
 
+  it('ne signale la qualité de connexion qu’à son changement, comme livekit-client', () => {
+    const qualities: string[] = [];
+    room.on(RoomEvent.ConnectionQualityChanged, (quality: string) => qualities.push(quality));
+    engine.emit({ ev: 'room', participants: [alice()] });
+    for (const quality of ['good', 'good', 'poor', 'poor', 'good']) {
+      engine.emit({ ev: 'quality', identity: 'a:Alice', quality });
+    }
+    engine.emit({ ev: 'quality', identity: 'moi:Moi', quality: 'excellent' });
+    engine.emit({ ev: 'quality', identity: 'moi:Moi', quality: 'excellent' });
+    expect(qualities).toEqual(['good', 'poor', 'good', 'excellent']);
+  });
+
   it('remplace la vidéo par un canvas de même apparence, puis la rend', async () => {
     const publication = (await room.localParticipant.setCameraEnabled(true))!;
     const box = document.createElement('div');
