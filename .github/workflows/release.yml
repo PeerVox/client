@@ -392,10 +392,16 @@ jobs:
           sccache --show-stats || true
           rm -rf target src-tauri/target
 
+  # Application de test signée ad hoc (ni Developer ID ni notarisation), GStreamer embarqué.
+  # Pas de mise à jour automatique : le manifeste ne couvre que Linux et Windows.
+  macos:
+    name: macOS arm64 DMG
+    uses: ./.github/workflows/macos.yml
+
   publish:
     name: Release GitHub et manifeste de mise à jour
     if: github.ref_type == 'tag'
-    needs: [checks, linux-x64, linux-arch, windows-x64]
+    needs: [checks, linux-x64, linux-arch, windows-x64, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
