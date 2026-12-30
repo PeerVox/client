@@ -1,8 +1,6 @@
 name: macOS
 
-# Application macOS (arm64) de test : .app et .dmg signés ad hoc, en artefact du run.
-# Pas encore publiée : il manque la signature Developer ID, la notarisation et GStreamer
-# embarqué (le moteur vocal utilise celui de Homebrew, à installer sur le Mac de test).
+# Application macOS (arm64) de test : .app autonome et .dmg signés ad hoc.
 on:
   pull_request:
     paths:
@@ -33,13 +31,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install toolchain and GStreamer
+      - name: Install toolchain and pinned GStreamer SDK
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
-          brew install gstreamer pkgconf
           rustup toolchain install stable --profile minimal
           node --version
+          version=1.28.10
+          base="https://gstreamer.freedesktop.org/data/pkg/osx/$version"
+          runtime="$RUNNER_TEMP/gstreamer-runtime.pkg"
+          devel="$RUNNER_TEMP/gstreamer-devel.pkg"
+          curl --fail --location --retry 3 "$base/gstreamer-1.0-$version-universal.pkg" --output "$runtime"
+          curl --fail --location --retry 3 "$base/gstreamer-1.0-devel-$version-universal.pkg" --output "$devel"
+          printf '%s  %s\n' \
+            'aefcfc170d13fdefc88823bfd0705da5e6cf7d9e99fd4c6f97145777aa3a67b9' "$runtime" \
+            '1ba986f922cf2c939b4cf43492f683cb787c4aa8ef52b43b6239c6f6dc5c6a40' "$devel" \
+            | shasum -a 256 --check
+          sudo installer -pkg "$runtime" -target /
+          sudo installer -pkg "$devel" -target /
+          PKG_CONFIG_PATH=/Library/Frameworks/GStreamer.framework/Versions/1.0/lib/pkgconfig \
+            /Library/Frameworks/GStreamer.framework/Versions/1.0/bin/pkg-config \
+            --exists gstreamer-app-1.0 gstreamer-video-1.0
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -55,15 +67,67 @@ jobs:
           cargo install --debug --locked --path xtask
           xtask build-macos
 
-      - name: Check the engine starts, and stops with its input
+      - name: Check bundled GStreamer and isolated engine startup
         run: |
           set -euo pipefail
-          engine=src-tauri/target/release/bundle/macos/PeerVox.app/Contents/MacOS/peervox-voice
+          app=src-tauri/target/release/bundle/macos/PeerVox.app
+          engine="$app/Contents/MacOS/peervox-voice"
+          framework="$app/Contents/Frameworks/GStreamer.framework/Versions/1.0"
+          plugins="$framework/lib/gstreamer-1.0"
+          scanner="$framework/libexec/gstreamer-1.0/gst-plugin-scanner"
+          inspect="$framework/bin/gst-inspect-1.0"
+          registry="$RUNNER_TEMP/peervox-gstreamer-registry.bin"
           test -x "$engine"
-          perl -e 'alarm 20; exec @ARGV' "$engine" </dev/null | tee adresse.json
+          test -x "$scanner"
+          test -x "$inspect"
+
+          # Retire les installations système du runner : les contrôles ci-dessous ne peuvent
+          # réussir qu'avec le framework et le scanner copiés dans PeerVox.app.
+          if brew list --formula --versions gstreamer >/dev/null 2>&1; then
+            brew unlink gstreamer
+            brew uninstall --ignore-dependencies gstreamer
+          fi
+          sudo mv /Library/Frameworks/GStreamer.framework "$RUNNER_TEMP/GStreamer.framework.host"
+
+          if find "$plugins" -type f -iname 'libgstgtk*.dylib' -print -quit | grep -q .; then
+            echo 'Le framework embarqué contient un plugin GTK, refus du bundle.' >&2
+            exit 1
+          fi
+
+          check_loads() {
+            if otool -L "$1" | grep -Eq '/opt/homebrew/|/usr/local/|/Library/Frameworks/GStreamer.framework/'; then
+              echo "Dépendance GStreamer externe dans $1" >&2
+              otool -L "$1" >&2
+              return 1
+            fi
+          }
+          check_loads "$engine"
+          while IFS= read -r -d '' binary; do
+            if file -b "$binary" | grep -q 'Mach-O'; then
+              check_loads "$binary"
+            fi
+          done < <(find "$framework" -type f -print0)
+
+          # Premier lancement : le scan à froid de tous les plugins précède l'adresse (gst::init).
+          gst_env=(
+            "GST_PLUGIN_SYSTEM_PATH=$plugins"
+            "GST_PLUGIN_SYSTEM_PATH_1_0=$plugins"
+            "GST_PLUGIN_PATH_1_0=$plugins"
+            "GST_PLUGIN_SCANNER=$scanner"
+            "GST_REGISTRY=$registry"
+            "GIO_EXTRA_MODULES=$framework/lib/gio/modules"
+          )
+          env -i HOME="$HOME" TMPDIR="$RUNNER_TEMP" PATH=/usr/bin:/bin "${gst_env[@]}" \
+            perl -e 'alarm 120; exec @ARGV' "$engine" </dev/null | tee adresse.json
           grep -q '"port"' adresse.json
-          # Bibliothèques hors système : tant qu'elles pointent vers Homebrew, l'app n'est pas autonome.
-          otool -L "$engine" | grep -v -E '/usr/lib/|/System/' || true
+
+          for factory in osxaudiosrc osxaudiosink avfvideosrc audioconvert audioresample \
+                         videoconvertscale videorate decodebin appsrc appsink jpegdec; do
+            details="$(env -i HOME="$HOME" TMPDIR="$RUNNER_TEMP" PATH=/usr/bin:/bin \
+              "${gst_env[@]}" "$inspect" "$factory")"
+            grep -q "$app/Contents/Frameworks/GStreamer.framework" <<<"$details"
+            echo "$factory : chargé depuis l'app"
+          done
 
       - name: Ad hoc signature and DMG
         run: |
@@ -75,7 +139,7 @@ jobs:
           hdiutil create -volname PeerVox -srcfolder "$app" -ov -format UDZO "dist/PeerVox-${GITHUB_SHA::7}-macos-aarch64.dmg"
           printf '%s\n' \
             'Application de test, signée ad hoc (pas de Developer ID ni de notarisation).' \
-            'Prérequis sur le Mac : brew install gstreamer (moteur vocal).' \
+            'GStreamer 1.28.10 est embarqué dans PeerVox.app.' \
             'Premier lancement : clic droit > Ouvrir, ou xattr -dr com.apple.quarantine /Applications/PeerVox.app' \
             > dist/LISEZMOI-macos.txt
 

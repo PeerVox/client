@@ -130,6 +130,7 @@ abstract class Participant<P extends Publication> {
   readonly trackPublications = new Map<string, P>();
   sid = '';
   name = '';
+  connectionQuality: ConnectionQuality = ConnectionQuality.Unknown;
 
   constructor(public identity: string) {}
 
@@ -439,8 +440,12 @@ export class NativeRoom extends Emitter {
           ? this.localParticipant
           : this.remoteParticipants.get(event.identity);
         const known = Object.values(ConnectionQuality) as string[];
-        const quality = known.includes(event.quality) ? event.quality : ConnectionQuality.Unknown;
-        if (participant) this.notify(RoomEvent.ConnectionQualityChanged, quality, participant);
+        const quality = known.includes(event.quality) ? event.quality as ConnectionQuality : ConnectionQuality.Unknown;
+        // Le SDK Rust transmet chaque relevé ; livekit-client ne signale que les changements
+        // (chaque signal recrée la carte des qualités du store et refait le rendu des abonnés).
+        if (!participant || participant.connectionQuality === quality) break;
+        participant.connectionQuality = quality;
+        this.notify(RoomEvent.ConnectionQualityChanged, quality, participant);
         break;
       }
       case 'state':
