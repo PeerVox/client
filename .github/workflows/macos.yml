@@ -142,6 +142,7 @@ jobs:
           codesign --verify --deep --strict "$app"
           mkdir -p dist
           hdiutil create -volname PeerVox -srcfolder "$app" -ov -format UDZO "dist/PeerVox-${BUILD_ID:-${GITHUB_SHA::7}}-macos-aarch64.dmg"
+          du -sh "$app" dist/*.dmg | tee -a "$GITHUB_STEP_SUMMARY"
           printf '%s\n' \
             'Application de test, signée ad hoc (pas de Developer ID ni de notarisation).' \
             'GStreamer 1.28.10 est embarqué dans PeerVox.app.' \
