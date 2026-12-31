@@ -183,7 +183,7 @@ async fn check_manifest<R: Runtime>(
     updater.check().await.map_err(|e| e.to_string())
 }
 
-#[cfg(not(desktop))]
+#[cfg(target_os = "ios")]
 async fn check_inner<R: Runtime>(
     _webview: &Webview<R>,
     _channel: &str,
@@ -259,14 +259,208 @@ impl Progress {
     }
 }
 
-#[cfg(not(desktop))]
+#[cfg(target_os = "ios")]
 async fn install_inner<R: Runtime>(_webview: &Webview<R>, _rid: u32) -> Result<(), String> {
     Err("mise à jour automatique indisponible sur cette plateforme".into())
+}
+
+// Android : l'APK annoncé par le manifeste (entrée `android-aarch64`) est
+// téléchargé par le module Kotlin, vérifié ici comme le fait le plugin updater
+// sur desktop (signature minisign + version signée), puis remis à l'installeur
+// du système, qui demande confirmation à l'utilisateur.
+
+/// Plateforme de l'APK dans le manifeste (convention `{os}-{arch}` du plugin updater).
+#[cfg(any(test, target_os = "android"))]
+const APK_PLATFORM: &str = "android-aarch64";
+
+/// APK annoncé : ressource gardée entre `update_check` et `update_install`.
+#[cfg(any(test, target_os = "android"))]
+#[derive(Debug, PartialEq)]
+struct ApkUpdate {
+    version: String,
+    url: String,
+    signature: String,
+}
+
+#[cfg(target_os = "android")]
+impl tauri::Resource for ApkUpdate {}
+
+/// Entrée Android du manifeste, seulement si sa version dépasse `current`.
+#[cfg(any(test, target_os = "android"))]
+fn apk_update(manifest: &str, current: &str) -> Result<Option<ApkUpdate>, String> {
+    let json: serde_json::Value = serde_json::from_str(manifest).map_err(|e| e.to_string())?;
+    let version = json["version"].as_str().ok_or("manifeste sans version")?;
+    let (Some(remote), Some(installed)) = (Version::parse(version), Version::parse(current)) else {
+        return Err(format!("version illisible : {version} ou {current}"));
+    };
+    let entry = &json["platforms"][APK_PLATFORM];
+    Ok(match (entry["url"].as_str(), entry["signature"].as_str()) {
+        (Some(url), Some(signature)) if remote > installed => Some(ApkUpdate {
+            version: version.to_owned(),
+            url: url.to_owned(),
+            signature: signature.to_owned(),
+        }),
+        _ => None,
+    })
+}
+
+/// Vérifie l'APK comme le plugin updater : signature minisign du fichier, puis
+/// version du commentaire de confiance (couvert par la signature) égale à celle annoncée.
+#[cfg(any(test, target_os = "android"))]
+fn verify_apk(data: &[u8], signature: &str, pubkey: &str, version: &str) -> Result<(), String> {
+    use base64::Engine;
+    let decode = |text: &str| {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(text.trim())
+            .map_err(|e| e.to_string())?;
+        String::from_utf8(bytes).map_err(|e| e.to_string())
+    };
+    let key = minisign_verify::PublicKey::decode(&decode(pubkey)?).map_err(|e| e.to_string())?;
+    let signature =
+        minisign_verify::Signature::decode(&decode(signature)?).map_err(|e| e.to_string())?;
+    key.verify(data, &signature, true)
+        .map_err(|e| format!("signature de l'APK invalide : {e}"))?;
+    let signed = signature
+        .trusted_comment()
+        .split('\t')
+        .find_map(|field| field.strip_prefix("version:"));
+    if signed.map(|v| v.trim_start_matches('v')) == Some(version.trim_start_matches('v')) {
+        Ok(())
+    } else {
+        Err(format!("l'APK n'est pas signé pour la version {version}"))
+    }
+}
+
+#[cfg(target_os = "android")]
+fn updates_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    // Seul ce dossier est partagé avec l'installeur (FileProvider du module Kotlin).
+    Ok(app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| e.to_string())?
+        .join("updates"))
+}
+
+/// Appel bloquant au module Kotlin, hors du runtime async.
+#[cfg(target_os = "android")]
+async fn apk_installer<R: Runtime>(
+    app: &AppHandle<R>,
+    call: impl FnOnce(&tauri_plugin_apk_installer::ApkInstaller<R>) -> Result<(), String>
+        + Send
+        + 'static,
+) -> Result<(), String> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        call(&app.state::<tauri_plugin_apk_installer::ApkInstaller<R>>())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_os = "android")]
+async fn check_apk<R: Runtime>(
+    app: &AppHandle<R>,
+    channel: &str,
+) -> Result<Option<ApkUpdate>, String> {
+    let url = channel_endpoint(channel)?.to_string();
+    let path = updates_dir(app)?.join(format!("{channel}.json"));
+    let target = path.clone();
+    apk_installer(app, move |installer| installer.download(&url, &target)).await?;
+    let manifest = fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    apk_update(&manifest, &app.package_info().version.to_string())
+}
+
+#[cfg(target_os = "android")]
+async fn check_inner<R: Runtime>(
+    webview: &Webview<R>,
+    channel: &str,
+) -> Result<serde_json::Value, String> {
+    let app = webview.app_handle();
+    let found = if channel == "preview" {
+        let (preview, stable) = tokio::join!(check_apk(app, channel), check_apk(app, "stable"));
+        newest(preview, stable, |update| Version::parse(&update.version))
+    } else {
+        check_apk(app, channel).await
+    }?;
+    let version = found.as_ref().map(|update| update.version.clone());
+    let rid = found.map(|update| webview.resources_table().add(update));
+    Ok(serde_json::json!({
+        "rid": rid,
+        "currentVersion": app.package_info().version.to_string(),
+        "version": version,
+        "date": null,
+        "body": null,
+        "rawJson": null,
+    }))
+}
+
+/// Télécharge et vérifie l'APK, puis ouvre l'installeur d'Android. Rend la main
+/// dès l'installeur affiché : Android remplace ensuite l'application.
+#[cfg(target_os = "android")]
+async fn install_inner<R: Runtime>(webview: &Webview<R>, rid: u32) -> Result<(), String> {
+    let update = webview
+        .resources_table()
+        .get::<ApkUpdate>(rid)
+        .map_err(|e| e.to_string())?;
+    let pubkey = option_env!("PEERVOX_UPDATE_PUBKEY")
+        .filter(|key| !key.is_empty())
+        .ok_or("clé publique de mise à jour absente de ce build")?;
+    let app = webview.app_handle();
+    let apk = updates_dir(app)?.join("PeerVox.apk");
+    let (url, target) = (update.url.clone(), apk.clone());
+    apk_installer(app, move |installer| installer.download(&url, &target)).await?;
+    let data = fs::read(&apk).map_err(|e| e.to_string())?;
+    if let Err(error) = verify_apk(&data, &update.signature, pubkey, &update.version) {
+        let _ = fs::remove_file(&apk);
+        return Err(error);
+    }
+    apk_installer(app, move |installer| installer.install(&apk)).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MANIFEST: &str = r#"{"version":"1.0.0-rc.55","platforms":{
+        "android-aarch64":{"url":"https://example.test/PeerVox.apk","signature":"c2ln"}}}"#;
+
+    #[test]
+    fn apk_propose_seulement_plus_recent() {
+        let update = apk_update(MANIFEST, "1.0.0-rc.54").unwrap().unwrap();
+        assert_eq!(update.version, "1.0.0-rc.55");
+        assert_eq!(update.url, "https://example.test/PeerVox.apk");
+        assert_eq!(update.signature, "c2ln");
+        assert_eq!(apk_update(MANIFEST, "1.0.0-rc.55"), Ok(None));
+        assert_eq!(apk_update(MANIFEST, "1.0.0"), Ok(None));
+        // Manifeste d'avant le support Android : rien à proposer.
+        assert_eq!(
+            apk_update(r#"{"version":"1.0.0","platforms":{}}"#, "1.0.0-rc.54"),
+            Ok(None)
+        );
+        assert!(apk_update("{}", "1.0.0-rc.54").is_err());
+    }
+
+    // Clé jetable générée pour ce test (clé privée détruite) ; fichier signé
+    // avec `tauri signer sign --app-version 1.2.3`.
+    const TEST_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIwMTZGRjZERjI3ODU0QjAKUldTd1ZIanliZjhXc0psOHBTT3dBekhRcEZiZlRmT2NaS1prRk5PQjhFd0gwVXpZMW9VQzNkZjUK";
+    const TEST_SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTd1ZIanliZjhXc0pFWVgrQUZRRU13WEswZkVsekRtNDl4bDVnOUZxVW83cll4YU1JWGE4bUF5akN0Y0VkS3hXcGpuYXYzTktkSFExdkgzZEEyWXZEdmhRRnc4VTg1RHdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzE4MzUyCWZpbGU6ZGF0YS5iaW4JdmVyc2lvbjoxLjIuMwpRcUt1bGZJY2lUWTBtb0RWd3ZORHloeDVlem81Wnp2RnltazF0aW82U3JFRlVOaW8rUDA5TFE0YXhhZEd4MUllWVNwdjZPTjZDTUlVblBYdUxidkVCQT09Cg==";
+
+    #[test]
+    fn apk_verifie_signature_et_version_signee() {
+        let data = b"apk de test";
+        assert_eq!(
+            verify_apk(data, TEST_SIGNATURE, TEST_PUBKEY, "1.2.3"),
+            Ok(())
+        );
+        assert_eq!(
+            verify_apk(data, TEST_SIGNATURE, TEST_PUBKEY, "v1.2.3"),
+            Ok(())
+        );
+        // Fichier modifié, ou signature d'une autre version rejouée.
+        assert!(verify_apk(b"apk modifie", TEST_SIGNATURE, TEST_PUBKEY, "1.2.3").is_err());
+        assert!(verify_apk(data, TEST_SIGNATURE, TEST_PUBKEY, "1.2.4").is_err());
+        assert!(verify_apk(data, "pas du base64", TEST_PUBKEY, "1.2.3").is_err());
+    }
 
     #[test]
     fn canal_valide_ou_refuse() {

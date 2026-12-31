@@ -1,0 +1,17 @@
+[package]
+name = "tauri-plugin-apk-installer"
+version = "0.1.0"
+description = "Téléchargement et installation d'un APK de mise à jour (Android)"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+# Exigé par tauri-plugin : relie la bibliothèque Android au projet Gradle de l'application.
+links = "tauri-plugin-apk-installer"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

@@ -146,4 +146,45 @@ describe('tauriUpdater', () => {
       vi.useRealTimers();
     }
   });
+
+  describe('Android', () => {
+    const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36';
+    beforeEach(() => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ANDROID_UA);
+    });
+
+    it('« Plus tard » non retenu : la vérification suivante repropose la version', async () => {
+      const { updater } = await load();
+      invoke.mockResolvedValue({ rid: 3, currentVersion: '1.0.0', version: '1.1.0' });
+      await updater.checkForUpdates('preview');
+      updater.dismiss('1.1.0');
+      expect(updater.getSnapshot().dismissedVersion).toBe('1.1.0');
+      expect(localStorage.getItem('backspace.update.dismissedVersion')).toBeNull();
+      await updater.checkForUpdates('preview');
+      expect(updater.getSnapshot()).toMatchObject({ dismissedVersion: null, status: { phase: 'ready', version: '1.1.0' } });
+    });
+
+    it('installation : installeur ouvert sans relance, la mise à jour reste proposée', async () => {
+      const { updater } = await load();
+      invoke.mockImplementation(async (cmd: string) =>
+        cmd === 'update_check' ? { rid: 3, currentVersion: '1.0.0', version: '1.1.0' } : undefined);
+      await updater.checkForUpdates('preview');
+      await updater.installUpdate();
+      expect(invoke).toHaveBeenCalledWith('update_install', { rid: 3 });
+      expect(relaunch).not.toHaveBeenCalled();
+      expect(updater.getSnapshot().status).toEqual({ phase: 'ready', version: '1.1.0' });
+      expect(unlisten).toHaveBeenCalled();
+    });
+
+    it('installation en échec : erreur relancée, nouvel essai possible', async () => {
+      const { updater } = await load();
+      invoke.mockImplementation(async (cmd: string) => {
+        if (cmd === 'update_check') return { rid: 3, currentVersion: '1.0.0', version: '1.1.0' };
+        throw new Error('signature de l\'APK invalide');
+      });
+      await updater.checkForUpdates('preview');
+      await expect(updater.installUpdate()).rejects.toThrow('signature');
+      expect(updater.getSnapshot().status).toEqual({ phase: 'ready', version: '1.1.0' });
+    });
+  });
 });

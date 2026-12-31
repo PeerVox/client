@@ -23,6 +23,13 @@ on:
         required: false
       ANDROID_KEY_PASSWORD:
         required: false
+      # Mise à jour dans l'application : l'APK est signé minisign comme les paquets desktop.
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+      TAURI_SIGNING_PUBLIC_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -48,6 +55,10 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # Compilés dans l'APK (build.rs) : clé publique et adresse des manifestes de mise à jour.
+      TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+      PEERVOX_UPDATE_BASE_URL: ${{ vars.PEERVOX_UPDATE_BASE_URL }}
     steps:
       - uses: actions/checkout@v7
 
@@ -87,7 +98,18 @@ jobs:
 
       - name: Build APK
         working-directory: src-tauri
-        run: tauri android build --apk --target aarch64 --ci --config "$TAURI_CONFIG"
+        run: |
+          set -euo pipefail
+          # versionCode croissant d'une rc à l'autre (Android refuse de revenir en arrière) :
+          # 1.0.0-rc.54 -> 10000054, 1.0.0 -> 10000999.
+          version="$(jq -r .version tauri.conf.json)"
+          IFS=. read -r major minor patch <<< "${version%%-*}"
+          rc=999
+          if [[ "$version" =~ -rc\.([0-9]+)$ ]]; then rc="${BASH_REMATCH[1]}"; fi
+          code=$(( (major * 10000 + minor * 100 + patch) * 1000 + rc ))
+          config="$(jq -c --argjson code "$code" '. * {bundle: {android: {versionCode: $code}}}' <<< "$TAURI_CONFIG")"
+          echo "versionCode $code ($version)" >> "$GITHUB_STEP_SUMMARY"
+          tauri android build --apk --target aarch64 --ci --config "$config"
 
       - name: Sign APK
         env:
@@ -132,6 +154,33 @@ jobs:
             > dist/LISEZMOI-android.txt
           cat dist/LISEZMOI-android.txt >> "$GITHUB_STEP_SUMMARY"
           echo "APK $kind : $apk" >> "$GITHUB_STEP_SUMMARY"
+
+      # Au tag : signature minisign de l'APK pour le manifeste de mise à jour (xtask publish).
+      - name: Sign APK for in-app updates
+        if: github.ref_type == 'tag'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAURI_SIGNING_PUBLIC_KEY" ]]; then
+            echo "::warning::Secrets TAURI_SIGNING_* absents : android-aarch64 non signé"
+            exit 0
+          fi
+          apk="$(find dist -name '*.apk' -print -quit)"
+          tauri signer sign --app-version "${BUILD_ID#v}" "$apk"
+          mkdir -p signatures
+          mv "$apk.sig" signatures/android-aarch64.sig
+          basename "$apk" > signatures/android-aarch64.name
+
+      - name: Transmit updater signature
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: signature-android-aarch64
+          path: signatures/
+          if-no-files-found: ignore
+          retention-days: 3
 
       # Au tag, release.yml publie tous les artefacts distribution-*.
       - if: github.ref_type == 'tag'

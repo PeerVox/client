@@ -13,7 +13,7 @@ Réimplémentation native en **Rust** du client [Backspace](https://github.com/T
 - **Commit upstream de référence :** `c3290e3c8c1077dbaefc71d215113406096eaafe` (v1.12.0, 2026-11-25)
 - **Version modifiée :** PeerVox est dérivé de Backspace ; il n'est pas la version officielle.
 - **Licence :** AGPL-3.0-only (compatible upstream — mentions upstream respectées)
-- **Plateformes cibles :** Windows, Linux, macOS
+- **Plateformes cibles :** Windows, Linux, macOS ; Android et iPhone en test
 
 ## Portage en Rust : 95 %
 
@@ -37,7 +37,9 @@ Les versions sont publiées sur la page [Releases](https://github.com/PeerVox/cl
 |---|---|---|
 | Linux x86_64 | `install.sh` ci-dessous (AppImage, deb ou rpm) | ✅ AppImage |
 | Windows x64 | `PeerVox-<version>-win-x64-setup.exe` (installeur) ou `-win-x64.exe` (portable) | ✅ installeur |
-| macOS | pas encore de paquet : [compilation depuis les sources](docs/BUILD_MACOS.md) | — |
+| macOS (Apple Silicon) | `PeerVox-<version>-macos-aarch64.dmg` (test, signature ad hoc) | — |
+| Android (arm64) | `PeerVox-<version>-android-aarch64.apk` (test) | ✅ dans l'application |
+| iPhone (arm64) | `PeerVox-<version>-ios-aarch64-unsigned.ipa` (test, non signée) | — |
 
 ### Linux
 
@@ -68,12 +70,46 @@ Les exécutables ne sont pas encore signés (Authenticode) : Windows SmartScreen
 
 ### macOS
 
-Aucun paquet n'est publié pour l'instant ; la publication (application signée et notarisée par Apple) est en préparation. En attendant : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md).
+Le `.dmg` arm64 est une application de test : signature ad hoc, sans Developer ID ni notarisation. Au premier lancement, clic droit sur l'application puis « Ouvrir » (ou `xattr -dr com.apple.quarantine /Applications/PeerVox.app`). GStreamer est embarqué. Pas encore de mise à jour intégrée. Compilation : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md).
+
+### Android
+
+Téléchargez l'APK sur le téléphone, autorisez l'installation depuis des sources inconnues, puis ouvrez le fichier. L'application est en test : les appels passent par la WebView, sans notification quand elle est en arrière-plan.
+
+Mise à jour : quand une version plus récente est publiée, l'application propose « Update » ou « Later ». « Later » n'est pas retenu : la proposition revient au lancement suivant, puis toutes les 4 heures. L'APK est téléchargé, sa signature minisign est vérifiée (même clé que les mises à jour desktop), puis Android demande de confirmer l'installation. La première fois, Android demande aussi d'autoriser PeerVox à installer des applications.
+
+Les mises à jour exigent que chaque APK soit signé avec la même clé Android : voir [Clé de signature Android](#clé-de-signature-android). Un APK signé avec une autre clé (build de test) doit être désinstallé avant d'installer le suivant.
+
+### iPhone
+
+La `.ipa` n'est pas signée : elle ne s'installe pas telle quelle. Il faut la resigner avec un identifiant Apple (Sideloadly, AltStore) en attendant un compte Apple Developer. Pas de mise à jour dans l'application : iOS ne l'autorise pas hors App Store et TestFlight.
 
 ## Compilation depuis les sources
 
 - macOS : [`docs/BUILD_MACOS.md`](docs/BUILD_MACOS.md)
 - Windows : [Compilation Windows](https://github.com/PeerVox/client/wiki/Compilation-Windows)
+
+### Clé de signature Android
+
+La CI (`.github/workflows/mobile.yml`) signe l'APK avec la clé fournie par ces secrets du dépôt. Sans eux, elle génère une clé jetable à chaque build, et Android refuse alors toute mise à jour par-dessus l'installation existante.
+
+| Secret | Contenu |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | fichier keystore (`.jks`) encodé en base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | mot de passe du keystore |
+| `ANDROID_KEY_ALIAS` | alias de la clé |
+| `ANDROID_KEY_PASSWORD` | mot de passe de la clé |
+
+Création, sur un poste de confiance (jamais dans un dépôt ni dans un outil tiers) :
+
+```sh
+keytool -genkeypair -v -keystore peervox-release.jks -alias peervox -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 peervox-release.jks   # valeur de ANDROID_KEYSTORE_BASE64
+```
+
+Gardez une copie du keystore et de ses mots de passe hors du dépôt : sans eux, aucune mise à jour n'est plus possible pour les téléphones déjà installés.
+
+Au tag, l'APK est aussi signé avec minisign (`TAURI_SIGNING_*`, comme les paquets desktop) et ajouté au manifeste de mise à jour sous `android-aarch64`. Son `versionCode` augmente d'une version à l'autre : `1.0.0-rc.54` donne 10000054, `1.0.0` donnera 10000999.
 
 ## Principes
 

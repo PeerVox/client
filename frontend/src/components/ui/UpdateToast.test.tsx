@@ -226,3 +226,41 @@ describe('UpdateToast, older desktop app', () => {
     expect(useUpdateStore.getState().legacyBridge).toBe(true);
   });
 });
+
+describe('UpdateToast, Android', () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 8)');
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows a dialog: Update installs, Later dismisses', async () => {
+    installHost({ capability: 'auto', dismissedVersion: null, status: { phase: 'ready', version: '1.0.4' } });
+    render(<UpdateToast />);
+    expect(await screen.findByText('Update available')).toBeInTheDocument();
+    expect(screen.getByText(/PeerVox 1\.0\.4 is available/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Update' }));
+    expect(stubs.installUpdate).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }));
+    expect(stubs.dismissUpdate).toHaveBeenCalledWith('1.0.4');
+  });
+
+  it('stays open while downloading, buttons disabled', async () => {
+    installHost({
+      capability: 'auto',
+      dismissedVersion: null,
+      status: { phase: 'downloading', version: '1.0.4', percent: 0, bytesPerSecond: 0 },
+    });
+    render(<UpdateToast />);
+    expect(await screen.findByText('Downloading the update…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Later' })).toBeDisabled();
+  });
+
+  it('renders nothing once dismissed', async () => {
+    installHost({ capability: 'auto', dismissedVersion: '1.0.4', status: { phase: 'ready', version: '1.0.4' } });
+    render(<UpdateToast />);
+    await waitFor(() => expect(useUpdateStore.getState().snapshot).not.toBeNull());
+    expect(screen.queryByText('Update available')).not.toBeInTheDocument();
+  });
+});

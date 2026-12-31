@@ -17,7 +17,13 @@
     },
     "restartNow": "立即重启",
     "download": "下载",
-    "later": "稍后"
+    "later": "稍后",
+    "mobile": {
+      "title": "有可用更新",
+      "body": "PeerVox {{version}} 已发布。Android 会请你确认安装。",
+      "install": "更新",
+      "downloading": "正在下载更新…"
+    }
   },
   "window": {
     "controls": "窗口控制",
