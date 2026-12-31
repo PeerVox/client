@@ -3,6 +3,14 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.54]
+
+### Android et iPhone (test)
+- Android : l'application ne se ferme plus en rejoignant un salon vocal ou en prévisualisant la caméra (blocage à la demande d'accès au micro ou à la caméra).
+- Le logo PeerVox remplace l'icône par défaut sur Android et iPhone.
+- Balayer un message vers la droite pour y répondre (une légère vibration confirme).
+- Choix de la caméra avant ou arrière avant de rejoindre, et bouton pour basculer pendant l'appel.
+
 ## [1.0.0-rc.53]
 
 ### Android et iPhone (test)
