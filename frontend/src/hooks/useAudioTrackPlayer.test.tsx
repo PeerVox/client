@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAudioTrackPlayer } from './useAudioTrackPlayer';
 
@@ -54,10 +54,18 @@ vi.mock('../audio/AudioManager', () => ({
 // Ces tests portent sur le chemin Web Audio ; jsdom sous Linux serait pris pour WebKitGTK.
 vi.mock('../utils/webkitGtk', () => ({ isWebKitGtk: () => false }));
 
+const platform = vi.hoisted(() => ({ mobileShell: false }));
+vi.mock('../platform/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../platform/platform')>()),
+  isTauriShell: () => platform.mobileShell,
+  isMobileOs: () => platform.mobileShell,
+}));
+
 const fakeTrack = {} as MediaStreamTrack;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  platform.mobileShell = false;
   mocks.ensureContext.mockReturnValue(mocks.voiceCtx);
   mocks.ensureStreamContext.mockReturnValue(mocks.streamCtx);
   mocks.getMasterOutput.mockReturnValue(mocks.voiceMaster);
@@ -115,5 +123,30 @@ describe('useAudioTrackPlayer bus routing', () => {
     act(() => rerender({ volume: 0.5 }));
 
     expect(mocks.resumeStreamContext).not.toHaveBeenCalled();
+  });
+});
+
+describe('useAudioTrackPlayer in the mobile Tauri shell', () => {
+  function Player(props: { volume: number; muted: boolean }) {
+    const ref = useAudioTrackPlayer({ track: fakeTrack, ...props });
+    return <audio ref={ref} data-testid="player" />;
+  }
+
+  it('plays through the <audio> element, without Web Audio', () => {
+    platform.mobileShell = true;
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const { getByTestId, rerender } = render(<Player volume={0.8} muted={false} />);
+    const element = getByTestId('player') as HTMLAudioElement;
+
+    expect(play).toHaveBeenCalled();
+    expect(element.muted).toBe(false);
+    expect(element.volume).toBeCloseTo(0.8);
+    expect(mocks.ensureContext).not.toHaveBeenCalled();
+    expect(mocks.voiceCtx.createMediaStreamSource).not.toHaveBeenCalled();
+
+    rerender(<Player volume={2} muted />);
+    expect(element.muted).toBe(true);
+    expect(element.volume).toBe(1);
+    play.mockRestore();
   });
 });

@@ -2,6 +2,19 @@ import { useRef, useEffect } from 'react';
 import { AudioManager } from '../audio/AudioManager';
 import { isNativeTrack } from '../nativeVoice/media';
 import { isWebKitGtk } from '../utils/webkitGtk';
+import { isMobileOs, isTauriShell } from '../platform/platform';
+
+/**
+ * Lecture directe par l'élément <audio>, sans Web Audio :
+ * - WebKitGTK : une piste WebRTC distante passée à Web Audio n'y donne que du
+ *   silence (mesuré, voir `e2e/webkit-media/playback.ts`) ;
+ * - WebView Android et iOS du shell Tauri : avec Web Audio, aucun son des autres
+ *   participants (constaté sur Android). L'élément <audio> y est le chemin de
+ *   lecture WebRTC standard.
+ */
+function playsThroughElement(): boolean {
+  return isWebKitGtk() || (isTauriShell() && isMobileOs());
+}
 
 interface UseAudioTrackPlayerOptions {
   track: MediaStreamTrack | null;
@@ -35,9 +48,8 @@ interface UseAudioTrackPlayerOptions {
  *   - Full volume range (0.0 – 4.0+) via GainNode
  *   - Smooth transitions via setTargetAtTime (no clicks/pops)
  *
- * WebKitGTK is the exception: a remote WebRTC track fed to Web Audio comes out
- * as pure silence there (measured, see `e2e/webkit-media/playback.ts`), so the
- * <audio> element is the output. Volume is then capped at 100%.
+ * Exceptions where the <audio> element is the output (see `playsThroughElement`).
+ * Volume is then capped at 100%.
  */
 export function useAudioTrackPlayer(
   opts: UseAudioTrackPlayerOptions,
@@ -85,14 +97,14 @@ export function useAudioTrackPlayer(
     // stops the audio pipeline for that track entirely.
     if (audioEl) {
       // Mute and volume first: no audible burst when a muted track arrives.
-      const direct = isWebKitGtk();
+      const direct = playsThroughElement();
       audioEl.muted = direct ? mutedRef.current : true;
       audioEl.volume = direct ? Math.min(1, volumeRef.current) : 0;
       audioEl.srcObject = new MediaStream([track]);
       audioEl.play().catch(() => {});
     }
 
-    if (isWebKitGtk()) return;
+    if (playsThroughElement()) return;
 
     // --- Web Audio pipeline for actual output ---
     // Screen-share audio plays through the stream bus (separate AudioContext
@@ -138,7 +150,7 @@ export function useAudioTrackPlayer(
       track.setGain(muted ? 0 : volume);
       return;
     }
-    if (isWebKitGtk()) {
+    if (playsThroughElement()) {
       const el = audioRef.current;
       if (el) {
         el.muted = muted;
