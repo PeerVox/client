@@ -47,6 +47,7 @@ import { memberNameColor } from '../../utils/memberGroups';
 import { homeOrigin } from '../../platform/homeInstance';
 import { isEditableTarget } from '../../utils/editableTarget';
 import { describeContentImage, MessageImagePreviewContext, type MessageImage } from './messageImagePreview';
+import { SWIPE_REPLY_THRESHOLD_PX, useSwipeToReply } from '../../hooks/useSwipeToReply';
 
 interface MessageProps {
   message: MessageWithUser | PendingMessageView;
@@ -278,6 +279,11 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const startReply = (): void => {
     if (channelKey) setReplyTo(channelKey, message);
   };
+  // Same rule as the menu's Reply item (messageMenuItems).
+  const swipe = useSwipeToReply({
+    enabled: isMobile && (isDmMessage || canSendMessages) && !isDeadDmThread && !pending && !isEditing,
+    onReply: startReply,
+  });
 
   const _FALLBACK_USER = { id: '', username: '', createdAt: 0, isAdmin: false, replicatedInstances: [] } as unknown as User;
   const _rawMsgUser = message.user ?? null;
@@ -566,6 +572,7 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
           ? 'bg-accent-amber/10 border-l-2 border-l-accent-amber hover:bg-accent-amber/15'
           : 'hover:bg-[rgba(255,255,255,0.025)]'
       }`}
+      style={swipe.pull ? { transform: `translateX(${swipe.pull}px)` } : undefined}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => {
         setIsHovered(false);
@@ -947,7 +954,24 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
 
   return (
     <>
-      <div data-context-menu onContextMenu={handleContextMenu}>
+      <div
+        data-context-menu
+        onContextMenu={handleContextMenu}
+        {...swipe.handlers}
+        className={isMobile ? `relative touch-pan-y ${swipe.pull ? 'overflow-x-clip' : ''}` : undefined}
+      >
+        {swipe.pull > 0 && (
+          <div
+            aria-hidden="true"
+            data-testid="swipe-reply-icon"
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-txt-secondary"
+            style={{ opacity: Math.min(swipe.pull / SWIPE_REPLY_THRESHOLD_PX, 1) }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M10 9V5L3 12L10 19V14.9C15 14.9 18.5 16.5 21 20C20 15 17 10 10 9Z" />
+            </svg>
+          </div>
+        )}
         {/* A message still being sent has no menu, so its images open the plain preview. */}
         <MessageImagePreviewContext.Provider value={pending ? null : openImagePreviewFromMessage}>
           {content}

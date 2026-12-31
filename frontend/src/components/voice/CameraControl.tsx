@@ -5,7 +5,8 @@ import { useFloatingPosition } from '../../hooks/useFloatingPosition';
 import { usePortalContainer } from '../../hooks/usePortalContainer';
 import { useUIStore } from '../../stores/uiStore';
 import { useVoiceStore } from '../../stores/voiceStore';
-import { handleCameraAction, handleCameraPauseAction } from '../../utils/voiceActions';
+import { handleCameraAction, handleCameraFlipAction, handleCameraPauseAction, liveCameraDeviceId } from '../../utils/voiceActions';
+import { flipTarget, uniqueFacing } from '../../utils/cameraDevices';
 
 interface CameraControlProps {
   className: string;
@@ -79,6 +80,16 @@ export function CameraControl({ className, activeClassName, pausedClassName, dev
     setDeviceId(id);
     closeMenu();
   };
+  const flipCamera = () => {
+    handleCameraFlipAction(devices ?? []);
+    closeMenu();
+  };
+  const canFlip = open && !!devices && flipTarget(devices, liveCameraDeviceId() ?? deviceId) !== null;
+  const deviceName = (device: MediaDeviceInfo, index: number): string => {
+    const facing = uniqueFacing(device, devices ?? []);
+    if (facing) return t(facing === 'front' ? 'camera.front' : 'camera.back');
+    return device.label || t('camera.fallbackName', { index: index + 1 });
+  };
   const label = t(isCameraOn ? 'camera.options' : 'camera.turnOn');
   const itemClass = 'block w-full px-3 py-2 text-left text-sm rounded hover:bg-interactive-hover aria-pressed:bg-interactive-hover aria-pressed:font-semibold disabled:opacity-50';
 
@@ -113,6 +124,11 @@ export function CameraControl({ className, activeClassName, pausedClassName, dev
           aria-label={label}
           className="w-56 max-h-[calc(65*var(--app-dvh))] overflow-y-auto glass rounded-lg p-1.5 text-txt-primary"
         >
+          {canFlip && (
+            <button type="button" className={itemClass} onClick={flipCamera} disabled={busy}>
+              {t('camera.flip')}
+            </button>
+          )}
           <button ref={pauseRef} type="button" className={itemClass} onClick={changePause} disabled={busy || (isAfk && isPaused)}>
             {t(isPaused ? 'camera.resume' : 'camera.pause')}
           </button>
@@ -140,7 +156,7 @@ export function CameraControl({ className, activeClassName, pausedClassName, dev
                   aria-pressed={deviceId === device.deviceId}
                   onClick={() => pickCamera(device.deviceId)}
                 >
-                  {device.label || t('camera.fallbackName', { index: index + 1 })}
+                  {deviceName(device, index)}
                 </button>
               ))}
             </div>

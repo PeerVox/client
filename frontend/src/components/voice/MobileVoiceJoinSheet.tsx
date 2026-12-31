@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation, Trans } from 'react-i18next';
 import { useVoiceStore } from '../../stores/voiceStore';
+import { listCameras, uniqueFacing } from '../../utils/cameraDevices';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useDragToClose } from '../../hooks/useDragToClose';
 import { VoiceUserRow } from './VoiceUserRow';
@@ -152,17 +153,8 @@ export function MobileVoiceJoinSheet({
     let cancelled = false;
     const enumerate = async () => {
       try {
-        const all = await navigator.mediaDevices.enumerateDevices();
-        if (cancelled) return;
-        const seen = new Set<string>();
-        const cams: MediaDeviceInfo[] = [];
-        for (const d of all) {
-          if (d.kind !== 'videoinput') continue;
-          if (seen.has(d.deviceId)) continue;
-          seen.add(d.deviceId);
-          cams.push(d);
-        }
-        setCameraDevices(cams);
+        const cams = await listCameras();
+        if (!cancelled) setCameraDevices(cams);
       } catch {
         if (!cancelled) setCameraDevices([]);
       }
@@ -385,13 +377,19 @@ export function MobileVoiceJoinSheet({
     setPreviewError(null);
   }, [stopPreview]);
 
+  const cameraName = useCallback((device: MediaDeviceInfo, index: number): string => {
+    const facing = uniqueFacing(device, cameraDevices);
+    if (facing) return t(facing === 'front' ? 'voice:camera.front' : 'voice:camera.back');
+    return device.label || t('voice:camera.fallbackName', { index: index + 1 });
+  }, [cameraDevices, t]);
+
   // Derived: do we have multiple cameras to expose a picker for?
   const showCameraPicker = permState === 'granted' && cameraDevices.length > 1;
   const selectedCameraLabel = useMemo(() => {
     if (cameraDeviceId === null) return t('voice:camera.auto');
-    const d = cameraDevices.find((c) => c.deviceId === cameraDeviceId);
-    return d?.label || t('voice:camera.selected');
-  }, [cameraDeviceId, cameraDevices, t]);
+    const index = cameraDevices.findIndex((c) => c.deviceId === cameraDeviceId);
+    return index < 0 ? t('voice:camera.selected') : cameraName(cameraDevices[index]!, index);
+  }, [cameraDeviceId, cameraDevices, cameraName, t]);
 
   return createPortal(
     <>
@@ -678,7 +676,7 @@ export function MobileVoiceJoinSheet({
                 cameraDeviceId === d.deviceId ? 'text-txt-primary' : 'text-txt-secondary'
               } active:bg-interactive-hover`}
             >
-              {d.label || t('voice:camera.fallbackName', { index: i + 1 })}
+              {cameraName(d, i)}
             </button>
           ))}
         </div>

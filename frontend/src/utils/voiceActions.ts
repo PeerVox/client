@@ -9,6 +9,7 @@ import { dmCallOrigin, dmCallRoomKey, sendDmCallEnd } from './dmCall';
 import { CAMERA_PRESET, stopScreenShare } from './screenShare';
 import { openScreenShareSetup } from '../stores/screenShareSetupStore';
 import { isWebKitGtk } from './webkitGtk';
+import { flipTarget } from './cameraDevices';
 
 // Older clients leave an unnamed, muted publication when they turn their camera off.
 export const CAMERA_TRACK_NAME = 'camera';
@@ -218,6 +219,25 @@ export async function handleCameraPauseAction(paused: boolean): Promise<void> {
     if (paused) await publication.mute();
     else await publication.unmute();
   });
+}
+
+/** The device the published camera films with, or null without a camera. */
+export function liveCameraDeviceId(): string | null {
+  const track = getActiveRoom()?.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+  return track?.mediaStreamTrack.getSettings().deviceId ?? null;
+}
+
+/**
+ * Front/back flip during a call: selects the camera facing the other way. The
+ * useLiveKit hot-swap effect follows `cameraDeviceId` and switches the live
+ * track in place. Returns false when there is no camera to flip to.
+ */
+export function handleCameraFlipAction(devices: MediaDeviceInfo[]): boolean {
+  const { cameraDeviceId, setCameraDeviceId } = useVoiceStore.getState();
+  const target = flipTarget(devices, liveCameraDeviceId() ?? cameraDeviceId);
+  if (!target) return false;
+  setCameraDeviceId(target);
+  return true;
 }
 
 /**

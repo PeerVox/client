@@ -12,7 +12,7 @@
  * If anyone re-introduces the avatar-only mobile grid, this test fails.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DmChannel } from '@peervox/shared';
 import { MemoryRouter } from 'react-router-dom';
@@ -69,6 +69,8 @@ vi.mock('../../utils/voiceActions', async (importOriginal) => {
   resumeAfkMedia: original.resumeAfkMedia,
   handleCameraAction: vi.fn(),
   handleCameraPauseAction: vi.fn(),
+  handleCameraFlipAction: vi.fn(),
+  liveCameraDeviceId: vi.fn(() => 'cam-front'),
   handleDisconnectAction: vi.fn(),
   handleScreenShareAction: vi.fn(),
   toggleMuteFromControl: vi.fn(),
@@ -405,6 +407,31 @@ describe('MobileVoiceFullScreen', () => {
     expect(handleCameraPauseAction).toHaveBeenLastCalledWith(false);
     await userEvent.click(screen.getByRole('button', { name: 'Turn camera off' }));
     expect(handleCameraAction).toHaveBeenCalledOnce();
+  });
+});
+
+describe('MobileVoiceFullScreen camera flip', () => {
+  it('lists the cameras once the camera is on, names front and back, and flips', async () => {
+    const { handleCameraFlipAction } = await import('../../utils/voiceActions');
+    const cameras = [
+      { kind: 'videoinput', deviceId: 'cam-front', label: 'camera2 1, facing front', groupId: '' },
+      { kind: 'videoinput', deviceId: 'cam-back', label: 'camera2 0, facing back', groupId: '' },
+    ];
+    // Before the grant, the WebView hides the ids: nothing to choose from.
+    const enumerateDevices = vi.spyOn(navigator.mediaDevices, 'enumerateDevices')
+      .mockResolvedValue([{ kind: 'videoinput', deviceId: '', label: '', groupId: '' } as MediaDeviceInfo]);
+    const participant = makeParticipant({ isLocal: true, isCameraOn: true });
+
+    renderScreen();
+    enumerateDevices.mockResolvedValue(cameras as MediaDeviceInfo[]);
+    act(() => useVoiceStore.setState({ isCameraOn: true, participants: [participant] }));
+    await userEvent.click(screen.getByRole('button', { name: 'Camera options' }));
+
+    expect(await screen.findByRole('button', { name: 'Front camera' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back camera' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Flip camera (front/back)' }));
+    expect(handleCameraFlipAction).toHaveBeenCalledWith(cameras);
+    enumerateDevices.mockRestore();
   });
 });
 
