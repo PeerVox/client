@@ -398,10 +398,20 @@ jobs:
     name: macOS arm64 DMG
     uses: ./.github/workflows/macos.yml
 
+  mobile:
+    name: Android APK et iOS IPA
+    uses: ./.github/workflows/mobile.yml
+    # Keystore Android facultatif : sans lui, l'APK est signé avec une clé jetable.
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
   publish:
     name: Release GitHub et manifeste de mise à jour
     if: github.ref_type == 'tag'
-    needs: [checks, linux-x64, linux-arch, windows-x64, macos]
+    needs: [checks, linux-x64, linux-arch, windows-x64, macos, mobile]
     runs-on: ubuntu-latest
     permissions:
       contents: write
