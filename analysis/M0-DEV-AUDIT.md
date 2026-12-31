@@ -1,7 +1,7 @@
 # Audit M0-dev — rapport
 
 Date : 17/12/2026 · Branche `feat/v1.0.0` · Dernier commit audité : `bfa6431`
-Méthode : commandes relancées (build, test, clippy, `cargo tree`) et relecture du code de `protocol`, `transport`, `core`, `app`, `ui`, `media`. Indépendant des statuts Herdr.
+Méthode : commandes relancées (build, test, clippy, `cargo tree`) et relecture du code de `protocol`, `transport`, `core`, `app`, `ui`, `media`. Indépendant des statuts déclarés par les agents.
 **Limite** : `crates/secrets` n'a pas pu être lu (règle de refus de l'environnement sur ce chemin, non contournée). Le verdict sur cette crate repose uniquement sur les tests (6 PASS) et des indices indirects.
 
 ## 1. Verdict global

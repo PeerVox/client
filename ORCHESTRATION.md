@@ -6,51 +6,10 @@ Ces règles s'appliquent à toute la durée du projet et doivent être conservé
 
 Hermes est définitivement retiré de cette architecture. OpenCode le remplace comme coordinateur.
 
-- **Superviseur Python/systemd** : ordonnanceur durable, stockage SQLite, reprise et verrou de projet, synchronisation Gitea/upstream, dispatch Herdr et checkpoints. Aucun Hermes.
+- **Superviseur Python/systemd** : ordonnanceur durable, stockage SQLite, reprise et verrou de projet, synchronisation Gitea/upstream, dispatch des tâches et checkpoints. Aucun Hermes.
 - **OpenCode (Qwen4 35B via LiteLLM)** : Product Owner, décompose/priorise le travail et revoit l'intégration. L'inférence reste un service externe; l'ordonnanceur persiste ses sessions et ses résultats.
 - **Claude Code** : frontend upstream React/Vite, intégration graphique Tauri, UX desktop et mobile, audio/vidéo/partage d'écran, tests graphiques et fonctionnels.
 - **Codex** : backend Rust et Tauri, IPC et intégration native, protocole/WebSocket/transport, authentification, secrets et keyring (exclusif), sécurité, permissions, capabilities, compilation et packaging.
-
-## Orchestration Herdr
-
-- Le superviseur Herdr observe les agents et envoie les tâches aux panes de travail dédiées.
-- Les agents Herdr travaillent dans le répertoire partagé du projet (`/home/ai/projects/backspace-clientrs`), sur la branche commune `feat/v1.0.0`. **Aucun worktree Git** (règle globale AGENTS.md : worktrees strictement interdits, un seul clone, fichiers ownership explicites, éditions parallèles seulement sur fichiers disjoints, fichiers partagés édités en série).
-- Les délégations, branches, résultats, checkpoints et états CI sont persistés en SQLite avant les opérations externes.
-- OpenCode fournit la priorisation et la revue; les tâches déclarées bloquées n'empêchent pas l'autre rôle d'avancer.
-- Après une interruption, le superviseur réconcilie l'agent Herdr par son nom/pane avant toute nouvelle soumission.
-
-## Surveillance native Herdr (CORRIGÉ 2026-12-16)
-
-**Commandes natives à utiliser exclusivement :**
-- `herdr agent prompt <pane> <texte>` : envoie un prompt à un agent.
-- `herdr agent get <pane>` : récupère le statut courant d'un agent (agent_status, terminal_title, cwd, completion_seq).
-- `herdr agent list` : liste tous les agents avec leurs statuts.
-
-**Règles de surveillance :**
-1. **Détecter idle, done, blocked** : ces trois états sont terminaux. `working` est le seul état actif. `blocked` nécessite approbation.
-2. **Pas de polling manuel** : ne jamais utiliser de boucles `sleep` manuelles. Utiliser les scripts de surveillance qui vérifient l'état réel.
-3. **Vérification livrable** : dès qu'un agent termine (idle/done), vérifier les fichiers attendus avant de valider.
-4. **Enchaînement automatique** : si l'agent termine avec succès, enchaîner la tâche suivante sans intervention utilisateur.
-5. **Timeout → vérification état réel** : en cas de timeout, vérifier le statut réel avec `herdr agent get` avant toute relance. Ne pas relancer aveuglément.
-6. **Gestion des états** :
-   - `idle` : agent terminé, prêt pour nouveau prompt
-   - `working` : agent en cours de traitement
-   - `blocked` : agent en attente d'approbation utilisateur
-   - `done` : agent a terminé avec succès (rare, idle est plus courant)
-   - `gone` : pane perdue, recréation requise
-
-**Scripts de référence :**
-- `/home/ai/.hermes/cache/scratch/herdr-surveillance.py` : surveillance native d'un agent avec détection idle/done/blocked.
-- `/home/ai/.hermes/cache/scratch/orchestrate.py` : orchestration avec envoi prompt et surveillance native.
-
-**Exemple d'utilisation :**
-```bash
-# Surveillance d'un agent (timeout 120 min par défaut)
-python3 /home/ai/.hermes/cache/scratch/herdr-surveillance.py w3:p4 120
-
-# Orchestration d'une étape (prompt + surveillance)
-python3 /home/ai/.hermes/cache/scratch/orchestrate.py etape6 /home/ai/.hermes/cache/scratch/prompt-etape6-core.txt w3:p4 120
-```
 
 ## Environnements Docker de développement
 
@@ -178,7 +137,6 @@ statut du job `linux-x64` avant d'utiliser un artefact.
 - Tests d'intégration
 
 **OpenCode** :
-- Orchestration exclusivement via Herdr
 - Coordination des interfaces entre les agents
 - Maintien de deux tâches actives en parallèle
 - Validation et intégration des livrables
@@ -207,8 +165,8 @@ statut du job `linux-x64` avant d'utiliser un artefact.
 ## Règles permanentes d'orchestration (2026-12-19)
 
 1. **Interdiction des `sleep` supérieurs à 10 secondes.** Aucune attente passive ; toute surveillance par événements.
-2. **Privilégier les événements de fin de tâche Herdr** (completion notifications) plutôt que le polling.
-3. **Vérifier l'état réel des agents après chaque délégation** (`herdr agent get` / `herdr agent list`), jamais supposer l'état.
+2. **Privilégier les événements de fin de tâche** (notifications de fin) plutôt que le polling.
+3. **Vérifier l'état réel des agents après chaque délégation**, jamais supposer l'état.
 4. **Dès qu'un agent termine, vérifier les fichiers et contrôles, puis intégrer séquentiellement si le clone principal est propre; attribuer ensuite une tâche indépendante.**
 5. **Claude et Codex doivent travailler simultanément** ; aucun des deux ne reste idle alors que des tâches backlog sont disponibles.
 6. **Pendant le travail des agents, OpenCode réalise ses propres tâches** : intégration, validation des livrables, suivi CI/CD, documentation.
@@ -249,8 +207,8 @@ statut du job `linux-x64` avant d'utiliser un artefact.
 
 | Agent | Rôle | Statut |
 |---|---|---|
-| OpenCode | Coordinateur technique / Git / roadmap | actif (w3:p1) |
-| Claude Code | frontend upstream / intégration graphique Tauri / UX | actif (backspace-clientrs-claude, w3:p3) |
-| Codex | backend Rust/Tauri / IPC / protocoles / secrets / compilation | actif (backspace-clientrs-codex, w3:p4) |
+| OpenCode | Coordinateur technique / Git / roadmap | actif |
+| Claude Code | frontend upstream / intégration graphique Tauri / UX | actif |
+| Codex | backend Rust/Tauri / IPC / protocoles / secrets / compilation | actif |
 
 VERDICT: COMPLETE — règles d'orchestration inscrites (fichier projet + mémoire persistante).

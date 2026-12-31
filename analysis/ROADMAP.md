@@ -121,7 +121,7 @@ Approche : jalons incrémentaux, chaque jalon = preuves de fonctionnement (tests
 4. Vérifier les binaires multiplateforme (Win/macOS/Linux) via cargo-dist
 5. Valider la V1.0.0
 
-## Jalons de validation (règle Herdr)
+## Jalons de validation
 
 - Chaque jalon M0→M6 exige des **preuves de fonctionnement** (tests + exécution réelle) avant validation par OpenCode.
 - Revues croisées : Claude Code revoie l'implémentation Codex ; Codex revoie la conception Claude.
