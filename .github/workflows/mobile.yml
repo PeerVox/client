@@ -77,6 +77,9 @@ jobs:
         run: |
           set -euo pipefail
           tauri android init --ci
+          # Icônes du lanceur : logo PeerVox (fond plein, pour les masques d'Android et d'iOS).
+          tauri icon icons/mobile.png
+          git checkout -- icons
           manifest=gen/android/app/src/main/AndroidManifest.xml
           # Micro et caméra : demandés par la WebView pour les appels (getUserMedia).
           perl -0pi -e 's|(<uses-permission android:name="android.permission.INTERNET" />)|$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-permission android:name="android.permission.CAMERA" />|' "$manifest"
@@ -171,6 +174,8 @@ jobs:
         run: |
           set -euo pipefail
           tauri ios init --ci
+          tauri icon icons/mobile.png
+          git checkout -- icons
           tauri ios build --no-sign --target aarch64 --ci --config "$TAURI_CONFIG"
 
       - name: Collect IPA
