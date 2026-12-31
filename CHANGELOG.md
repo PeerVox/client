@@ -3,6 +3,20 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.53]
+
+### Android et iPhone (test)
+- Premiers paquets mobiles joints à la release : APK Android arm64 et .ipa iPhone arm64.
+- Android : autoriser l'installation depuis des sources inconnues. Sans clé de release, chaque build est signé avec une clé jetable : désinstaller la version précédente avant d'installer la nouvelle.
+- iPhone : la .ipa n'est pas signée. Elle doit être resignée avec un identifiant Apple (Sideloadly, AltStore) tant qu'aucun compte Apple Developer n'est branché.
+- Limites connues : jamais testé sur appareil avant cette version ; appels par la WebView (pas de moteur vocal natif) ; pas de notification quand l'application est en arrière-plan ; pas de mise à jour automatique.
+
+### macOS
+- .dmg allégé (210 Mo au lieu de 348 Mo) : GStreamer embarqué ne garde que l'architecture de l'application.
+
+### Sécurité
+- Outils de build de l'interface mis à jour (minimatch, glob) : avis de sécurité corrigés.
+
 ## [1.0.0-rc.52]
 
 ### Windows
