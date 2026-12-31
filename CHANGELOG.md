@@ -3,6 +3,16 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.55]
+
+### Android et iPhone (test)
+- On entend enfin les autres participants en appel : le son est lu directement par la WebView. Le volume réglé par participant ne dépasse plus 100 % sur mobile.
+- Android : mise à jour depuis l'application. Une fenêtre propose « Update » ou « Later ». « Later » ne vaut que jusqu'à la vérification suivante (au lancement, puis toutes les 4 heures). L'APK téléchargé est vérifié (signature minisign) avant qu'Android demande de confirmer l'installation.
+- Android : la mise à jour ne s'installe que si l'ancien et le nouvel APK sont signés avec la même clé. Tant que la clé de release n'est pas configurée, chaque version doit encore être désinstallée avant d'installer la suivante.
+
+### Paquets de test
+- Les APK, .ipa et .dmg produits par la CI se téléchargent directement, sans archive zip.
+
 ## [1.0.0-rc.54]
 
 ### Android et iPhone (test)
