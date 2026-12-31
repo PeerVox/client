@@ -179,10 +179,44 @@ fn bundle_gstreamer_macos(root: &Path) -> Result<()> {
     }
     let mut binaries = Vec::new();
     collect_macho_candidates(&bundled_version, &mut binaries)?;
+    for binary in &binaries {
+        thin_to_host_arch(binary)?;
+    }
     binaries.push(engine.clone());
     for binary in binaries {
         relocate_gstreamer_binary(&binary, &bundled_version, &engine)?;
     }
+    Ok(())
+}
+
+/// Le framework officiel est universel (x86_64 + arm64) ; l'application, elle, ne vise que
+/// l'architecture du Mac de build : seule cette tranche est gardée, ce qui allège le bundle.
+fn thin_to_host_arch(binary: &Path) -> Result<()> {
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        other => other,
+    };
+    let path = binary.to_str().context("chemin non UTF-8")?;
+    let archs = Command::new("lipo").args(["-archs", path]).output()?;
+    ensure!(archs.status.success(), "lipo -archs {path}");
+    let archs = String::from_utf8_lossy(&archs.stdout);
+    if archs.split_whitespace().count() < 2 {
+        return Ok(());
+    }
+    ensure!(
+        archs.split_whitespace().any(|a| a == arch),
+        "{path} : architecture {arch} absente ({})",
+        archs.trim()
+    );
+    let thin = std::path::PathBuf::from(format!("{path}.thin"));
+    check(
+        Command::new("lipo")
+            .args([path, "-thin", arch, "-output"])
+            .arg(&thin),
+    )
+    .with_context(|| format!("lipo -thin {path}"))?;
+    std::fs::set_permissions(&thin, std::fs::metadata(binary)?.permissions())?;
+    std::fs::rename(&thin, binary).with_context(|| format!("remplacement de {path}"))?;
     Ok(())
 }
 
