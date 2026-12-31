@@ -148,10 +148,20 @@ jobs:
             'GStreamer 1.28.10 est embarqué dans PeerVox.app.' \
             'Premier lancement : clic droit > Ouvrir, ou xattr -dr com.apple.quarantine /Applications/PeerVox.app' \
             > dist/LISEZMOI-macos.txt
+          cat dist/LISEZMOI-macos.txt >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      # Au tag, release.yml publie tous les artefacts distribution-*.
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
         with:
-          # Au tag, release.yml publie tous les artefacts distribution-*.
-          name: ${{ github.ref_type == 'tag' && 'distribution-macos-aarch64' || 'peervox-macos-aarch64' }}
+          name: distribution-macos-aarch64
           path: dist/
+          retention-days: 14
+
+      # Hors tag, le paquet est envoyé tel quel (sans zip) pour être téléchargé directement.
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.dmg
+          archive: false
           retention-days: 14

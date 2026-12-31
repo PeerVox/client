@@ -130,13 +130,23 @@ jobs:
           printf '%s\n' 'PeerVox Android (arm64), version de test.' "$note" \
             'Installation : autoriser les sources inconnues, puis ouvrir le fichier .apk.' \
             > dist/LISEZMOI-android.txt
+          cat dist/LISEZMOI-android.txt >> "$GITHUB_STEP_SUMMARY"
           echo "APK $kind : $apk" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      # Au tag, release.yml publie tous les artefacts distribution-*.
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
         with:
-          # Au tag, release.yml publie tous les artefacts distribution-*.
-          name: ${{ github.ref_type == 'tag' && 'distribution-android-aarch64' || 'peervox-android-aarch64' }}
+          name: distribution-android-aarch64
           path: dist/
+          retention-days: 14
+
+      # Hors tag, le paquet est envoyé tel quel (sans zip) pour être téléchargé directement.
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.apk
+          archive: false
           retention-days: 14
 
   ios:
@@ -188,9 +198,20 @@ jobs:
           printf '%s\n' 'PeerVox iOS (arm64), non signé : installation impossible telle quelle sur un iPhone.' \
             'Le resigner avec un identifiant Apple (Sideloadly, AltStore) ou attendre le compte Apple Developer.' \
             > dist/LISEZMOI-ios.txt
+          cat dist/LISEZMOI-ios.txt >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      # Au tag, release.yml publie tous les artefacts distribution-*.
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ github.ref_type == 'tag' && 'distribution-ios-aarch64' || 'peervox-ios-aarch64' }}
+          name: distribution-ios-aarch64
           path: dist/
+          retention-days: 14
+
+      # Hors tag, le paquet est envoyé tel quel (sans zip) pour être téléchargé directement.
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/*.ipa
+          archive: false
           retention-days: 14
