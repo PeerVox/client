@@ -1,0 +1,50 @@
+name: Image de CI
+
+# Image des jobs Linux (docker/ci/Dockerfile), publiée sur ghcr.io. Son tag est
+# l'empreinte du Dockerfile et le mois en cours : une dépendance modifiée donne
+# une nouvelle image, et l'image est refaite chaque mois (mises à jour Debian).
+# Construite seulement si ce tag n'existe pas encore.
+on:
+  workflow_call:
+    outputs:
+      image:
+        description: Référence complète de l'image
+        value: ${{ jobs.image.outputs.image }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Image de CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.tag.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compute the tag
+        id: tag
+        run: |
+          set -euo pipefail
+          hash="$(sha256sum docker/ci/Dockerfile | cut -c1-16)"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/client-ci:${hash}-$(date -u +%Y%m)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push if missing
+        env:
+          IMAGE: ${{ steps.tag.outputs.image }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "Image déjà publiée : $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          docker build --pull -t "$IMAGE" docker/ci
+          docker push "$IMAGE"
+          echo "Image construite : $IMAGE" >> "$GITHUB_STEP_SUMMARY"
