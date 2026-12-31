@@ -54,18 +54,25 @@ fn app_version(app: AppHandle) -> String {
 
 #[tauri::command]
 fn window_minimize(window: WebviewWindow) -> Result<(), String> {
-    window.minimize().map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    window.minimize().map_err(|e| e.to_string())?;
+    // Android et iOS : fenêtre unique, toujours plein écran.
+    #[cfg(mobile)]
+    let _ = window;
+    Ok(())
 }
 
 #[tauri::command]
 fn window_toggle_maximize(window: WebviewWindow) -> Result<(), String> {
-    let maximized = window.is_maximized().map_err(|e| e.to_string())?;
-    if maximized {
-        window.unmaximize()
+    #[cfg(desktop)]
+    if window.is_maximized().map_err(|e| e.to_string())? {
+        window.unmaximize().map_err(|e| e.to_string())?;
     } else {
-        window.maximize()
+        window.maximize().map_err(|e| e.to_string())?;
     }
-    .map_err(|e| e.to_string())
+    #[cfg(mobile)]
+    let _ = window;
+    Ok(())
 }
 
 #[tauri::command]
@@ -141,9 +148,13 @@ fn handle_webview_permission<R: Runtime>(
 #[tauri::command]
 fn window_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     let fullscreen = !window.is_fullscreen().map_err(|e| e.to_string())?;
+    #[cfg(desktop)]
     window
         .set_fullscreen(fullscreen)
         .map_err(|e| e.to_string())?;
+    // Android et iOS : état inchangé, l'application occupe déjà tout l'écran.
+    #[cfg(mobile)]
+    let fullscreen = !fullscreen;
     Ok(fullscreen)
 }
 
