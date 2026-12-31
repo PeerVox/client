@@ -147,7 +147,8 @@
       },
       "autoGain": {
         "label": "Controle automático de ganho",
-        "description": "Ajusta automaticamente o volume do microfone. Pode causar redução do volume da voz durante transmissões."
+        "description": "Ajusta automaticamente o volume do microfone. Pode causar redução do volume da voz durante transmissões.",
+        "offWithVoiceActivation": "Desligado enquanto a ativação por voz estiver ligada: ele elevaria a respiração e a digitação acima do limite."
       }
     }
   },

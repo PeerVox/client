@@ -95,6 +95,29 @@ impl Gate {
     }
 }
 
+/// Niveau du micro depuis le dernier relevé. Les blocs font 10 ms et les relevés
+/// partent toutes les 50 ms : garder seulement le dernier bloc manquerait les pics
+/// de la voix, et l'indicateur resterait sous le seuil qui décide de l'envoi.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct MicLevel {
+    /// Niveau le plus fort (dBFS).
+    db: f32,
+    /// Voix détectée sur au moins un bloc.
+    active: bool,
+}
+
+impl MicLevel {
+    const SILENT: Self = Self {
+        db: -100.0,
+        active: false,
+    };
+
+    fn add(&mut self, (db, active): (f32, bool)) {
+        self.db = self.db.max(db);
+        self.active |= active;
+    }
+}
+
 fn decibels(mean_square: f32) -> f32 {
     (10.0 * mean_square.max(1e-10).log10()).max(-100.0)
 }
@@ -154,8 +177,8 @@ struct Shared {
     mixer: Mutex<Mixer>,
     /// Volumes demandés, gardés quand une reconnexion rend la même piste.
     gains: Mutex<HashMap<String, f32>>,
-    /// Niveau du micro : (dBFS, voix détectée).
-    mic: Mutex<(f32, bool)>,
+    /// Niveau du micro depuis le dernier relevé.
+    mic: Mutex<MicLevel>,
 }
 
 pub struct Audio {
@@ -202,7 +225,7 @@ impl Audio {
                 settings: Mutex::new(settings),
                 mixer: Mutex::default(),
                 gains: Mutex::default(),
-                mic: Mutex::new((-100.0, false)),
+                mic: Mutex::new(MicLevel::SILENT),
             }),
             // File à 0 : chaque bloc de 10 ms part aussitôt.
             source: NativeAudioSource::new(AudioSourceOptions::default(), RATE as u32, 1, 0),
@@ -252,7 +275,8 @@ impl Audio {
 
     /// Niveaux depuis le dernier appel : le micro, puis chaque son distant.
     pub fn levels(&self) -> ((f32, bool), Vec<(String, f32)>) {
-        let mic = *self.shared.mic.lock().unwrap();
+        let mic = std::mem::replace(&mut *self.shared.mic.lock().unwrap(), MicLevel::SILENT);
+        let mic = (mic.db, mic.active);
         let mut mixer = self.shared.mixer.lock().unwrap();
         let voices = mixer
             .0
@@ -357,7 +381,7 @@ impl Audio {
         }
         self.shared.mixer.lock().unwrap().0.clear();
         self.shared.gains.lock().unwrap().clear();
-        *self.shared.mic.lock().unwrap() = (-100.0, false);
+        *self.shared.mic.lock().unwrap() = MicLevel::SILENT;
     }
 
     fn replace(&self, name: &'static str, pipeline: Option<gst::Pipeline>) -> Result<()> {
@@ -438,7 +462,8 @@ impl Audio {
                             wave = clean;
                         }
                         wave.iter_mut().for_each(|s| *s *= input_gain);
-                        *shared.mic.lock().unwrap() = gate.run(&mut wave, threshold_db, gating);
+                        let level = gate.run(&mut wave, threshold_db, gating);
+                        shared.mic.lock().unwrap().add(level);
                         let samples = wave.map(|s| s.clamp(-32768.0, 32767.0) as i16);
                         let frame = AudioFrame {
                             data: (&samples[..]).into(),
@@ -574,6 +599,20 @@ mod tests {
             mixer.push("a", &[30000; BLOCK * 2]);
         }
         assert_eq!(mixer.mix(|_| true)[0], i16::MAX);
+    }
+
+    #[test]
+    fn mic_level_keeps_the_loudest_block_since_the_last_report() {
+        let mut mic = MicLevel::SILENT;
+        mic.add((-30.0, true));
+        mic.add((-70.0, false));
+        assert_eq!(
+            mic,
+            MicLevel {
+                db: -30.0,
+                active: true
+            }
+        );
     }
 
     #[test]

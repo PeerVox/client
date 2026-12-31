@@ -17,6 +17,8 @@ export function VoicePanel() {
   const f = useFormatters();
   const echoCancellation = useVoiceStore((s) => s.echoCancellation);
   const autoGainControl = useVoiceStore((s) => s.autoGainControl);
+  // Voice activation turns AGC off (see effectiveAutoGainControl): the toggle says so.
+  const voiceGateEnabled = useVoiceStore((s) => s.voiceGateEnabled);
   const rnnoiseEnabled = useVoiceStore((s) => s.rnnoiseEnabled);
   const setEchoCancellation = useVoiceStore((s) => s.setEchoCancellation);
   const setAutoGainControl = useVoiceStore((s) => s.setAutoGainControl);
@@ -172,9 +174,18 @@ export function VoicePanel() {
           <div className="flex items-center justify-between py-2">
             <div className="flex-1 mr-4">
               <div className="text-sm text-txt-primary">{t('settings:voice.processing.autoGain.label')}</div>
-              <div className="text-xs text-txt-tertiary">{t('settings:voice.processing.autoGain.description')}</div>
+              <div className="text-xs text-txt-tertiary">
+                {voiceGateEnabled
+                  ? t('settings:voice.processing.autoGain.offWithVoiceActivation')
+                  : t('settings:voice.processing.autoGain.description')}
+              </div>
             </div>
-            <Toggle enabled={autoGainControl} onChange={setAutoGainControl} />
+            <Toggle
+              enabled={autoGainControl && !voiceGateEnabled}
+              onChange={setAutoGainControl}
+              disabled={voiceGateEnabled}
+              ariaLabel={t('settings:voice.processing.autoGain.label')}
+            />
           </div>
         </div>
       </div>

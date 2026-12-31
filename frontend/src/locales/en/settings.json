@@ -147,7 +147,8 @@
       },
       "autoGain": {
         "label": "Auto Gain Control",
-        "description": "Auto-adjusts mic volume. Can cause voice ducking during streams."
+        "description": "Auto-adjusts mic volume. Can cause voice ducking during streams.",
+        "offWithVoiceActivation": "Off while voice activation is on: it would raise breathing and typing above the threshold."
       }
     }
   },
