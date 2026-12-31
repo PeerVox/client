@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { coerceSnapshot } from '../stores/updateStore';
+import { isMobileOs } from './platform';
 
 export type UpdateChannel = 'stable' | 'preview';
 
@@ -25,7 +26,12 @@ type Listener = (snapshot: DesktopUpdateSnapshot) => void;
 
 const DISMISSED_KEY = 'backspace.update.dismissedVersion';
 
+// Android : l'APK est téléchargé puis confié à l'installeur du système, sans
+// relance par l'application. « Plus tard » n'est pas retenu : la mise à jour est
+// proposée de nouveau à chaque vérification (au lancement, puis toutes les 4 h).
+
 function readDismissed(): string | null {
+  if (isMobileOs()) return null;
   try {
     return localStorage.getItem(DISMISSED_KEY);
   } catch {
@@ -65,6 +71,10 @@ export function subscribe(listener: Listener): () => void {
 
 /** L'utilisateur écarte cette version : retenu pour la session et les suivantes. */
 export function dismiss(version: string): void {
+  if (isMobileOs()) {
+    publish(snapshot.status, version);
+    return;
+  }
   try {
     localStorage.setItem(DISMISSED_KEY, version);
   } catch {
@@ -103,7 +113,10 @@ export async function checkForUpdates(channel?: UpdateChannel): Promise<UpdateCh
     };
     pendingRid = result.available ? rid : null;
     awaitingRestart = false;
-    publish(result.available && version ? { phase: 'ready', version } : { phase: 'up-to-date', checkedAt: Date.now() });
+    publish(
+      result.available && version ? { phase: 'ready', version } : { phase: 'up-to-date', checkedAt: Date.now() },
+      isMobileOs() ? null : snapshot.dismissedVersion,
+    );
     return result;
   } catch (error) {
     pendingRid = null;
@@ -182,6 +195,20 @@ export async function installUpdate(): Promise<void> {
       publish({ phase: 'downloading', version, percent, bytesPerSecond: 0 });
     },
   );
+  if (isMobileOs()) {
+    try {
+      // Rend la main une fois l'installeur d'Android ouvert ; s'il est annulé,
+      // la mise à jour reste proposée.
+      await invoke('update_install', { rid });
+      publish({ phase: 'ready', version });
+    } catch (error) {
+      publish({ phase: 'ready', version });
+      throw error;
+    } finally {
+      unlisten();
+    }
+    return;
+  }
   let installed = false;
   try {
     await invoke('update_install', { rid });

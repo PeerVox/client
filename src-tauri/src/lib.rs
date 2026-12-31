@@ -242,6 +242,9 @@ pub fn run() {
         .on_permission_request(handle_webview_permission);
     #[cfg(windows)]
     let builder = builder.plugin(stale_ui::plugin());
+    // Mise à jour de l'APK installé hors Play Store (voir updater.rs).
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_apk_installer::init());
     #[cfg(desktop)]
     let builder = builder.plugin(
         tauri_plugin_global_shortcut::Builder::new()

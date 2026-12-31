@@ -17,7 +17,13 @@
     },
     "restartNow": "Reiniciar agora",
     "download": "Baixar",
-    "later": "Depois"
+    "later": "Depois",
+    "mobile": {
+      "title": "Atualização disponível",
+      "body": "O PeerVox {{version}} está disponível. O Android vai pedir que você confirme a instalação.",
+      "install": "Atualizar",
+      "downloading": "Baixando a atualização…"
+    }
   },
   "window": {
     "controls": "Controles da janela",

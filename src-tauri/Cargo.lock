@@ -2972,7 +2972,9 @@ name = "peervox-tauri"
 version = "0.1.0"
 dependencies = [
  "ashpd",
+ "base64 0.23.1",
  "futures-util",
+ "minisign-verify",
  "peervox-core",
  "peervox-protocol",
  "peervox-secrets",
@@ -2981,6 +2983,7 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "tauri-plugin-apk-installer",
  "tauri-plugin-autostart",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-notification",
@@ -4331,6 +4334,16 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-apk-installer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

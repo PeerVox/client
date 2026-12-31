@@ -7,6 +7,8 @@ import {
   statusVersion,
 } from '../../stores/updateStore';
 import { useUIStore } from '../../stores/uiStore';
+import { isMobileOs } from '../../platform/platform';
+import { ConfirmDialog } from './ConfirmDialog';
 
 /**
  * The persistent update prompt.
@@ -33,6 +35,27 @@ export function UpdateToast() {
   const addToast = useUIStore((s) => s.addToast);
 
   useEffect(() => initialize(), [initialize]);
+
+  // Android : fenêtre bloquante « Mettre à jour / Plus tard », gardée pendant le
+  // téléchargement. « Plus tard » ne vaut que jusqu'à la prochaine vérification.
+  if (isMobileOs() && snapshot !== null) {
+    const downloading = snapshot.status.phase === 'downloading';
+    const version = statusVersion(snapshot.status);
+    if (version === null || (!downloading && !shouldPrompt(snapshot))) return null;
+    return (
+      <ConfirmDialog
+        isOpen
+        variant="primary"
+        loading={downloading}
+        onClose={dismiss}
+        onConfirm={install}
+        title={t('desktop:update.mobile.title')}
+        description={downloading ? t('desktop:update.mobile.downloading') : t('desktop:update.mobile.body', { version })}
+        confirmLabel={t('desktop:update.mobile.install')}
+        cancelLabel={t('desktop:update.later')}
+      />
+    );
+  }
 
   if (!shouldPrompt(snapshot) || snapshot === null) return null;
 

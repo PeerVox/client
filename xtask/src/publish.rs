@@ -15,12 +15,14 @@ use crate::{check, output};
 /// Le manifeste n'est publié que si toutes ces plateformes sont signées.
 /// Le plugin cherche `{os}-{arch}-{paquet}` : chaque format installé doit avoir son entrée,
 /// sinon une installation `.deb`/`.rpm` (celle d'`install.sh`) ne se met jamais à jour.
-const PLATFORMS: [&str; 5] = [
+/// `android-aarch64` sert à la mise à jour de l'APK (updater.rs, côté Android).
+const PLATFORMS: [&str; 6] = [
     "linux-x86_64-appimage",
     "linux-x86_64-deb",
     "linux-x86_64-rpm",
     "linux-x86_64-appimage-arch",
     "windows-x86_64-nsis",
+    "android-aarch64",
 ];
 const BRANCH: &str = "update-manifests";
 

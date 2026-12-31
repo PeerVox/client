@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Sans elle, Android 8+ refuse d'ouvrir l'installeur depuis l'application. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Sous-classe dédiée : pas de conflit de fusion avec un autre FileProvider. -->
+        <provider
+            android:name="app.peervox.apkinstaller.ApkFileProvider"
+            android:authorities="${applicationId}.apkinstaller"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/apk_installer_paths" />
+        </provider>
+    </application>
+</manifest>
