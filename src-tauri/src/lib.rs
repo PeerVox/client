@@ -108,11 +108,14 @@ fn handle_webview_permission<R: Runtime>(
     webview: Webview<R>,
     kind: PermissionKind,
 ) -> PermissionResponse {
-    if webview.label() != "main"
-        || !webview
+    // Android : la demande arrive sur le thread UI, et `url()` attend une réponse de ce même
+    // thread (blocage jusqu'au délai de 10 s de wry, puis arrêt de l'app par Android). La
+    // fenêtre principale suffit : Android renvoie de toute façon à sa propre autorisation.
+    let trusted_url = cfg!(target_os = "android")
+        || webview
             .url()
-            .is_ok_and(|url| is_trusted_permission_url(&url))
-    {
+            .is_ok_and(|url| is_trusted_permission_url(&url));
+    if webview.label() != "main" || !trusted_url {
         return PermissionResponse::Deny;
     }
 
