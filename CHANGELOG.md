@@ -10,6 +10,10 @@ Format inspiré de Keep a Changelog + Semantic Versioning.
 - Android : mise à jour depuis l'application. Une fenêtre propose « Update » ou « Later ». « Later » ne vaut que jusqu'à la vérification suivante (au lancement, puis toutes les 4 heures). L'APK téléchargé est vérifié (signature minisign) avant qu'Android demande de confirmer l'installation.
 - Android : la mise à jour ne s'installe que si l'ancien et le nouvel APK sont signés avec la même clé. Tant que la clé de release n'est pas configurée, chaque version doit encore être désinstallée avant d'installer la suivante.
 
+### Micro (tous les systèmes)
+- Avec l'activation vocale, on n'entend plus la respiration ni le clavier. Le gain automatique les remontait peu à peu jusqu'au niveau de la voix ; il est désormais coupé tant que l'activation vocale est active, et les réglages l'indiquent.
+- Linux et macOS : l'indicateur de niveau du micro montre les pics de la voix ; il restait sous le seuil.
+
 ### Paquets de test
 - Les APK, .ipa et .dmg produits par la CI se téléchargent directement, sans archive zip.
 
