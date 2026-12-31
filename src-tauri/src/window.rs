@@ -255,6 +255,7 @@ pub(crate) fn close_requested<R: Runtime>(window: &Window<R>, api: &CloseRequest
 /// Révèle une fenêtre masquée ou réduite et lui donne le focus (activation Dock sous
 /// macOS, seconde instance, clic sur notification, commande `window_focus`).
 pub(crate) fn reveal(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(desktop)]
     if window.is_minimized().map_err(|error| error.to_string())? {
         window.unminimize().map_err(|error| error.to_string())?;
     }

@@ -1,0 +1,191 @@
+name: Mobile
+
+# Paquets de test : APK Android (arm64) et .ipa iOS non signée.
+# Les projets natifs (src-tauri/gen/android, gen/apple) sont générés à chaque build.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mobile.yml
+      - crates/**
+      - frontend/**
+      - src-tauri/**
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Appelé par release.yml : au tag, l'APK et la .ipa sont publiés avec les autres paquets.
+  workflow_call:
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PNPM_VERSION: 10.34.3
+  TAURI_CLI_VERSION: 2.13.1
+  # Au tag, les fichiers portent la version, comme les autres paquets.
+  BUILD_ID: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+  # Les assets sont compilés à l'étape « Build frontend ».
+  TAURI_CONFIG: '{"build":{"beforeBuildCommand":null}}'
+
+jobs:
+  android:
+    name: Android arm64 (APK)
+    # Runner GitHub : SDK Android, NDK et Java 17 préinstallés.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android
+          test -d "$JAVA_HOME_17_X64" && test -d "$ANDROID_NDK_LATEST_HOME"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          # CLI global : le projet Gradle généré rappelle ce même CLI (node …/tauri.js).
+          npm install --global "@tauri-apps/cli@$TAURI_CLI_VERSION"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build frontend
+        run: |
+          set -euo pipefail
+          npx --yes "pnpm@$PNPM_VERSION" --dir frontend install --frozen-lockfile
+          npx --yes "pnpm@$PNPM_VERSION" --dir frontend build
+
+      - name: Generate Android project
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          tauri android init --ci
+          manifest=gen/android/app/src/main/AndroidManifest.xml
+          # Micro et caméra : demandés par la WebView pour les appels (getUserMedia).
+          perl -0pi -e 's|(<uses-permission android:name="android.permission.INTERNET" />)|$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-permission android:name="android.permission.CAMERA" />|' "$manifest"
+          grep -q 'android.permission.RECORD_AUDIO' "$manifest"
+
+      - name: Build APK
+        working-directory: src-tauri
+        run: tauri android build --apk --target aarch64 --ci --config "$TAURI_CONFIG"
+
+      - name: Sign APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          unsigned="$(find src-tauri/gen/android/app/build/outputs/apk -name '*-release-unsigned.apk' -print -quit)"
+          test -n "$unsigned"
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          keystore="$RUNNER_TEMP/peervox.jks"
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            base64 --decode <<<"$KEYSTORE_BASE64" > "$keystore"
+            kind=release
+          else
+            # Pas de keystore dans les secrets : clé jetable, propre à ce build.
+            KEYSTORE_PASSWORD="$(openssl rand -hex 16)"
+            KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            KEY_ALIAS=peervox-test
+            keytool -genkeypair -keystore "$keystore" -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 \
+              -validity 365 -dname 'CN=PeerVox test build' >/dev/null
+            kind=test
+          fi
+          mkdir -p dist
+          apk="dist/PeerVox-${BUILD_ID:-${GITHUB_SHA::7}}-android-aarch64.apk"
+          "$tools/zipalign" -P 16 -f 4 "$unsigned" "$RUNNER_TEMP/aligned.apk"
+          KS_PASS="$KEYSTORE_PASSWORD" KEY_PASS="$KEY_PASSWORD" "$tools/apksigner" sign \
+            --ks "$keystore" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASS --v4-signing-enabled false --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify "$apk"
+          rm -f "$keystore"
+          if [[ "$kind" == test ]]; then
+            note='Signé avec une clé jetable : désinstaller la version précédente avant chaque mise à jour.'
+          else
+            note='Signé avec la clé de release PeerVox.'
+          fi
+          printf '%s\n' 'PeerVox Android (arm64), version de test.' "$note" \
+            'Installation : autoriser les sources inconnues, puis ouvrir le fichier .apk.' \
+            > dist/LISEZMOI-android.txt
+          echo "APK $kind : $apk" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          # Au tag, release.yml publie tous les artefacts distribution-*.
+          name: ${{ github.ref_type == 'tag' && 'distribution-android-aarch64' || 'peervox-android-aarch64' }}
+          path: dist/
+          retention-days: 14
+
+  ios:
+    name: iOS arm64 (.ipa non signée)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios
+          command -v xcodegen >/dev/null || brew install xcodegen
+          npm install --global "@tauri-apps/cli@$TAURI_CLI_VERSION"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build frontend
+        run: |
+          set -euo pipefail
+          npx --yes "pnpm@$PNPM_VERSION" --dir frontend install --frozen-lockfile
+          npx --yes "pnpm@$PNPM_VERSION" --dir frontend build
+
+      # Sans compte Apple Developer : archive non signée. src-tauri/Info.ios.plist
+      # (textes des autorisations micro et caméra) est fusionné par la build.
+      - name: Generate Xcode project and build IPA
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          tauri ios init --ci
+          tauri ios build --no-sign --target aarch64 --ci --config "$TAURI_CONFIG"
+
+      - name: Collect IPA
+        run: |
+          set -euo pipefail
+          ipa="$(find src-tauri/gen/apple -name '*.ipa' -print -quit)"
+          test -n "$ipa"
+          mkdir -p dist
+          cp "$ipa" "dist/PeerVox-${BUILD_ID:-${GITHUB_SHA::7}}-ios-aarch64-unsigned.ipa"
+          printf '%s\n' 'PeerVox iOS (arm64), non signé : installation impossible telle quelle sur un iPhone.' \
+            'Le resigner avec un identifiant Apple (Sideloadly, AltStore) ou attendre le compte Apple Developer.' \
+            > dist/LISEZMOI-ios.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ github.ref_type == 'tag' && 'distribution-ios-aarch64' || 'peervox-ios-aarch64' }}
+          path: dist/
+          retention-days: 14

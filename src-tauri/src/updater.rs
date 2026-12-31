@@ -10,7 +10,9 @@ use std::path::PathBuf;
 
 use bs_core::update::Version;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, Runtime, Webview};
+#[cfg(desktop)]
+use tauri::Emitter;
+use tauri::{AppHandle, Manager, Runtime, Webview};
 use url::Url;
 
 #[cfg(desktop)]
