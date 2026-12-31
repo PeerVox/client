@@ -31,7 +31,7 @@ import { CAMERA_TRACK_NAME, queueCameraUpdate, stopCamera } from '../utils/voice
 import { dmCallChannelId, dmCallOrigin, dmCallRoomKey, voiceSessionOrigin } from '../utils/dmCall';
 import { AudioManager } from '../audio/AudioManager';
 import { SpeakingDetector } from '../audio/SpeakingDetector';
-import { resolveVoiceGateConfig } from '../audio/voiceGate';
+import { effectiveAutoGainControl, resolveVoiceGateConfig } from '../audio/voiceGate';
 import {
   CAMERA_OVERDRIVE,
   buildScreenShareOptions,
@@ -404,9 +404,9 @@ export function useLiveKit() {
   const micPermissionDenied = useVoiceStore((s) => s.micPermissionDenied);
   const echoCancellation = useVoiceStore((s) => s.echoCancellation);
   const noiseSuppression = useVoiceStore((s) => s.noiseSuppression);
-  const autoGainControl = useVoiceStore((s) => s.autoGainControl);
   const rnnoiseEnabled = useVoiceStore((s) => s.rnnoiseEnabled);
   const voiceGateEnabled = useVoiceStore((s) => s.voiceGateEnabled);
+  const autoGainControl = useVoiceStore((s) => effectiveAutoGainControl(s));
   const voiceGateThresholdDb = useVoiceStore((s) => s.voiceGateThresholdDb);
   const pttActive = useVoiceStore((s) => s.pttActive);
 

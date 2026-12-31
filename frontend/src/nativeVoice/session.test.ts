@@ -69,4 +69,17 @@ describe('followAudioSettings', () => {
     expect(request.mock.calls[1]).toMatchObject(['audio', { settings: { inputGain: 0 } }]);
     stop();
   });
+
+  it('turns auto gain off in the engine while voice activation is on', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: { enumerateDevices: async () => [] }, configurable: true });
+    useVoiceStore.setState({ autoGainControl: true, voiceGateEnabled: false, voiceGateThresholdDb: -45 });
+    const request = vi.fn(async () => ({}));
+    const stop = await followAudioSettings({ request } as unknown as EngineLink);
+    expect(request.mock.calls[0]).toMatchObject(['audio', { settings: { autoGainControl: true, gating: false } }]);
+
+    useVoiceStore.setState({ voiceGateEnabled: true });
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request.mock.calls[1]).toMatchObject(['audio', { settings: { autoGainControl: false, gating: true, thresholdDb: -45 } }]);
+    stop();
+  });
 });

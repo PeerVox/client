@@ -103,3 +103,23 @@ describe('VoicePanel voice join confirmation settings', () => {
     expect(screen.getByRole('slider', { name: DELAY_LABEL })).toBeDisabled();
   });
 });
+
+describe('VoicePanel auto gain control', () => {
+  it('shows auto gain as off and locked while voice activation is on, keeping the saved choice', () => {
+    useVoiceStore.setState({ autoGainControl: true, voiceGateEnabled: true });
+    render(<VoicePanel />);
+    const toggle = screen.getByRole('switch', { name: 'Auto Gain Control' });
+
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toBeDisabled();
+    expect(screen.getByText(/Off while voice activation is on/)).toBeInTheDocument();
+    expect(useVoiceStore.getState().autoGainControl).toBe(true);
+  });
+
+  it('follows the saved choice while voice activation is off', () => {
+    useVoiceStore.setState({ autoGainControl: true, voiceGateEnabled: false });
+    render(<VoicePanel />);
+
+    expect(screen.getByRole('switch', { name: 'Auto Gain Control' })).toHaveAttribute('aria-checked', 'true');
+  });
+});

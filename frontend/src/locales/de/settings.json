@@ -147,7 +147,8 @@
       },
       "autoGain": {
         "label": "Automatische Verstärkung",
-        "description": "Passt die Mikrofonlautstärke automatisch an. Kann während Streams die Stimme leiser machen."
+        "description": "Passt die Mikrofonlautstärke automatisch an. Kann während Streams die Stimme leiser machen.",
+        "offWithVoiceActivation": "Aus, solange die Sprachaktivierung an ist: Sie würde Atmen und Tippen über die Schwelle heben."
       }
     }
   },

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bufferLevelDb,
   clampThresholdDb,
+  effectiveAutoGainControl,
   HOLD_MS,
   RELEASE_MS,
   REPORT_INTERVAL_MS,
@@ -71,6 +72,17 @@ describe('resolveVoiceGateConfig', () => {
     expect(clampThresholdDb(-180)).toBe(VOICE_LEVEL_FLOOR_DB);
     expect(clampThresholdDb(-42.6)).toBe(-43);
     expect(clampThresholdDb(Number.NaN)).toBe(VOICE_GATE_DEFAULT_THRESHOLD_DB);
+  });
+});
+
+describe('effectiveAutoGainControl', () => {
+  it('follows the setting while voice activation is off', () => {
+    expect(effectiveAutoGainControl({ autoGainControl: true, voiceGateEnabled: false })).toBe(true);
+    expect(effectiveAutoGainControl({ autoGainControl: false, voiceGateEnabled: false })).toBe(false);
+  });
+
+  it('is off while voice activation is on, so quiet noise is not raised above the threshold', () => {
+    expect(effectiveAutoGainControl({ autoGainControl: true, voiceGateEnabled: true })).toBe(false);
   });
 });
 

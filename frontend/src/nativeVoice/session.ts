@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { AudioManager } from '../audio/AudioManager';
-import { resolveVoiceGateConfig } from '../audio/voiceGate';
+import { effectiveAutoGainControl, resolveVoiceGateConfig } from '../audio/voiceGate';
 import { logDiagnostic } from '../platform/diagnostics';
 import { isMacApp, isTauriShell } from '../platform/platform';
 import { useVoiceStore } from '../stores/voiceStore';
@@ -76,7 +76,7 @@ async function currentSettings(): Promise<Record<string, unknown>> {
     separateStream: separate,
     echoCancellation: s.echoCancellation,
     noiseSuppression: s.noiseSuppression && !s.rnnoiseEnabled,
-    autoGainControl: s.autoGainControl,
+    autoGainControl: effectiveAutoGainControl(s),
     rnnoise: s.rnnoiseEnabled,
     inputGain: s.inputVolume / 100,
     thresholdDb: gate.thresholdDb,

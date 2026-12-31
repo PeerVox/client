@@ -91,6 +91,21 @@ export function resolveVoiceGateConfig(prefs: {
   };
 }
 
+/**
+ * Whether automatic gain control is actually applied to the mic.
+ *
+ * Off while voice activation is on: AGC keeps raising quiet sounds (breathing,
+ * typing) towards speech level, so a fixed threshold no longer stops them, and
+ * the input volume slider no longer sets the level. Push-to-talk is ignored on
+ * purpose: it flips on every key press, and an AGC change restarts the mic.
+ */
+export function effectiveAutoGainControl(prefs: {
+  autoGainControl: boolean;
+  voiceGateEnabled: boolean;
+}): boolean {
+  return prefs.autoGainControl && !prefs.voiceGateEnabled;
+}
+
 /** Mean square of a buffer expressed in dBFS, floored at `VOICE_LEVEL_FLOOR_DB`. */
 export function meanSquareToDb(meanSquare: number): number {
   if (!(meanSquare > 0)) return VOICE_LEVEL_FLOOR_DB;
