@@ -1,4 +1,4 @@
-# Tâches V1.0.0 — Orchestration Herdr
+# Tâches V1.0.0
 
 ## État actuel (2026-12-18)
 
@@ -84,7 +84,6 @@
 
 ## Règles d'orchestration
 - Maximum deux développeurs actifs simultanément (Claude et Codex)
-- Délégation exclusive via Herdr (herdr agent prompt)
 - Hermes coordonne uniquement
 - Révues croisées : Claude revoie Codex, Codex revoie Claude
 - Pas de relance d'audit sans modification réelle du code

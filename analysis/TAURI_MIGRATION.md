@@ -147,7 +147,7 @@ Fichiers upstream utilisant Electron :
 |---|---|
 | Claude | Frontend upstream, intégration Tauri 2, migration composants Electron, navigation, responsive, audio/vidéo/LiveKit, tests graphiques |
 | Codex | Architecture Rust/Tauri 2, réutilisation crates, migration fonctions natives, IPC/commandes, auth/keyring/secrets, permissions Tauri, builds/CI, tests intégration/sécurité |
-| Hermes | Roadmap/backlog, distribution tâches Herdr, arbitrages, vérification livrables, revues croisées, commits/push/CI, coordination pré-releases |
+| Hermes | Roadmap/backlog, distribution des tâches, arbitrages, vérification livrables, revues croisées, commits/push/CI, coordination pré-releases |
 
 ## Licence
 
