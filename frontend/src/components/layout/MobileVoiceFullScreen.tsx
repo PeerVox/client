@@ -16,6 +16,7 @@ import { CameraControl } from '../voice/CameraControl';
 import { ScreenShareSettingsPopover } from '../voice/ScreenShareSettingsPopover';
 import { deriveGridTiles } from '../../hooks/useLiveKit';
 import { requestMicPermission } from '../../utils/voice';
+import { listCameras } from '../../utils/cameraDevices';
 
 const mediaButton = 'w-12 h-12 rounded-full flex items-center justify-center transition-colors';
 const mediaButtonIdle = `${mediaButton} bg-surface-elevated text-txt-primary hover:bg-interactive-hover`;
@@ -73,6 +74,7 @@ export function MobileVoiceFullScreen() {
   // (no republish). This is the same flow desktop's settings panel uses —
   // see docs/systems/voice.md "Hot-swap mid-call".
   const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
+  const isCameraOn = useVoiceStore((s) => s.isCameraOn);
   useEffect(() => {
     if (!isScreenSharing) setShareMenuOpen(false);
   }, [isScreenSharing]);
@@ -86,17 +88,8 @@ export function MobileVoiceFullScreen() {
     let cancelled = false;
     const enumerate = async () => {
       try {
-        const all = await navigator.mediaDevices.enumerateDevices();
-        if (cancelled) return;
-        const seen = new Set<string>();
-        const cams: MediaDeviceInfo[] = [];
-        for (const d of all) {
-          if (d.kind !== 'videoinput') continue;
-          if (seen.has(d.deviceId)) continue;
-          seen.add(d.deviceId);
-          cams.push(d);
-        }
-        setCameraDevices(cams);
+        const cams = await listCameras();
+        if (!cancelled) setCameraDevices(cams);
       } catch {
         if (!cancelled) setCameraDevices([]);
       }
@@ -108,7 +101,8 @@ export function MobileVoiceFullScreen() {
       cancelled = true;
       navigator.mediaDevices.removeEventListener('devicechange', onChange);
     };
-  }, []);
+    // Again once the camera is on: ids and labels are hidden until it is granted.
+  }, [isCameraOn]);
 
   // Track whether the user has explicitly chosen focus (manual tap) vs.
   // auto-focus we set on screen-share publish. Once the user manually
