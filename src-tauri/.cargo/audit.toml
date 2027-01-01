@@ -4,7 +4,7 @@
 ignore = [
     # zbus < 6.9.0 : un message D-Bus à l'en-tête inconnu peut couper l'application de D-Bus
     # (gravité moyenne, 5.5). Aucune version corrigée pour les branches 4 et 5, imposées par
-    # tauri-plugin-notification, tauri-plugin-opener et mundy (Iced) ; la branche 6 est à jour.
+    # tauri-plugin-notification, tauri-plugin-opener et keyring ; la branche 6 est à jour.
     # À retirer dès que ces dépendances passent à zbus >= 6.9.0. Ajouté le 27/12/2026.
     "RUSTSEC-2026-0724",
     # zbus < 5.19.2 / 6.10.0 et zvariant < 5.15.2 : un message D-Bus peut épuiser la mémoire ou
