@@ -1,15 +1,18 @@
 name: macOS
 
 # Application macOS (arm64) de test : .app autonome et .dmg signés ad hoc.
+# Construite une fois, sur main après fusion (les PR ne passent que les contrôles de ci.yml).
+# Pour tester une branche : gh workflow run macos.yml --ref <branche>.
 on:
-  pull_request:
+  push:
+    branches: [main]
     paths:
       - .github/workflows/macos.yml
+      - crates/**
+      - frontend/**
       - voice-engine/**
       - src-tauri/**
       - xtask/**
-  push:
-    branches: [main]
   workflow_dispatch:
   # Appelé par release.yml : au tag, le .dmg est publié avec les autres paquets.
   workflow_call:
@@ -19,11 +22,14 @@ permissions:
 
 concurrency:
   group: macos-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Une fusion plus récente remplace le build en cours : seul le dernier état compte.
+  cancel-in-progress: true
 
 jobs:
   app:
     name: macOS arm64 (.app + .dmg de test)
+    # Commit de release : le tag qui suit reconstruit tout (release.yml).
+    if: github.event_name != 'push' || github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'chore(release)')
     # Runner GitHub gratuit (dépôt public), Apple Silicon.
     runs-on: macos-latest
     timeout-minutes: 90

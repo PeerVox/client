@@ -1,12 +1,10 @@
 name: CI
 
-# Vérifie les pull requests (dont celles de Dependabot) et main, sans fabriquer
-# de paquets ni utiliser de secret.
+# Vérifie les pull requests (dont celles de Dependabot), sans fabriquer de paquets
+# ni utiliser de secret. Une PR n'est fusionnée que verte : main n'est pas revérifiée.
 on:
   pull_request:
-  push:
-    branches: [main]
-  # Appelé par release.yml : un tag passe exactement ces contrôles.
+  workflow_dispatch:
   workflow_call:
     secrets:
       AWS_ACCESS_KEY_ID:
@@ -19,8 +17,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Sur main, chaque commit garde son résultat : un run annulé rend le badge rouge.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   CARGO_INCREMENTAL: '0'
