@@ -35,6 +35,11 @@ jobs:
   checks:
     name: Contrôles
     uses: ./.github/workflows/ci.yml
+    # ci.yml construit l'image de CI si besoin (ci-image.yml) : sans packages: write,
+    # GitHub refuse de démarrer tout le workflow (startup_failure).
+    permissions:
+      contents: read
+      packages: write
     # Seuls les identifiants du cache : la clé de signature ne quitte pas ce fichier.
     secrets:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
