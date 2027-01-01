@@ -12,11 +12,6 @@ vi.mock('@tauri-apps/api/event', () => ({
     return unlisten;
   }),
 }));
-const voiceState = { voiceConnectionStatus: 'disconnected' };
-vi.mock('../stores/voiceStore', () => ({
-  useVoiceStore: { getState: () => voiceState },
-  hasVoiceSession: (s: { voiceConnectionStatus: string }) => s.voiceConnectionStatus !== 'disconnected',
-}));
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: () => relaunch() }));
 
 async function load() {
@@ -32,7 +27,6 @@ describe('tauriUpdater', () => {
     unlisten.mockReset();
     downloadListener = null;
     localStorage.clear();
-    voiceState.voiceConnectionStatus = 'disconnected';
   });
 
   it('canal : lecture normalisée et écriture par les commandes Rust', async () => {
@@ -68,17 +62,6 @@ describe('tauriUpdater', () => {
     invoke.mockRejectedValue('endpoint de mise à jour non configuré');
     await expect(updater.checkForUpdates('stable')).rejects.toBe('endpoint de mise à jour non configuré');
     expect(updater.getSnapshot().status).toMatchObject({ phase: 'failed', version: null });
-  });
-
-  it('installation refusée en session vocale : rien n\'est téléchargé ni relancé', async () => {
-    const { updater } = await load();
-    invoke.mockResolvedValue({ rid: 3, currentVersion: '1.0.0', version: '1.1.0' });
-    await updater.checkForUpdates('stable');
-    voiceState.voiceConnectionStatus = 'connected';
-    await expect(updater.installUpdate()).rejects.toThrow(/./);
-    expect(invoke).not.toHaveBeenCalledWith('update_install', expect.anything());
-    expect(relaunch).not.toHaveBeenCalled();
-    expect(updater.getSnapshot().status.phase).toBe('ready');
   });
 
   it('installation : progression, update_install puis relance', async () => {

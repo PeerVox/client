@@ -414,7 +414,6 @@
       "restart": "Restart",
       "manualNote": "This build cannot install updates itself, so new versions are downloaded from GitHub and replace the app by hand. See the release notes for the steps on your platform.",
       "externalNote": "Flatpak applies updates atomically outside the app. Use your software manager or the <code>flatpak update</code> command to update PeerVox.",
-      "voiceBlocked": "You are in a voice session: disconnect before installing the update so your call is not cut off.",
       "channelLabel": "Update channel",
       "channelStable": "Stable",
       "channelPreview": "Preview (pre-releases)"
