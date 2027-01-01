@@ -475,6 +475,14 @@ export class AudioManager {
     if (this.nativeCall) this.publishVoiceLevel(level);
   }
 
+  /**
+   * Mesure du worklet. Pendant un appel natif, il tourne sans micro et rend du silence :
+   * publiée, elle alternerait avec celle du moteur (indicateur qui retombe, anneau qui clignote).
+   */
+  private reportGateLevel({ levelDb, active }: VoiceLevel): void {
+    if (!this.nativeCall) this.publishVoiceLevel({ levelDb, active });
+  }
+
   private async _setInputDeviceImpl(deviceId: string, generation: number): Promise<MediaStream | null> {
     if (this.nativeCall) return null;
     if (!this.isInitialized) this.initContext();
@@ -813,8 +821,7 @@ export class AudioManager {
           processorOptions: { config: this.voiceGateConfig },
         });
         node.port.onmessage = (event: MessageEvent<VoiceGateReport>) => {
-          if (event.data?.type !== 'level') return;
-          this.publishVoiceLevel({ levelDb: event.data.levelDb, active: event.data.active });
+          if (event.data?.type === 'level') this.reportGateLevel(event.data);
         };
         // Disconnect then connect in the same task: the audio thread picks up
         // both changes together, so no quantum carries the signal twice.
