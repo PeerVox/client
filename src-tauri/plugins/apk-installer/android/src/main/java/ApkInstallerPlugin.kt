@@ -31,12 +31,14 @@ class InstallArgs {
 @TauriPlugin
 class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
     /**
-     * Seul plugin natif Android de l'application : il règle aussi la WebView. Par défaut,
-     * elle refuse toute lecture média qui ne suit pas un toucher ; or le son des autres
-     * participants démarre quand leur piste arrive, après coup : il restait muet.
+     * Seul plugin natif Android de l'application : il règle aussi le son des appels.
+     * - La WebView refuse par défaut toute lecture média qui ne suit pas un toucher ; or
+     *   le son des autres participants démarre quand leur piste arrive, après coup.
+     * - Le son des appels part sur le haut-parleur, pas sur l'écouteur (SpeakerRoute).
      */
     override fun load(webView: WebView) {
         webView.settings.mediaPlaybackRequiresUserGesture = false
+        SpeakerRoute(activity).start()
     }
 
     /** Télécharge en HTTPS dans un fichier temporaire, renommé une fois complet. */
