@@ -16,7 +16,8 @@ interface VoiceLevelMeterProps {
 /** Width of the threshold handle in px; the zones are inset by half of it so they meet the handle's centre. */
 const HANDLE_WIDTH_PX = 6;
 
-function dbToFraction(db: number): number {
+/** Position of a dBFS level on the meter scale, from 0 (floor) to 1 (ceiling). */
+export function dbToFraction(db: number): number {
   const span = VOICE_LEVEL_CEILING_DB - VOICE_LEVEL_FLOOR_DB;
   return Math.min(1, Math.max(0, (db - VOICE_LEVEL_FLOOR_DB) / span));
 }

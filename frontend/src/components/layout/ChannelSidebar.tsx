@@ -14,7 +14,8 @@ import { useVoiceStore } from '../../stores/voiceStore';
 import { Avatar } from '../ui/Avatar';
 import { Mascot } from '../ui/Mascot';
 import { wsSend } from '../../hooks/useWebSocket';
-import { AudioManager } from '../../audio/AudioManager';
+import { AudioManager, type VoiceLevel } from '../../audio/AudioManager';
+import { dbToFraction } from '../modals/settingsPanels/VoiceLevelMeter';
 import { hasPermissionBit, PermissionBits } from '../../utils/permissions';
 import { viewerCanActOn } from '../../utils/roleHierarchy';
 import { joinVoiceChannel, broadcastVoiceStatus, broadcastDeafenViaLiveKit } from '../../utils/voice';
@@ -921,43 +922,20 @@ function UserAreaPanel({
   const storeSetOutputVolume = useVoiceStore((s) => s.setOutputVolume);
   const [showInputDeviceList, setShowInputDeviceList] = useState(false);
   const [showOutputDeviceList, setShowOutputDeviceList] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
+  const [micLevel, setMicLevel] = useState<VoiceLevel | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const animFrameRef = useRef<number>(0);
 
-  // Start mic level monitoring when input panel opens
+  // Mic level while the input panel is open: the same measurement as the
+  // settings meter and the speaking ring (gate worklet, or the native engine
+  // during a native call), already taken after the input volume.
   useEffect(() => {
     if (openPanel !== 'input') {
-      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      analyserRef.current = null;
-      setMicLevel(0);
+      setMicLevel(null);
       return;
     }
-
-    const start = async () => {
-      try {
-        await AudioManager.getInstance().resumeContext();
-        const analyser = AudioManager.getInstance().getAnalyserNode();
-        analyser.fftSize = 256;
-        analyserRef.current = analyser;
-        
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        const tick = () => {
-          if (!analyserRef.current) return;
-          analyserRef.current.getByteFrequencyData(data);
-          const avg = data.reduce((a, b) => a + b, 0) / data.length;
-          setMicLevel(Math.min(avg / 128, 1));
-          animFrameRef.current = requestAnimationFrame(tick);
-        };
-        tick();
-      } catch { /* no mic access */ }
-    };
-    start();
-    return () => {
-      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      analyserRef.current = null;
-    };
+    const audio = AudioManager.getInstance();
+    setMicLevel(audio.getVoiceLevel());
+    return audio.onVoiceLevel(setMicLevel);
   }, [openPanel]);
 
   useEffect(() => {
@@ -998,7 +976,8 @@ function UserAreaPanel({
 
   // Generate mic level bars (20 bars like Discord)
   const micBars = 20;
-  const activeBars = Math.round(micLevel * micBars * (inputVolume / 100));
+  const activeBars = micLevel ? Math.round(dbToFraction(micLevel.levelDb) * micBars) : 0;
+  const activeBarClass = micLevel?.active ? 'bg-status-online' : 'bg-txt-tertiary';
 
   return (
     <div className="relative" ref={panelRef}>
@@ -1073,12 +1052,12 @@ function UserAreaPanel({
                           }}
                         />
                         {/* Mic level meter */}
-                        <div className="flex items-center gap-[3px] mt-2.5">
+                        <div className="flex items-center gap-[3px] mt-2.5" data-testid="mic-level-bars">
                           {Array.from({ length: micBars }).map((_, i) => (
                             <div
                               key={i}
                               className={`flex-1 h-[6px] rounded-[1px] transition-colors duration-75 ${
-                                i < activeBars ? 'bg-txt-tertiary' : 'bg-interactive-muted'
+                                i < activeBars ? activeBarClass : 'bg-interactive-muted'
                               }`}
                             />
                           ))}
