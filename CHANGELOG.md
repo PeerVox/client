@@ -3,6 +3,12 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.58]
+
+### Android
+- Le son des appels sort par le haut-parleur. Dès que le micro s'ouvrait, Android envoyait le son des autres vers l'écouteur du haut, celui qu'on colle à l'oreille : on n'entendait personne, téléphone en main. Un casque filaire, USB ou Bluetooth garde la main.
+- Les boutons de volume règlent le volume des appels.
+
 ## [1.0.0-rc.57]
 
 ### Android et iPhone (test)
