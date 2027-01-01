@@ -2,15 +2,16 @@ name: Mobile
 
 # Paquets de test : APK Android (arm64) et .ipa iOS non signée.
 # Les projets natifs (src-tauri/gen/android, gen/apple) sont générés à chaque build.
+# Construits une fois, sur main après fusion (les PR ne passent que les contrôles de ci.yml).
+# Pour tester une branche : gh workflow run mobile.yml --ref <branche>.
 on:
-  pull_request:
+  push:
+    branches: [main]
     paths:
       - .github/workflows/mobile.yml
       - crates/**
       - frontend/**
       - src-tauri/**
-  push:
-    branches: [main]
   workflow_dispatch:
   # Appelé par release.yml : au tag, l'APK et la .ipa sont publiés avec les autres paquets.
   workflow_call:
@@ -36,7 +37,8 @@ permissions:
 
 concurrency:
   group: mobile-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Une fusion plus récente remplace le build en cours : seul le dernier état compte.
+  cancel-in-progress: true
 
 env:
   PNPM_VERSION: 10.34.3
@@ -49,6 +51,8 @@ env:
 jobs:
   android:
     name: Android arm64 (APK)
+    # Commit de release : le tag qui suit reconstruit tout (release.yml).
+    if: github.event_name != 'push' || github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'chore(release)')
     # Runner GitHub : SDK Android, NDK et Java 17 préinstallés.
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -200,6 +204,8 @@ jobs:
 
   ios:
     name: iOS arm64 (.ipa non signée)
+    # Commit de release : le tag qui suit reconstruit tout (release.yml).
+    if: github.event_name != 'push' || github.ref_type == 'tag' || !startsWith(github.event.head_commit.message, 'chore(release)')
     runs-on: macos-latest
     timeout-minutes: 90
     defaults:
