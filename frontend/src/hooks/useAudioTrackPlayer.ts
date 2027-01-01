@@ -2,7 +2,7 @@ import { useRef, useEffect } from 'react';
 import { AudioManager } from '../audio/AudioManager';
 import { isNativeTrack } from '../nativeVoice/media';
 import { isWebKitGtk } from '../utils/webkitGtk';
-import { isMobileOs, isTauriShell } from '../platform/platform';
+import { isMobileApp } from '../platform/platform';
 
 /**
  * Lecture directe par l'élément <audio>, sans Web Audio :
@@ -13,7 +13,21 @@ import { isMobileOs, isTauriShell } from '../platform/platform';
  *   lecture WebRTC standard.
  */
 function playsThroughElement(): boolean {
-  return isWebKitGtk() || (isTauriShell() && isMobileOs());
+  return isWebKitGtk() || isMobileApp();
+}
+
+/**
+ * Lecture refusée, en général par la règle d'autoplay (le son des autres arrive après le
+ * toucher qui a fait rejoindre) : nouvel essai au prochain toucher ou clic.
+ */
+function playOrRetryOnGesture(el: HTMLAudioElement): void {
+  el.play().catch((err: unknown) => {
+    console.warn('[useAudioTrackPlayer] lecture refusée, nouvel essai au prochain toucher :', err);
+    const retry = () => {
+      if (el.srcObject) el.play().catch(() => {});
+    };
+    document.addEventListener('pointerdown', retry, { once: true, capture: true });
+  });
 }
 
 interface UseAudioTrackPlayerOptions {
@@ -101,7 +115,7 @@ export function useAudioTrackPlayer(
       audioEl.muted = direct ? mutedRef.current : true;
       audioEl.volume = direct ? Math.min(1, volumeRef.current) : 0;
       audioEl.srcObject = new MediaStream([track]);
-      audioEl.play().catch(() => {});
+      playOrRetryOnGesture(audioEl);
     }
 
     if (playsThroughElement()) return;

@@ -11,7 +11,12 @@ vi.mock('../../../audio/AudioManager', () => ({
 }));
 vi.mock('./AudioInputSection', () => ({ AudioInputSection: () => null }));
 vi.mock('./AudioOutputSection', () => ({ AudioOutputSection: () => null }));
-vi.mock('./StreamOutputSection', () => ({ StreamOutputSection: () => null }));
+vi.mock('./StreamOutputSection', () => ({ StreamOutputSection: () => <div data-testid="stream-output" /> }));
+const platform = vi.hoisted(() => ({ mobileApp: false }));
+vi.mock('../../../platform/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../platform/platform')>()),
+  isMobileApp: () => platform.mobileApp,
+}));
 vi.mock('./VideoSection', () => ({ VideoSection: () => null }));
 
 const PIP_LABEL = 'Show floating window during calls';
@@ -121,5 +126,20 @@ describe('VoicePanel auto gain control', () => {
     render(<VoicePanel />);
 
     expect(screen.getByRole('switch', { name: 'Auto Gain Control' })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+describe('VoicePanel stream output device', () => {
+  afterEach(() => { platform.mobileApp = false; });
+
+  it('offers a separate stream output on the desktop app', () => {
+    render(<VoicePanel />);
+    expect(screen.getByTestId('stream-output')).toBeTruthy();
+  });
+
+  it('leaves it out of the mobile app, which has a single output', () => {
+    platform.mobileApp = true;
+    render(<VoicePanel />);
+    expect(screen.queryByTestId('stream-output')).toBeNull();
   });
 });

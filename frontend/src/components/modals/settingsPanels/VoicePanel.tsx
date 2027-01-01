@@ -11,6 +11,7 @@ import { VideoSection } from './VideoSection';
 import { AudioInputSection } from './AudioInputSection';
 import { AudioOutputSection } from './AudioOutputSection';
 import { StreamOutputSection } from './StreamOutputSection';
+import { isMobileApp } from '../../../platform/platform';
 
 export function VoicePanel() {
   const { t } = useTranslation(['settings']);
@@ -47,7 +48,8 @@ export function VoicePanel() {
 
       <AudioInputSection />
       <AudioOutputSection />
-      <StreamOutputSection />
+      {/* Mobile : une seule sortie, celle du téléphone. */}
+      {!isMobileApp() && <StreamOutputSection />}
 
       <div>
         <div className="text-[11px] font-semibold text-txt-tertiary uppercase tracking-wider mb-1.5">

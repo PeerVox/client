@@ -2,6 +2,7 @@ package app.peervox.apkinstaller
 
 import android.app.Activity
 import android.content.Intent
+import android.webkit.WebView
 import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -29,6 +30,15 @@ class InstallArgs {
 
 @TauriPlugin
 class ApkInstallerPlugin(private val activity: Activity) : Plugin(activity) {
+    /**
+     * Seul plugin natif Android de l'application : il règle aussi la WebView. Par défaut,
+     * elle refuse toute lecture média qui ne suit pas un toucher ; or le son des autres
+     * participants démarre quand leur piste arrive, après coup : il restait muet.
+     */
+    override fun load(webView: WebView) {
+        webView.settings.mediaPlaybackRequiresUserGesture = false
+    }
+
     /** Télécharge en HTTPS dans un fichier temporaire, renommé une fois complet. */
     @Command
     fun download(invoke: Invoke) {

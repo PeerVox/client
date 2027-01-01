@@ -3,7 +3,7 @@ import rnnoiseWasmPath from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseWasmSimdPath from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
 import voiceGateWorkletPath from './voiceGate.worklet.ts?worker&url';
 import { STREAM_OUTPUT_FOLLOW_VOICE } from '../utils/outputDeviceIds';
-import { isMacApp } from '../platform/platform';
+import { isMacApp, isMobileApp } from '../platform/platform';
 import {
   resolveVoiceGateConfig,
   VOICE_GATE_DEFAULT_THRESHOLD_DB,
@@ -278,6 +278,8 @@ export class AudioManager {
    * sound effects): each context keeps its own sink binding.
    */
   async setStreamOutputDevice(deviceId: string): Promise<void> {
+    // Mobile : pas de sortie propre aux partages, leur son passe par l'élément <audio>.
+    if (isMobileApp()) return;
     this.desiredStreamOutputDeviceId = deviceId;
     await this.applyStreamOutputDevice();
   }
@@ -367,6 +369,8 @@ export class AudioManager {
    * first use so a user who never watches a stream pays nothing for it.
    */
   async resumeStreamContext() {
+    // Mobile : le son des partages ne passe pas par ce contexte (voir setStreamOutputDevice).
+    if (isMobileApp()) return;
     if (!this.streamCtx) this.initStreamContext();
     if (this.streamCtx && (this.streamCtx.state === 'suspended' || this.streamCtx.state === 'interrupted')) {
       try {
