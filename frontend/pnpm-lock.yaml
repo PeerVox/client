@@ -37,8 +37,8 @@ importers:
         specifier: ^2.14.1
         version: 2.14.1
       i18next:
-        specifier: 27.2.16
-        version: 27.2.16(typescript@7.1.2)
+        specifier: 27.2.17
+        version: 27.2.17(typescript@7.1.2)
       idb:
         specifier: ^8.0.3
         version: 8.0.4
@@ -58,8 +58,8 @@ importers:
         specifier: ^6.2.2
         version: 6.2.5(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-i18next:
-        specifier: 18.0.3
-        version: 18.0.3(@types/react@18.3.33)(i18next@27.2.16(typescript@7.1.2))(react@18.3.1)(typescript@7.1.2)
+        specifier: 18.0.5
+        version: 18.0.5(@types/react@18.3.33)(i18next@27.2.17(typescript@7.1.2))(react@18.3.1)(typescript@7.1.2)
       react-markdown:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@18.3.33)(react@18.3.1)
@@ -1814,8 +1814,8 @@ packages:
   html-url-attributes@3.0.1:
     resolution: {integrity: sha512-ol6UPyBWqsrO6EJySPz2O7ZSr856WDrEzM5zMqp+FJJLGMW35cLYmmZnl0vztAZxRUoNZJFTCohfjuIJ8I4QBQ==}
 
-  i18next@27.2.16:
-    resolution: {integrity: sha512-eSnnyDZknNWxoqasLCZxf6VsDFwIjLKgLExelNWn74t6rR/EgSE1IJB+KulmXCp2x9AGjGhCBEGUXVfg2HkJYw==}
+  i18next@27.2.17:
+    resolution: {integrity: sha512-VZAEDI25uGsPVmOAeYk8a29XSGmTrJEP83ajqUNXWO301xSAV7/tWMcobE3nkPnI74dZtyo+f7qBLxHCQJYF1w==}
     engines: {node: '>=22'}
     peerDependencies:
       typescript: ^5 || ^6 || ^7
@@ -2526,8 +2526,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-i18next@18.0.3:
-    resolution: {integrity: sha512-S84rtVuaKuiRtoCOspbGEaDlFjka+KvK/A5YCOr4LQ41XF3iJOrJ5rqQTD/jJHFVUf6X1i4ZMN5PGGgpz8NN6g==}
+  react-i18next@18.0.5:
+    resolution: {integrity: sha512-XS4NF9IjE5BbQuRrK5kmcr+p3INDvUhOJZTYnrDx6R36onK61f142x9e3b/OmnAaD8c99n61fKe7guovi8Tjmg==}
     engines: {node: '>=22'}
     peerDependencies:
       '@types/react': '*'
@@ -4904,7 +4904,7 @@ snapshots:
 
   html-url-attributes@3.0.1: {}
 
-  i18next@27.2.16(typescript@7.1.2):
+  i18next@27.2.17(typescript@7.1.2):
     optionalDependencies:
       typescript: 7.1.2
 
@@ -5772,10 +5772,10 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.33
 
-  react-i18next@18.0.3(@types/react@18.3.33)(i18next@27.2.16(typescript@7.1.2))(react@18.3.1)(typescript@7.1.2):
+  react-i18next@18.0.5(@types/react@18.3.33)(i18next@27.2.17(typescript@7.1.2))(react@18.3.1)(typescript@7.1.2):
     dependencies:
       html-parse-stringify: 4.0.1
-      i18next: 27.2.16(typescript@7.1.2)
+      i18next: 27.2.17(typescript@7.1.2)
       react: 18.3.1
     optionalDependencies:
       '@types/react': 18.3.33
