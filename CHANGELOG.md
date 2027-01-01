@@ -3,6 +3,13 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.57]
+
+### Android et iPhone (test)
+- Le son des autres participants est lu même s'il arrive après avoir rejoint le salon. Android bloquait toute lecture qui ne suivait pas un toucher de l'écran : l'appel restait muet. Si une lecture est malgré tout refusée, elle repart au prochain toucher.
+- Plus de périphérique de sortie propre aux partages d'écran sur mobile : une seule sortie, celle du téléphone.
+- Android : première mise à jour installable depuis l'application, sans désinstaller, pour qui a installé la rc.56.
+
 ## [1.0.0-rc.56]
 
 ### Micro (Linux et macOS)
