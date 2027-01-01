@@ -115,3 +115,73 @@ describe('MobileYouScreen: PeerVox row', () => {
     }
   });
 });
+
+describe('MobileYouScreen: the one settings list', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(window as unknown as Record<string, unknown>, 'peervox');
+    Reflect.deleteProperty(window as unknown as Record<string, unknown>, '__TAURI_INTERNALS__');
+    vi.restoreAllMocks();
+  });
+
+  function asPhoneApp() {
+    (window as unknown as Record<string, unknown>).peervox = {};
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14)');
+  }
+
+  it('has no second settings screen behind a gear', () => {
+    render(<MobileYouScreen />);
+
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+  });
+
+  it('lists every panel once, grouped, each pushing its screen', () => {
+    render(<MobileYouScreen />);
+
+    expect(screen.getByRole('heading', { name: 'User Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'App Settings' })).toBeInTheDocument();
+    const panels: [string, string][] = [
+      ['Edit Profile', 'settings-account'],
+      ['Privacy', 'settings-privacy'],
+      ['Connections', 'settings-connections'],
+      ['Appearance', 'settings-appearance'],
+      ['Voice & Video', 'settings-voice'],
+      ['Notifications', 'settings-notifications'],
+      ['Desktop', 'settings-desktop'],
+    ];
+    for (const [label, target] of panels) {
+      expect(screen.getAllByRole('button', { name: new RegExp(`^${label}`) })).toHaveLength(1);
+      fireEvent.click(row(label));
+      expect(pushMobileScreen).toHaveBeenLastCalledWith(target);
+    }
+    expect(screen.queryByRole('button', { name: /^Keybinds/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Instance/ })).toBeNull();
+  });
+
+  it('phone app: no keybinds, the app panel is named "App"', () => {
+    asPhoneApp();
+    render(<MobileYouScreen />);
+
+    expect(screen.queryByRole('button', { name: /^Keybinds/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Desktop/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'App' }));
+    expect(pushMobileScreen).toHaveBeenLastCalledWith('settings-desktop');
+  });
+
+  it('desktop app in a narrow window keeps keybinds', () => {
+    (window as unknown as Record<string, unknown>).peervox = {};
+    render(<MobileYouScreen />);
+
+    fireEvent.click(row('Keybinds'));
+    expect(pushMobileScreen).toHaveBeenLastCalledWith('settings-keybinds');
+  });
+
+  it('admins get the instance panel under Administration', () => {
+    useAuthStore.setState({ user: { ...self, isAdmin: true } });
+    render(<MobileYouScreen />);
+
+    expect(screen.getByRole('heading', { name: 'Administration' })).toBeInTheDocument();
+    fireEvent.click(row('Instance'));
+    expect(pushMobileScreen).toHaveBeenLastCalledWith('settings-instance');
+  });
+});

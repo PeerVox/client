@@ -5,7 +5,7 @@ import { Toggle } from '../../ui/Toggle';
 import { useUpdateStore } from '../../../stores/updateStore';
 import { useFormatters, type Formatters } from '../../../i18n/formatters';
 import { homeOrigin } from '../../../platform/homeInstance';
-import { isTauriShell } from '../../../platform/platform';
+import { isMobileApp, isTauriShell } from '../../../platform/platform';
 import { checkForUpdates, getChannel, setChannel, type UpdateChannel } from '../../../platform/tauriUpdater';
 
 function AutoLaunchSettings() {
@@ -264,6 +264,7 @@ export function DesktopPanel() {
   const { t } = useTranslation('settings');
   const initialize = useUpdateStore((s) => s.initialize);
   const [sandboxed, setSandboxed] = useState<boolean | null>(null);
+  const mobileApp = isMobileApp();
 
   useEffect(() => initialize(), [initialize]);
   useEffect(() => {
@@ -279,10 +280,11 @@ export function DesktopPanel() {
 
   return (
     <div className="space-y-5">
-      <h2 className="text-lg font-semibold text-txt-primary mb-6">{t('desktop.title')}</h2>
+      {/* Téléphone : l'écran porte déjà le titre « App », et l'ouverture à la connexion n'existe pas. */}
+      {!mobileApp && <h2 className="text-lg font-semibold text-txt-primary mb-6">{t('desktop.title')}</h2>}
 
       <div className="rounded-lg bg-white/[0.03] border border-white/[0.04] p-3.5 space-y-3">
-        {sandboxed === false && <AutoLaunchSettings />}
+        {sandboxed === false && !mobileApp && <AutoLaunchSettings />}
         <UpdateSettings />
 
         <div className="border-t border-white/[0.04]" />

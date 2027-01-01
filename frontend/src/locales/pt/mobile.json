@@ -6,6 +6,7 @@
   },
   "you": {
     "editProfile": "Editar perfil",
+    "app": "Aplicativo",
     "homeInstance": "Instância de origem: {{domain}}",
     "logOutConfirm": "Tem certeza de que deseja sair?"
   },

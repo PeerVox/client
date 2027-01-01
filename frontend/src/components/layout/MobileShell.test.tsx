@@ -33,7 +33,7 @@ afterEach(() => {
   useUIStore.setState({ mobileScreen: 'spaces', mobileStack: [] });
 });
 
-it('opens notification settings from the gear on the You tab', async () => {
+it('opens notification settings straight from the You tab', async () => {
   useAuthStore.setState({ user: {
     id: 'user-self',
     username: 'me',
@@ -55,7 +55,6 @@ it('opens notification settings from the gear on the You tab', async () => {
   render(<MemoryRouter initialEntries={['/channels/@me']}><MobileShell /></MemoryRouter>);
 
   fireEvent.click(screen.getByRole('button', { name: 'You' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
   fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
 
   expect(await screen.findByRole('switch', { name: 'Show notifications' })).toBeVisible();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import type { InstanceInfoResponse, User } from '@peervox/shared';
 
 // The screen reads three stores through selectors, and the panel it opens reads
@@ -118,14 +118,8 @@ function installDesktopHost() {
   });
 }
 
-/**
- * Taps the hub's Desktop entry and renders the screen it pushes, the way
- * MobileShell routes `settings-desktop` back into this component.
- */
+/** Renders the screen MobileShell pushes for `settings-desktop`. */
 function openDesktopPanel(): void {
-  fireEvent.click(screen.getByRole('button', { name: 'Desktop' }));
-  expect(mocks.ui.pushMobileScreen).toHaveBeenCalledWith('settings-desktop');
-  cleanup();
   render(<MobileSettingsScreen initialPanel="desktop" />);
 }
 
@@ -141,12 +135,6 @@ afterEach(() => {
 
 describe('MobileSettingsScreen Desktop entry', () => {
   it('opens the download offer in the browser', async () => {
-    render(<MobileSettingsScreen />);
-
-    // Desktop is listed outside Electron; Keybinds still is not.
-    expect(screen.getByRole('button', { name: 'Desktop' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Keybinds' })).not.toBeInTheDocument();
-
     openDesktopPanel();
 
     expect(await screen.findByRole('link', { name: 'All releases on GitHub' })).toBeInTheDocument();
@@ -161,10 +149,6 @@ describe('MobileSettingsScreen Desktop entry', () => {
 
   it('opens the desktop app settings inside Electron', async () => {
     installDesktopHost();
-    render(<MobileSettingsScreen />);
-
-    expect(screen.getByRole('button', { name: 'Keybinds' })).toBeInTheDocument();
-
     openDesktopPanel();
 
     // Both panels carry the same "Desktop" header, so the instance control is
@@ -176,12 +160,27 @@ describe('MobileSettingsScreen Desktop entry', () => {
   it('sous Tauri : panneau Desktop natif, aucun lien vers des releases amont', async () => {
     installDesktopHost();
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
-    render(<MobileSettingsScreen />);
     openDesktopPanel();
 
     expect(await screen.findByRole('button', { name: 'Change Instance' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'All releases on GitHub' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Download for Windows' })).not.toBeInTheDocument();
     expect(document.querySelector('a[href*="/releases"]')).toBeNull();
+  });
+
+  it('téléphone (Tauri Android) : titré « App », sans démarrage à la connexion', async () => {
+    installDesktopHost();
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const ua = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14)');
+    try {
+      openDesktopPanel();
+
+      expect(await screen.findByRole('button', { name: 'Change Instance' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'App' })).toBeInTheDocument();
+      expect(screen.queryByText('Start at boot')).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Desktop' })).not.toBeInTheDocument();
+    } finally {
+      ua.mockRestore();
+    }
   });
 });
