@@ -45,7 +45,7 @@ let snapshot: DesktopUpdateSnapshot = {
   status: { phase: 'idle' },
 };
 let pendingRid: number | null = null;
-/** Mise à jour installée dont le redémarrage a été refusé (vocal) : un nouvel appel relance seulement. */
+/** Mise à jour installée mais relance échouée : un nouvel appel relance seulement. */
 let awaitingRestart = false;
 const listeners = new Set<Listener>();
 
@@ -151,29 +151,13 @@ export function startAutoChecks(): () => void {
   };
 }
 
-/** Vrai si le client est en session vocale directe (voiceStore chargé à la demande : pas de cycle d'import). */
-async function inVoiceSession(): Promise<boolean> {
-  const { useVoiceStore, hasVoiceSession } = await import('../stores/voiceStore');
-  return hasVoiceSession(useVoiceStore.getState());
-}
-
-async function refuseDuringVoice(): Promise<void> {
-  if (!(await inVoiceSession())) return;
-  const { default: i18n } = await import('../i18n');
-  throw new Error(i18n.t('settings:desktop.updates.voiceBlocked'));
-}
-
-/**
- * Télécharge, installe puis relance. Refusé (sans rien interrompre) pendant une
- * session vocale directe, avant l'installation et encore avant le redémarrage.
- */
+/** Télécharge, installe puis relance, même en session vocale : l'utilisateur l'a demandé. */
 export async function installUpdate(): Promise<void> {
   const rid = pendingRid;
   const status = snapshot.status;
   if (status.phase !== 'ready') return;
   const version = status.version;
 
-  await refuseDuringVoice();
   if (awaitingRestart) {
     await relaunch();
     return;
@@ -215,10 +199,9 @@ export async function installUpdate(): Promise<void> {
     installed = true;
     awaitingRestart = true;
     pendingRid = null;
-    await refuseDuringVoice();
     await relaunch();
   } catch (error) {
-    // Installée mais pas relancée (vocal rejoint entre-temps) : reste « ready ».
+    // Installée mais pas relancée : reste « ready », un nouvel appel relance.
     publish(installed ? { phase: 'ready', version } : { phase: 'failed', version, message: errorMessage(error) });
     throw error;
   } finally {
