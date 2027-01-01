@@ -3,6 +3,23 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.56]
+
+### Micro (Linux et macOS)
+- L'indicateur de niveau des réglages dépasse enfin la barre d'activation vocale, et l'anneau vert autour de l'avatar ne clignote plus. Pendant un appel, la mesure du moteur natif était écrasée plusieurs fois par seconde par un « silence » venu de l'interface.
+- Les barres du micro dans la barre latérale (panneau d'entrée) suivent la même mesure : elles restaient vides pendant un appel et étaient bridées par le volume d'entrée. Elles passent au vert quand la voix est détectée.
+
+### Android
+- L'APK est signé avec la clé de release PeerVox. Désinstaller une dernière fois la version précédente (signée avec une clé jetable) avant d'installer celle-ci ; les versions suivantes s'installeront depuis l'application.
+
+### Linux
+- Push-to-talk sous Wayland : portail des raccourcis globaux adapté à ashpd 0.14.
+
+### Sécurité et maintenance
+- zbus 5.19.3 et 6.12.0 : avis de sécurité RUSTSEC-2026-0752 corrigé (interblocage D-Bus).
+- Ancien client natif Iced retiré du dépôt, ainsi que deux dépendances de l'interface jamais utilisées.
+- Dépendances mises à jour (Rust et interface).
+
 ## [1.0.0-rc.55]
 
 ### Android et iPhone (test)
