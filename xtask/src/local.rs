@@ -361,14 +361,3 @@ fn framework_suffix<'a>(path: &'a str, prefix: &str) -> Option<&'a str> {
     let (_, suffix) = versioned.split_once('/')?;
     Some(suffix)
 }
-
-pub fn integration_test() -> Result<()> {
-    println!("Test réel contre l'instance configurée (aucun identifiant affiché).");
-    // Le test lit lui-même ~/.config/backspace-clientrs/test.env.
-    check(
-        Command::new("cargo")
-            .args(["test", "-p", "peervox-app", "--test", "real_instance"])
-            .args(["--", "--ignored", "--nocapture"])
-            .current_dir(repo_root()?),
-    )
-}
