@@ -3,6 +3,15 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Format inspiré de Keep a Changelog + Semantic Versioning.
 
+## [1.0.0-rc.59]
+
+### Mises à jour
+- « Mettre à jour maintenant » fonctionne aussi pendant un appel vocal : la mise à jour s'installe et l'application redémarre, ce qui coupe l'appel.
+
+### Android et iPhone (test)
+- Toutes les options sont réunies sur l'écran Profil, en groupes (utilisateur, application, administration). La roue crantée et les entrées en double disparaissent.
+- Le panneau « Desktop » s'appelle « App » sur téléphone (mises à jour, canal, instance). Les raccourcis clavier et le démarrage à la connexion n'y apparaissent plus.
+
 ## [1.0.0-rc.58]
 
 ### Android
