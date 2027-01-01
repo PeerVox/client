@@ -59,6 +59,7 @@ vi.mock('../platform/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../platform/platform')>()),
   isTauriShell: () => platform.mobileShell,
   isMobileOs: () => platform.mobileShell,
+  isMobileApp: () => platform.mobileShell,
 }));
 
 const fakeTrack = {} as MediaStreamTrack;
@@ -148,5 +149,22 @@ describe('useAudioTrackPlayer in the mobile Tauri shell', () => {
     expect(element.muted).toBe(true);
     expect(element.volume).toBe(1);
     play.mockRestore();
+  });
+  it('retries a playback refused by autoplay on the next touch', async () => {
+    platform.mobileShell = true;
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play')
+      .mockRejectedValueOnce(new DOMException('autoplay', 'NotAllowedError'))
+      .mockResolvedValue(undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Player volume={1} muted={false} />);
+    await act(async () => {});
+    expect(play).toHaveBeenCalledTimes(1);
+
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(play).toHaveBeenCalledTimes(2);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(play).toHaveBeenCalledTimes(2);
+    play.mockRestore();
+    warn.mockRestore();
   });
 });

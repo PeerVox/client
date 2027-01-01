@@ -41,6 +41,11 @@ export function isMobileOs(): boolean {
   return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
+/** Application mobile (shell Tauri sous Android ou iOS). */
+export function isMobileApp(): boolean {
+  return isTauriShell() && isMobileOs();
+}
+
 /** Application macOS (un iPhone se dit aussi « darwin »). */
 export function isMacApp(): boolean {
   return isTauriShell() && isElectronMac() && !isMobileOs();
