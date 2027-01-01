@@ -2,7 +2,8 @@
 
 use std::str::FromStr;
 
-use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
+use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut};
+use ashpd::desktop::CreateSessionOptions;
 use futures_util::StreamExt;
 use tauri::{async_runtime, AppHandle, Emitter};
 use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
@@ -113,7 +114,7 @@ pub(crate) async fn register(
                 return;
             }
         };
-        let session = match portal.create_session().await {
+        let session = match portal.create_session(CreateSessionOptions::default()).await {
             Ok(session) => session,
             Err(error) => {
                 let _ = ready.take().unwrap().send(Err(error.to_string()));
@@ -122,7 +123,10 @@ pub(crate) async fn register(
         };
         let shortcut =
             NewShortcut::new(SHORTCUT_ID, "Push-to-talk").preferred_trigger(Some(trigger.as_str()));
-        let bound = match portal.bind_shortcuts(&session, &[shortcut], None).await {
+        let bound = match portal
+            .bind_shortcuts(&session, &[shortcut], None, BindShortcutsOptions::default())
+            .await
+        {
             Ok(request) => match request.response() {
                 Ok(bound) => bound,
                 Err(error) => {

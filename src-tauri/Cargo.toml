@@ -60,7 +60,7 @@ tauri-plugin-updater = "=2.14.1"
 tauri-plugin-process = "=2.4.0"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.11", default-features = false, features = ["tokio"] }
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts"] }
 futures-util = "0.3"
 
 # Workspace Cargo indépendant : le shell Tauri reste optionnel et n'alourdit
