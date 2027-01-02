@@ -1102,6 +1102,8 @@ export function MessageList({ channelId, jumpToMessageId, onJumpHandled }: Messa
   // re-attaches once the skeleton clears, leaving the user scrolled to the top.
   // See docs/systems/message-list.md "ContainerRef invariant".
 
+  const today = new Date().toDateString();
+
   return (
     <MessageJumpContext.Provider value={requestJump}>
     <div className="flex-1 relative min-h-0">
@@ -1188,6 +1190,7 @@ export function MessageList({ channelId, jumpToMessageId, onJumpHandled }: Messa
                     isCompact={!isFirstInGroup}
                     isFirstInGroup={isFirstInGroup}
                     previousMessageId={realPrevId}
+                    today={today}
                   />
                 )}
               </React.Fragment>
