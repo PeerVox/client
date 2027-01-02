@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useVoiceStore, type VoiceChannelElapsed } from '../../stores/voiceStore';
 import { useSpaceStore } from '../../stores/spaceStore';
 import { useSelfIdInChannel } from '../../utils/channelUser';
@@ -88,7 +89,9 @@ export function VoiceChannel({ channelId, channelName, onClick, locked, canManag
   const permissionMutedUserIds = useVoiceStore((s) => s.permissionMutedUserIds);
   const participantMutes = useVoiceStore((s) => s.participantMutes);
   const unwatchedCameras = useVoiceStore((s) => s.unwatchedCameras);
-  const speakingUserIds = useVoiceStore((s) => s.speakingUserIds);
+  // Only this channel's speakers: the set is replaced each time anyone starts
+  // or stops speaking, and the sidebar shows every voice channel.
+  const speakingHere = useVoiceStore(useShallow((s) => voiceUsers.filter((id) => s.speakingUserIds.has(id))));
   const localConnectionQuality = useVoiceStore((s) => s.connectionQuality);
   const connectionQualities = useVoiceStore((s) => s.connectionQualities);
   const voiceConnectionStatus = useVoiceStore((s) => s.voiceConnectionStatus);
@@ -275,7 +278,7 @@ export function VoiceChannel({ channelId, channelName, onClick, locked, canManag
                   isServerDeafened={isSpaceDeafened}
                   isPermissionMuted={isPermissionMuted}
                   isLocallyMuted={userId !== myIdHere && (participantMutes.get(userId) ?? false)}
-                  isSpeaking={speakingUserIds.has(userId)}
+                  isSpeaking={speakingHere.includes(userId)}
                   connectionWarning={connectionWarning}
                 />
               </div>
