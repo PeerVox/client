@@ -155,13 +155,14 @@ function channelCandidates(
   return [];
 }
 
-function channelSelfId(
-  sources: ChannelUserSources,
-  facts: ChannelFacts,
+/** The origin `rosterOf` reads a channel's ids in, without building the roster. */
+function channelIdsOrigin(
+  { dmChannels, dmAlternatives }: Pick<ChannelUserSources, 'dmChannels' | 'dmAlternatives'>,
+  listedOrigin: string,
   channelId: string,
-  self: SelfIdentity | null,
-): string | undefined {
-  return self?.rowIds.get(rosterOf(sources, facts, channelId).origin);
+): string {
+  const dm = locateDmChannel(dmChannels, dmAlternatives, channelId);
+  return dm?.kind === 'alternate' ? dm.origin : listedOrigin;
 }
 
 function currentSelf(): SelfIdentity | null {
@@ -225,7 +226,7 @@ export function getChannelMentionCandidates(channelId: string): ChannelUser[] {
 
 /** The signed-in user's id on the origin that issued `channelId`'s ids. */
 export function getSelfIdInChannel(channelId: string): string | undefined {
-  return channelSelfId(currentSources(), currentFacts(channelId), channelId, currentSelf());
+  return currentSelf()?.rowIds.get(channelIdsOrigin(currentSources(), currentFacts(channelId).origin, channelId));
 }
 
 /** Whether `userId`, as written in channel `channelId`, is the signed-in user. */
@@ -324,11 +325,9 @@ export function useChannelMentionCandidates(channelId: string): ChannelUser[] {
 
 /** Reactive `getSelfIdInChannel`. */
 export function useSelfIdInChannel(channelId: string | null): string | undefined {
-  const sources = useSources();
-  const facts = useFacts(channelId);
+  const origin = useSpaceStore((s) => (
+    channelId ? channelIdsOrigin(s, s.channelOriginMap.get(channelId) ?? '', channelId) : undefined
+  ));
   const self = useSelfIdentity();
-  return useMemo(
-    () => (channelId ? channelSelfId(sources, facts, channelId, self) : undefined),
-    [sources, facts, channelId, self],
-  );
+  return origin === undefined ? undefined : self?.rowIds.get(origin);
 }

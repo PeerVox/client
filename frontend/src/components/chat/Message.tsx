@@ -44,6 +44,7 @@ import { PinConfirmDialog } from './PinConfirmDialog';
 import { usePinPermissions } from './PinnedMessagesPopover';
 import { pinMessage, unpinMessage } from '../../utils/pinActions';
 import { memberNameColor } from '../../utils/memberGroups';
+import { rosterById } from '../../utils/rosterById';
 import { homeOrigin } from '../../platform/homeInstance';
 import { isEditableTarget } from '../../utils/editableTarget';
 import { describeContentImage, MessageImagePreviewContext, type MessageImage } from './messageImagePreview';
@@ -54,6 +55,11 @@ interface MessageProps {
   isCompact: boolean;
   isFirstInGroup: boolean;
   previousMessageId: string | null;
+  /**
+   * The current day. Not read: a new value re-renders the memoised row, whose
+   * timestamp says "today" or "yesterday".
+   */
+  today?: string;
 }
 
 interface PendingAttachmentTileProps {
@@ -153,7 +159,12 @@ function getImageEmbedSourceUrl(content: string | null, embeds: Embed[]): string
   return hasMatchingImageEmbed ? trimmed : null;
 }
 
-export function Message({ message, isCompact, isFirstInGroup, previousMessageId }: MessageProps) {
+/**
+ * One message row. Memoised, and each store selector returns only what this
+ * row shows: a conversation holds many rows, and a transfer's progress or a
+ * member's status must not re-render them all (MessageList.rerender.test.tsx).
+ */
+export const Message = React.memo(function Message({ message, isCompact, isFirstInGroup, previousMessageId }: MessageProps) {
   const { t } = useTranslation(['chat', 'common']);
   const fmt = useFormatters();
   const [editContent, setEditContent] = useState(message.content ?? '');
@@ -170,17 +181,15 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
   const rowRef = useRef<HTMLDivElement>(null);
   const currentUser = useAuthStore((s) => s.user);
   const editMessage = useChatStore((s) => s.editMessage);
-  const editingMessageId = useChatStore((s) => s.editingMessageId);
   const setEditingMessage = useChatStore((s) => s.setEditingMessage);
   const deleteMessage = useChatStore((s) => s.deleteMessage);
-  const members = useSpaceStore((s) => s.members);
   const openUserProfile = useUIStore((s) => s.openUserProfile);
   const isMobile = useUIStore((s) => s.isMobile);
   const jumpToMessage = useMessageJump();
 
   const pending = isPendingMessage(message) ? message.__pending : null;
   const showInteractions = !pending;
-  const isEditing = !pending && editingMessageId === message.id;
+  const isEditing = useChatStore((s) => !pending && s.editingMessageId === message.id);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -195,23 +204,21 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     return () => cancelAnimationFrame(frame);
   }, [isEditing, message.content]);
 
-  const transfersForRow = useTransferStore((s) => s.transfers);
-  const inMemoryFiles = useTransferStore((s) => s.hasInMemoryFile);
-  const anyTransferTerminallyBad = !!pending && pending.transferIds.some((tid) => {
-    const t = transfersForRow.get(tid);
-    return t && (t.state === 'failed' || t.state === 'aborted');
-  });
+  const anyTransferTerminallyBad = useTransferStore((s) => !!pending && pending.transferIds.some((tid) => {
+    const t = s.transfers.get(tid);
+    return !!t && (t.state === 'failed' || t.state === 'aborted');
+  }));
   const showRetryDiscardRow = pending?.state === 'failed' || anyTransferTerminallyBad;
   // Retry is only feasible when we can re-source the bytes for every transfer in the
   // pending row — either the in-memory File ref still exists (same-session retry)
   // or a persisted FileSystemFileHandle can reacquire the bytes (Chrome/Edge drag-drop).
   // After a reload (or post-redeploy refresh) without a handle, both are gone, and
   // showing a Retry button that silently no-ops would strand the user. Hide it instead.
-  const canRetry = !!pending && pending.transferIds.every((tid) => {
-    const t = transfersForRow.get(tid);
+  const canRetry = useTransferStore((s) => !!pending && pending.transferIds.every((tid) => {
+    const t = s.transfers.get(tid);
     if (!t || t.type !== 'upload') return false;
-    return inMemoryFiles.has(tid) || !!t.fileHandleId;
-  });
+    return s.hasInMemoryFile.has(tid) || !!t.fileHandleId;
+  }));
 
   const channelKey: string = isPendingMessage(message)
     ? message.channelId || message.dmChannelId || ''
@@ -233,22 +240,20 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     setEditContent(message.content ?? '');
     setEditingMessage(null);
   };
-  const channelPermissions = useSpaceStore((s) => s.channelPermissions);
-  const myChPerms = channelPermissions.get(message.channelId);
+  const myChPerms = useSpaceStore((s) => s.channelPermissions.get(message.channelId));
   const isDmMessage = isPendingMessage(message)
     ? !!message.dmChannelId || !message.channelId
     : !!(message as MessageWithUser & { dmChannelId?: string }).dmChannelId || !message.channelId;
   const dmChannelId = isPendingMessage(message)
     ? message.dmChannelId
     : (message as MessageWithUser & { dmChannelId?: string }).dmChannelId;
-  const dmChannels = useSpaceStore((s) => s.dmChannels);
   // Read-only enforcement (client mirror of the server guard): a dead 1-on-1 DM
   // (partner tombstoned) accepts no reaction mutations. Existing reactions still
   // DISPLAY, but the add/toggle affordances are withdrawn since the server drops them.
-  const isDeadDmThread = !!dmChannelId && (() => {
-    const dm = dmChannels.find(d => d.id === dmChannelId);
+  const isDeadDmThread = useSpaceStore((s) => {
+    const dm = dmChannelId ? s.dmChannels.find(d => d.id === dmChannelId) : undefined;
     return dm ? isDeletedPartnerDm(dm, { self, origin: messageOrigin }) : false;
-  })();
+  });
   const canManageMessages = hasPermissionBit(myChPerms, PermissionBits.MANAGE_MESSAGES);
   const canSendMessages = isDmMessage || hasPermissionBit(myChPerms, PermissionBits.SEND_MESSAGES);
   const canDelete = isAuthor || canManageMessages;
@@ -488,14 +493,16 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
     : (_rawMsgUser ? _canonicalMsgUser : message.user);
   const displayOrigin = isAuthor && currentUser ? '' : messageOrigin;
 
-  const spaces = useSpaceStore((s) => s.spaces);
   const currentSpaceId = useSpaceStore((s) => s.currentSpaceId);
-  const currentSpace = spaces.find(s => s.id === currentSpaceId);
+  const currentSpace = useSpaceStore((s) => s.spaces.find(space => space.id === s.currentSpaceId));
 
   // The author's row in the space's roster: it gives the name colour and the
   // nickname. message.userId is the id on the space's instance, the id the
   // loaded member list carries. A DM has no roster.
-  const spaceMemberOf = (userId: string) => (isDmMessage ? undefined : members.find(m => m.userId === userId));
+  const replyUserId = message.replyTo?.userId;
+  const messageMember = useSpaceStore((s) => (isDmMessage ? undefined : rosterById(s.members).get(message.userId)));
+  const replyMember = useSpaceStore((s) => (isDmMessage || !replyUserId ? undefined : rosterById(s.members).get(replyUserId)));
+  const spaceMemberOf = (userId: string) => (userId === message.userId ? messageMember : replyMember);
   const displayName = spaceMemberName(spaceMemberOf(message.userId), displayIdentity);
 
   const getMemberDisplayColor = (userId: string) => {
@@ -990,4 +997,4 @@ export function Message({ message, isCompact, isFirstInGroup, previousMessageId 
       )}
     </>
   );
-}
+});
