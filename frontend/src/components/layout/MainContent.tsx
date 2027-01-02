@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { lazyPanel, SettingsPanelSuspense } from '../modals/lazySettingsPanels';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { useSpaceStore } from '../../stores/spaceStore';
@@ -12,7 +13,6 @@ import { VoiceChatPanel } from '../voice/VoiceChatPanel';
 import { VoiceLayoutButton } from '../voice/VoiceLayoutButton';
 import { FriendsPage } from '../chat/FriendsPage';
 import { ExplorePage } from '../chat/ExplorePage';
-import { ProjectHubPage } from '../projectHub/ProjectHubPage';
 import { Avatar } from '../ui/Avatar';
 import { AvatarStack } from '../ui/AvatarStack';
 import { useVoiceStore } from '../../stores/voiceStore';
@@ -56,6 +56,8 @@ import { MAC_FULLSCREEN_TOP_PADDING, useMacFullscreenInset } from '../../hooks/u
  * fullscreen on macOS, where it sits under the band macOS keeps for its menu
  * bar instead of covering the tiles, see useMacFullscreenInset).
  */
+const ProjectHubPage = lazyPanel(() => import('../projectHub/ProjectHubPage'), (m) => m.ProjectHubPage);
+
 function voiceHeaderClassName(floating: boolean, revealed: boolean): string {
   const base = 'h-12 px-5 flex items-center justify-between bg-surface-base transition-opacity duration-300';
   if (!floating) {
@@ -223,7 +225,7 @@ export function MainContent() {
       return isExplorePage ? (
         <ExplorePage />
       ) : isProjectHubPage ? (
-        <ProjectHubPage />
+        <SettingsPanelSuspense><ProjectHubPage /></SettingsPanelSuspense>
       ) : (
         <FriendsPage />
       );

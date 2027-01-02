@@ -1,10 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
 import { LoginPage } from './components/auth/LoginPage';
-import { RegisterPage } from './components/auth/RegisterPage';
 import { AppLayout } from './components/layout/AppLayout';
 import { TitleBarStrip } from './components/layout/TitleBarStrip';
-import { JoinPage } from './components/JoinPage';
 import { SwAutoUpdate } from './components/ui/SwUpdatePrompt';
 import { ScreenShareSetup } from './components/voice/ScreenShareSetup';
 import { useAuthStore } from './stores/authStore';
@@ -12,6 +10,10 @@ import { isTauriShell, titleBarMode } from './platform/platform';
 import { TitleBar } from './components/layout/TitleBar';
 import { useFullscreenShortcut } from './platform/useFullscreenShortcut';
 import { useDevtoolsShortcut } from './platform/useDevtoolsShortcut';
+
+// Visited at most once per account or invite.
+const RegisterPage = lazy(() => import('./components/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })));
+const JoinPage = lazy(() => import('./components/JoinPage').then((m) => ({ default: m.JoinPage })));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((s) => s.token);
@@ -62,6 +64,7 @@ export function App() {
       <div className={showTitleBar ? 'flex-1 min-h-0' : 'contents'}>
         {!isTauriShell() && <SwAutoUpdate />}
         <ScreenShareSetup />
+        <Suspense fallback={null}>
         <Routes>
           <Route
             path="/login"
@@ -112,6 +115,7 @@ export function App() {
           <Route path="/" element={<Navigate to="/channels/@me" replace />} />
           <Route path="*" element={<Navigate to="/channels/@me" replace />} />
         </Routes>
+        </Suspense>
       </div>
     </div>
   );

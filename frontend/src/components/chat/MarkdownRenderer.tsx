@@ -1,7 +1,6 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, lazy, Suspense, useContext } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Highlight, themes } from 'prism-react-renderer';
 import type { Components } from 'react-markdown';
 import { MassMentionBadge } from './MassMentionBadge';
 import { MentionBadge } from './MentionBadge';
@@ -68,21 +67,24 @@ function urlTransform(url: string): string {
   return defaultUrlTransform(url);
 }
 
-// ─── Custom Theme (Aether Drift) ──────────────────────────────────────────
-// Based on One Dark, tuned to match Aether Drift's elevated surface aesthetic.
-
-const aetherTheme = {
-  ...themes.oneDark,
-  plain: {
-    ...themes.oneDark.plain,
-    backgroundColor: 'rgb(var(--bg-elevated))',
-    color: 'rgb(var(--text-message))',
-  },
-};
-
 // ─── Markdown Component Overrides ──────────────────────────────────────────
 
 const REMARK_PLUGINS = [remarkGfm, remarkDefaultCodeLang, remarkEmojiShortcodes];
+
+function PlainCode({ code }: { language?: string; code: string }) {
+  return (
+    <pre
+      className="mt-1 rounded border border-white/[0.06] bg-surface-elevated text-[0.875rem] leading-[1.125rem] font-mono overflow-x-auto"
+      style={{ padding: '0.625rem 0.75rem', margin: 0 }}
+    >
+      {code}
+    </pre>
+  );
+}
+
+// Loaded with the first block that names a language. Until then, and if it
+// cannot be loaded, the block shows its plain text at the same size.
+const HighlightedCode = lazy(() => import('./HighlightedCode').catch(() => ({ default: PlainCode })));
 
 function CodeBlock({ language, code }: { language: string; code: string }) {
   // 'text' means a bare fenced block with no language — render without highlighting
@@ -95,25 +97,9 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   }
 
   return (
-    <Highlight theme={aetherTheme} code={code} language={language}>
-      {({ style, tokens, getLineProps, getTokenProps }) => (
-        <pre
-          className="mt-1 rounded border border-white/[0.06] text-[0.875rem] leading-[1.125rem] font-mono overflow-x-auto"
-          style={{ ...style, padding: '0.625rem 0.75rem', margin: 0 }}
-        >
-          {tokens.map((line, i) => {
-            const lineProps = getLineProps({ line });
-            return (
-              <div key={i} {...lineProps} style={{ ...lineProps.style, minHeight: '1.125rem' }}>
-                {line.map((token, key) => (
-                  <span key={key} {...getTokenProps({ token })} />
-                ))}
-              </div>
-            );
-          })}
-        </pre>
-      )}
-    </Highlight>
+    <Suspense fallback={<PlainCode code={code} />}>
+      <HighlightedCode language={language} code={code} />
+    </Suspense>
   );
 }
 
