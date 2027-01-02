@@ -38,9 +38,9 @@ beforeEach(() => {
 });
 
 describe('MainContent home pages', () => {
-  it('renders the PeerVox page on /peervox', () => {
+  it('renders the PeerVox page on /peervox', async () => {
     renderAt('/peervox');
-    expect(screen.getByTestId('page')).toHaveTextContent('peervox');
+    expect(await screen.findByTestId('page')).toHaveTextContent('peervox');
   });
 
   it('still renders Explore on /explore', () => {
@@ -54,10 +54,10 @@ describe('MainContent home pages', () => {
     expect(screen.getByTestId('page')).toHaveTextContent('friends');
   });
 
-  it('renders the PeerVox page on /peervox before the previous space is cleared', () => {
+  it('renders the PeerVox page on /peervox before the previous space is cleared', async () => {
     // The route effect that clears the space runs after the first render.
     useSpaceStore.setState({ currentSpaceId: 'space-1' });
     renderAt('/peervox');
-    expect(screen.getByTestId('page')).toHaveTextContent('peervox');
+    expect(await screen.findByTestId('page')).toHaveTextContent('peervox');
   });
 });

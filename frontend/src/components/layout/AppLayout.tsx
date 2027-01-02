@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { isMobileViewport } from '../../platform/interfaceScale';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,23 +8,24 @@ import { ChannelSidebar } from './ChannelSidebar';
 import { MainContent } from './MainContent';
 import { RightPanel } from './RightPanel';
 import { useFullscreenElement } from '../../hooks/usePortalContainer';
-import { MobileShell } from './MobileShell';
 import { ImagePreview } from '../chat/ImagePreview';
-import { CreateSpaceModal } from '../modals/CreateSpace';
-import { JoinSpaceModal } from '../modals/JoinSpace';
-import { CreateChannelModal } from '../modals/CreateChannel';
-import { CreateCategoryModal } from '../modals/CreateCategory';
-import { InviteModal } from '../modals/InviteModal';
-import { UserSettingsModal } from '../modals/UserSettings';
-import { SpaceSettingsModal } from '../modals/SpaceSettings';
-import { ChannelSettingsModal } from '../modals/ChannelSettingsModal';
-import { CategorySettingsModal } from '../modals/CategorySettingsModal';
-import { NewDmModal } from '../modals/NewDmModal';
-import { AddDmMemberModal } from '../modals/AddDmMemberModal';
-import { GroupDmSettings } from '../modals/GroupDmSettings';
+import {
+  CreateSpaceModal,
+  JoinSpaceModal,
+  CreateChannelModal,
+  CreateCategoryModal,
+  InviteModal,
+  UserSettingsModal,
+  SpaceSettingsModal,
+  ChannelSettingsModal,
+  CategorySettingsModal,
+  NewDmModal,
+  AddDmMemberModal,
+  GroupDmSettings,
+  ConnectAndJoinModal,
+  MemberRolesModal,
+} from '../modals/lazyModals';
 import { UserProfileModal } from '../modals/UserProfileModal';
-import { ConnectAndJoinModal } from '../modals/ConnectAndJoinModal';
-import { MemberRolesModal } from '../modals/MemberRolesModal';
 import { IncomingCallModal } from '../voice/IncomingCallModal';
 import { PictureInPicture } from '../voice/PictureInPicture';
 import { SoundController } from '../voice/SoundController';
@@ -51,6 +52,12 @@ import { useVoiceStore } from '../../stores/voiceStore';
 import { AudioManager } from '../../audio/AudioManager';
 import { isAppSystemAudioSource, userDevicesSignature } from '../../utils/systemAudioSourcePure';
 import { reacquireLiveStream } from '../../utils/deviceChangeRecovery';
+
+// The phone shell and its screens: a desktop window never needs them. On a
+// phone it is the first screen, so it is requested with this module.
+const loadMobileShell = () => import('./MobileShell');
+if (isMobileViewport()) loadMobileShell().catch(() => { /* `lazy` reports it at render. */ });
+const MobileShell = lazy(() => loadMobileShell().then((m) => ({ default: m.MobileShell })));
 
 export function AppLayout() {
   const { t } = useTranslation('common');
@@ -421,7 +428,7 @@ export function AppLayout() {
   if (isMobile) {
     return (
       <>
-        <MobileShell />
+        <Suspense fallback={<div className="h-full bg-surface-base" />}><MobileShell /></Suspense>
         {/* Modals still render globally for both mobile and desktop */}
         <CreateSpaceModal />
         <JoinSpaceModal />

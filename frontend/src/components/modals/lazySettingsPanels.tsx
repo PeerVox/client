@@ -87,7 +87,7 @@ function SettingsPanelFallback() {
  * import, so trying again in place cannot succeed; a reload fetches the
  * current build.
  */
-function SettingsPanelLoadFailed() {
+export function SettingsPanelLoadFailed() {
   const { t } = useTranslation('common');
   return (
     <div className="p-2 bg-accent-rose/10 border border-accent-rose/30 rounded text-txt-danger text-sm flex flex-wrap items-center gap-3">
@@ -108,7 +108,7 @@ function SettingsPanelLoadFailed() {
  * and a call in progress, stays up. Any other error is rethrown to the app's
  * error boundary.
  */
-class PanelLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class PanelLoadBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError(error: unknown): { failed: boolean } {
@@ -121,7 +121,7 @@ class PanelLoadBoundary extends Component<{ children: ReactNode }, { failed: boo
   }
 
   render() {
-    return this.state.failed ? <SettingsPanelLoadFailed /> : this.props.children;
+    return this.state.failed ? this.props.fallback ?? <SettingsPanelLoadFailed /> : this.props.children;
   }
 }
 

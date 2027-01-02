@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 // MentionBadge reads the space and UI stores at render time. Only the mention
@@ -52,7 +52,7 @@ const MIXED = [
 ].join('\n');
 
 describe('MarkdownRenderer', () => {
-  it('renders every element of a mixed markdown message', () => {
+  it('renders every element of a mixed markdown message', async () => {
     const { container } = render(<MarkdownRenderer content={MIXED} />);
 
     // Link: the `a` override, reached through urlTransform.
@@ -82,6 +82,8 @@ describe('MarkdownRenderer', () => {
       .toEqual(['a1', 'b1']);
 
     // Two fenced blocks, each its own <pre>.
+    // The highlighter loads with the first block that names a language.
+    await waitFor(() => expect(container.querySelector('pre span')).not.toBeNull());
     const pres = Array.from(container.querySelectorAll('pre'));
     expect(pres).toHaveLength(2);
 

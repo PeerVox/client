@@ -1,8 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { StickerPicker } from './StickerPicker';
-import React, { useRef, useEffect, useState } from 'react';
-import Picker from '@emoji-mart/react';
+import React, { Suspense, useRef, useEffect, useState } from 'react';
+import { lazyPanel, PanelLoadBoundary } from '../modals/lazySettingsPanels';
 import { loadEmojiData } from '../../utils/emojiData';
+
+// Loaded with the first picker opened.
+const Picker = lazyPanel(() => import('@emoji-mart/react'), (m) => m.default);
 
 interface EmojiPickerProps {
   onEmojiSelect: (emoji: { native: string }) => void;
@@ -86,7 +89,7 @@ export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: 
           </button>
         </div>
       )}
-      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <Picker
+      {stickers && showStickers ? <StickerPicker mobile={mobile} onSelect={token => onEmojiSelect({ native: token })} /> : <PanelLoadBoundary><Suspense fallback={null}><Picker
         data={loadEmojiData}
         onEmojiSelect={onEmojiSelect}
         theme="dark"
@@ -100,7 +103,7 @@ export function EmojiPicker({ onEmojiSelect, mobile = false, stickers = true }: 
         emojiButtonSize={mobile ? 40 : 32}
         dynamicWidth={mobile ? true : false}
         categories={['frequent', 'people', 'nature', 'foods', 'activity', 'places', 'objects', 'symbols', 'flags']}
-      />}
+      /></Suspense></PanelLoadBoundary>}
     </div>
   );
 }
